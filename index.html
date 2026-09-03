@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Siegu — Your photo library, privately yours</title>
+  <meta name="description" content="Siegu is a private, local-first photo library with on-device AI. Browse, search, share and relive your memories without handing them to the cloud." />
+  <script>
+    // Apply the saved theme before first paint to avoid a flash of the wrong
+    // palette. Mirrors applyTheme() in js/main.js?v=mtlvss4c (light | dark | system).
+    (function () {
+      try {
+        var v = localStorage.getItem('siegu_theme');
+        var mode = ['light', 'dark', 'system'].indexOf(v) !== -1 ? v : 'system';
+        var dark = mode === 'dark' ||
+          (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      } catch (e) { /* localStorage unavailable: rely on CSS media-query fallback */ }
+    })();
+  </script>
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Siegu" />
+  <meta property="og:title" content="Siegu — Your photo library, privately yours" />
+  <meta property="og:description" content="Private, local-first photo library with on-device AI. No cloud, no uploads." />
+  <meta property="og:url" content="https://denzyldick.github.io/siegu/" />
+  <meta property="og:image" content="https://denzyldick.github.io/siegu/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Siegu — Your photo library, privately yours" />
+  <meta name="twitter:description" content="Private, local-first photo library with on-device AI. No cloud, no uploads." />
+  <meta name="twitter:image" content="https://denzyldick.github.io/siegu/og-image.png" />
+
+  <!-- SEO -->
+  <link rel="canonical" href="https://denzyldick.github.io/siegu/" />
+  <meta name="robots" content="index, follow" />
+  <meta name="author" content="Denzyl Dick" />
+  <meta name="keywords" content="photo library, photo manager, local-first, on-device AI, private photos, photo search, offline photo app, open source photo, privacy, self-hosted, photo organizer" />
+  <meta name="theme-color" content="#0b0b0b" />
+  <meta property="og:locale" content="en_US" />
+
+  <!-- Structured data: SoftwareApplication + Organization -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "Siegu",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Windows, macOS, Linux, Android",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "description": "Siegu is a private, local-first photo library with on-device AI. Browse, search, share and relive your memories without handing them to the cloud.",
+        "url": "https://denzyldick.github.io/siegu/",
+        "image": "https://denzyldick.github.io/siegu/og-image.png"
+      },
+      {
+        "@type": "Organization",
+        "name": "Siegu",
+        "url": "https://denzyldick.github.io/siegu/",
+        "logo": "https://denzyldick.github.io/siegu/logo.png",
+        "sameAs": [
+          "https://github.com/denzyldick/siegu"
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <!-- iOS / favicon (adaptive: dark-supporting browsers get the white glyph) -->
+  <link rel="icon" href="favicon.png" />
+  <link rel="icon" href="favicon-white.png" media="(prefers-color-scheme: dark)" />
+  <link rel="apple-touch-icon" href="logo.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+
+
+  <!-- Fonts (same typeface as the app) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="css/styles.css?v=mtlvss4c" />
+
+  <!--
+    MARKETING / TRACKER HOOK
+    Drop vendor scripts (Plausible, Fathom, GA, Meta Pixel, Hotjar, …) here.
+    Each snippet can live in its own file under /trackers/*.js and be included
+    with a <script src> tag, or added inline below. They load only after the
+    cookie-consent banner has been accepted (see js/main.js?v=mtlvss4c `trackersOn`).
+  -->
+</head>
+<body>
+  <a class="skip" href="#main" style="position:absolute;left:-9999px;top:-9999px">Skip to content</a>
+  <noscript>
+    <p style="background:#1f1f1f;color:#e8e8e8;text-align:center;padding:10px 16px;margin:0;font-size:14px">
+      Siegu needs JavaScript to show the download buttons and live demo. It's free, private, and works offline.
+    </p>
+  </noscript>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand"><img src="logo.png" alt="siegu" /><span>siegu</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="#features" data-i18n="nav.features">Features</a>
+        <a href="#pricing" data-i18n="nav.pricing">Pricing</a>
+        <a href="#faq" data-i18n="nav.faq">FAQ</a>
+        <a href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="nav.demo">Live demo</a>
+      </nav>
+      <div class="header-actions">
+        <button class="theme-btn" id="themeBtn" type="button" aria-label="Toggle theme">☾</button>
+        <div class="lang-switch">
+          <button class="lang-btn" id="langBtn" type="button">
+            <span id="langCode">EN</span>
+            <span>▾</span>
+          </button>
+          <div class="lang-menu" id="langMenu"></div>
+        </div>
+        <a class="btn btn-ink btn-sm" href="#" data-track="cta_get_started" data-i18n="nav.get_free">Get siegu free</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top">
+      <div class="container">
+        <span class="hero-badge"><span class="dot"></span><span data-i18n="hero.badge">Private by design · Local-first</span></span>
+        <h1>
+          <span data-i18n="hero.title1">Your photo library,</span><br />
+          <span class="dim" data-i18n="hero.title2">privately yours</span>
+        </h1>
+        <p class="sub" data-i18n="hero.subtitle">Siegu keeps every photo and video on your device. Powerful search, on-device AI, and seamless sharing — no cloud, no uploads, no compromises.</p>
+        <div class="hero-cta">
+          <a class="btn btn-ink" href="#" data-track="cta_get_started" data-i18n="hero.cta_primary">Get siegu free</a>
+          <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="hero.cta_demo">Try the live demo</a>
+        </div>
+        <p class="hero-note" data-i18n="hero.note">Windows · macOS · Linux · Web</p>
+        <p class="hero-trust" data-i18n="hero.trust">Free forever · No account · Cancel anytime. <a href="#pricing" data-i18n="hero.see_pro">See Pro →</a></p>
+      </div>
+      <div class="container hero-visual">
+        <div class="carousel" id="heroCarousel" aria-roledescription="carousel" aria-label="Siegu in action">
+          <div class="carousel-viewport" id="carouselViewport">
+            <!-- slides injected by js/main.js?v=mtlvss4c from /slides.json -->
+          </div>
+          <button class="carousel-arrow carousel-prev" id="carouselPrev" type="button" aria-label="Previous slide">‹</button>
+          <button class="carousel-arrow carousel-next" id="carouselNext" type="button" aria-label="Next slide">›</button>
+          <div class="carousel-dots" id="carouselDots"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Platform strip -->
+    <section class="logo-strip section" style="padding-top:34px;padding-bottom:20px">
+      <div class="platform-row">
+        <span class="platform-item" data-i18n="logos.win">Windows</span>
+        <span class="platform-item" data-i18n="logos.mac">macOS</span>
+        <span class="platform-item" data-i18n="logos.linux">Linux</span>
+        <span class="platform-item" data-i18n="logos.android">Android</span>
+        <span class="platform-item" data-i18n="logos.web">Web</span>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section class="section" id="features">
+      <div class="container center">
+        <p class="section-eyebrow" data-i18n="features.eyebrow">Features</p>
+        <h2 class="section-title" data-i18n="features.title">Everything your photos deserve</h2>
+        <p class="section-sub" data-i18n="features.subtitle">A fast, private photo library that thinks the way you do.</p>
+      </div>
+      <div class="container">
+        <div class="features-grid">
+          <div class="feature">
+            <div class="ico"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3 5 6v5c0 4.5 3 8.3 7 9.7 4-1.4 7-5.2 7-9.7V6l-7-3z"/>
+              <rect x="9" y="10.5" width="6" height="4" rx="1"/>
+              <path d="M12 10.5V9a1.6 1.6 0 0 1 3 0"/>
+            </svg></div>
+            <div class="text">
+            <h3 data-i18n="features.listen.title">Private by design</h3>
+            <p data-i18n="features.listen.desc">Your photos never leave your device. No servers, no cloud, no uploads. Ever.</p>
+          </div>
+          </div>
+          <div class="feature">
+            <div class="ico"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5"/>
+              <line x1="16" y1="16" x2="20.5" y2="20.5"/>
+              <path class="fill" d="M17 4l.7 1.8L19.5 6.5l-1.8.7L17 9l-.7-1.8-1.8-.7 1.8-.7L17 4z"/>
+            </svg></div>
+            <div class="text">
+            <h3 data-i18n="features.search.title">Natural-language search</h3>
+            <p data-i18n="features.search.desc">“beach in 2021” or “birthday cake” — find any moment in an instant with on-device AI.</p>
+          </div>
+          </div>
+          <div class="feature">
+            <div class="ico"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3 3 7.5l9 4.5 9-4.5L12 3z"/>
+              <path d="M3 12.5l9 4.5 9-4.5"/>
+              <path d="M3 17.5l9 4.5 9-4.5"/>
+            </svg></div>
+            <div class="text">
+            <h3 data-i18n="features.organized.title">Auto-organized</h3>
+            <p data-i18n="features.organized.desc">Faces, places, trips and events, clustered automatically and kept private.</p>
+          </div>
+          </div>
+          <div class="feature">
+            <div class="ico"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="5" cy="12" r="2.5"/>
+              <circle cx="18" cy="6" r="2.5"/>
+              <circle cx="18" cy="18" r="2.5"/>
+              <path d="M7.2 10.8l8.5-3.6M7.2 13.2l8.5 3.6"/>
+            </svg></div>
+            <div class="text">
+            <h3 data-i18n="features.share.title">Privately share</h3>
+            <p data-i18n="features.share.desc">Share a whole collection over a live, encrypted link. Guests see only what you allow.</p>
+          </div>
+          </div>
+          <div class="feature">
+            <div class="ico"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 15.5c0 .9-.5 1.7-1.4 2.1a3 3 0 0 1-2.9 3.2H6.3a3.3 3.3 0 0 1-2.3-5.6A4 4 0 0 1 7 11a5.5 5.5 0 0 1 10.6 1.1A3 3 0 0 1 21 15.5z"/>
+              <path d="M16 9V4l-2 2-2-2 2 5"/>
+            </svg></div>
+            <div class="text">
+            <h3 data-i18n="features.offline.title">Works offline</h3>
+            <p data-i18n="features.offline.desc">Your library is local, so it works on a plane, in a cabin, anywhere.</p>
+          </div>
+          </div>
+          <div class="feature">
+            <div class="ico"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/>
+            </svg></div>
+            <div class="text">
+            <h3 data-i18n="features.speed.title">Blazing fast</h3>
+            <p data-i18n="features.speed.desc">Millions of photos, instant results. Your device does the heavy lifting.</p>
+          </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Showcase -->
+    <section class="section" id="showcase">
+      <div class="container showcase-wrap">
+        <div class="showcase-frame"><img src="banner.png" alt="Siegu" /></div>
+        <div class="showcase-copy">
+          <p class="section-eyebrow" data-i18n="showcase.eyebrow">The library</p>
+          <h2 class="section-title" data-i18n="showcase.title">A home for every memory</h2>
+          <p class="section-sub" data-i18n="showcase.desc">Clean, calm and fast — Siegu turns your entire photo history into something you actually enjoy browsing.</p>
+          <div class="point">
+            <div class="pico"><svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2"/>
+              <circle cx="8.5" cy="9.5" r="1.6"/>
+              <path d="M4 18.5 9 12l4 4.5 2.5-2.5 4.5 5"/>
+            </svg></div>
+            <div>
+              <h4 data-i18n="showcase.caption">Your library, your rules.</h4>
+              <p>Browse by person, place, trip or event — all instant, all local.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pricing -->
+    <section class="section" id="pricing">
+      <div class="container center pricing-head">
+        <p class="section-eyebrow" data-i18n="pricing.eyebrow">Pricing</p>
+        <h2 class="section-title" data-i18n="pricing.title">Simple, honest pricing</h2>
+        <p class="section-sub" data-i18n="pricing.subtitle">Everything is local and private. Pay for convenience, not for your data.</p>
+        <div class="trust-row">
+          <span data-i18n="trust.open_source">Open source</span><span class="tdot">·</span>
+          <span data-i18n="trust.no_uploads">No uploads</span><span class="tdot">·</span>
+          <span data-i18n="trust.local">Your photos never leave your device</span>
+        </div>
+        <div class="toggle-row" id="billingToggle">
+          <button type="button" data-period="monthly" data-i18n="pricing.toggle.monthly">Monthly</button>
+          <button type="button" class="active" data-period="yearly" data-i18n="pricing.toggle.yearly">Yearly</button>
+          <span class="save-tag" data-i18n="pricing.toggle.save">Save 20%</span>
+        </div>
+      </div>
+      <div class="container">
+        <div class="pricing-grid" id="pricingGrid">
+          <!-- Plan cards injected by js/main.js?v=mtlvss4c -->
+        </div>
+        <p class="pricing-note center" data-i18n="pricing.note">Prices in USD. Cancel anytime. No extra fees for more photos.</p>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section" id="faq">
+      <div class="container center">
+        <p class="section-eyebrow" data-i18n="faq.eyebrow">FAQ</p>
+        <h2 class="section-title" data-i18n="faq.title">Questions, answered</h2>
+      </div>
+      <div class="container">
+        <div class="faq-list" id="faqList"><!-- injected --></div>
+      </div>
+    </section>
+
+    <!-- Docs anchor (lands on GitHub docs, per current scope) -->
+    <span id="docs"></span>
+
+    <!-- CTA -->
+    <section class="section">
+      <div class="container">
+        <div class="cta-band">
+          <h2 data-i18n="cta.title">Take your photos back</h2>
+          <p data-i18n="cta.subtitle">Private, local, and yours. Siegu is ready when you are.</p>
+          <a class="btn btn-ink btn-lg" href="#" data-track="cta_footer" data-i18n="cta.button">Get siegu free</a>
+          <a class="btn btn-ghost btn-lg" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="cta.demo">Try the live demo</a>
+          <a class="btn btn-ghost btn-lg" href="#" data-track="cta_upgrade" data-i18n="cta.upgrade">Upgrade to Pro</a>
+          <p class="cta-note" data-i18n="cta.note">No account, no uploads, no lock-in.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="#top" class="brand"><img src="logo.png" alt="siegu" /><span>siegu</span></a>
+          <p data-i18n="footer.tagline">A private, local-first photo library.</p>
+        </div>
+        <div class="footer-col">
+          <h5 data-i18n="footer.product">Product</h5>
+          <a href="#features" data-i18n="footer.product_links.features">Features</a>
+          <a href="#pricing" data-i18n="footer.product_links.pricing">Pricing</a>
+          <a href="#" data-i18n="footer.product_links.changelog">Changelog</a>
+          <a href="#" data-i18n="footer.product_links.roadmap">Roadmap</a>
+        </div>
+        <div class="footer-col">
+          <h5 data-i18n="footer.resources">Resources</h5>
+          <a href="https://github.com/denzyldick/siegu/tree/main/docs" target="_blank" rel="noopener" data-i18n="footer.resources_links.docs">Documentation</a>
+          <a href="#" data-action="platform-download" data-track="cta_get_started" data-i18n="footer.resources_links.download">Download</a>
+          <a href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="footer.resources_links.demo">Live demo</a>
+        </div>
+        <div class="footer-col">
+          <h5 data-i18n="footer.company">Company</h5>
+          <a href="#" data-i18n="footer.company_links.about">About</a>
+          <a href="https://github.com/denzyldick/siegu" target="_blank" rel="noopener" data-i18n="footer.company_links.github">GitHub</a>
+          <a href="#" data-i18n="footer.company_links.blog">Blog</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span id="year"></span> siegu. <span data-i18n="footer.rights">All rights reserved.</span></span>
+        <a href="#" data-i18n="footer.legal">Privacy & Terms</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Download modal: pick your OS -->
+  <div class="dl-overlay" id="downloadModal" aria-hidden="true" role="dialog" aria-label="Download Siegu">
+    <div class="dl-dialog">
+      <button class="dl-close" data-dl-close type="button" aria-label="Close">&times;</button>
+      <h3 data-i18n="download.title">Get Siegu free</h3>
+      <p class="dl-sub" data-i18n="download.desc">Free forever, private, and yours. Pick your platform to download the latest build.</p>
+      <div class="dl-grid" id="dlGrid"><!-- filled by main.js --></div>
+      <p class="dl-note" data-i18n="download.note">All downloads check in at zero cost — no account, no cloud.</p>
+    </div>
+  </div>
+
+  <!-- Pro modal: explain + pay -->
+  <div class="dl-overlay" id="proModal" aria-hidden="true" role="dialog" aria-label="Upgrade to Pro">
+    <div class="dl-dialog">
+      <button class="dl-close" data-pro-close type="button" aria-label="Close">&times;</button>
+      <h3 data-i18n="pro.title">Upgrade to Pro</h3>
+      <p class="dl-sub" data-i18n="pro.desc">Unlock everything. One price, every device, no subscriptions quirks.</p>
+      <ul class="pro-benefits" id="proBenefits"><!-- filled by main.js --></ul>
+      <div class="pro-pay-row">
+        <span class="pro-price" id="proPrice">$9.99<span data-i18n="pro.per_month"> /month</span></span>
+        <a class="btn btn-ink btn-lg" id="proPayBtn" data-track="upgrade_clicked" target="_blank" rel="noopener" data-i18n="pro.pay">Pay with card</a>
+      </div>
+      <p class="dl-note" data-i18n="pro.note">Secure checkout by Stripe. Cancel anytime.</p>
+    </div>
+  </div>
+
+  <!-- Waitlist modal (Family plan) -->
+  <div class="waitlist-overlay" id="waitlistModal" aria-hidden="true" role="dialog" aria-label="Join waitlist">
+    <div class="waitlist-dialog">
+      <button class="waitlist-close" id="waitlistClose" type="button" aria-label="Close">&times;</button>
+      <h3 data-i18n="waitlist.title">You're early — and that's a great thing.</h3>
+      <p data-i18n="waitlist.desc">Family sharing is launching soon. Drop your email and we'll let you know the moment it's ready — plus an early-bird discount.</p>
+      <form class="waitlist-modal-form" action="https://formspree.io/f/mrpgkbyj" method="POST">
+        <input type="email" name="email" placeholder="your@email.com" required aria-label="Email address" />
+        <input type="hidden" name="source" id="waitlistSource" value="family" />
+        <button type="submit" class="btn btn-ink btn-lg" data-track="waitlist_submit" data-i18n="waitlist.cta">Join waitlist</button>
+      </form>
+      <p class="waitlist-note" data-i18n="waitlist.note">No spam. Just a heads-up when it's ready.</p>
+    </div>
+  </div>
+
+  <script src="js/main.js?v=mtlvss4c"></script>
+</body>
+</html>

@@ -1,0 +1,210 @@
+{
+  "meta": {
+    "title": "Siegu — Tu biblioteca de fotos, privada para ti",
+    "description": "Siegu es una biblioteca de fotos privada, local-primero, con IA en tu dispositivo. Explora, busca, comparte y revive tus recuerdos — sin entregarlos a la nube."
+  },
+  "nav": {
+    "features": "Funciones",
+    "pricing": "Precios",
+    "faq": "FAQ",
+    "get_free": "Descargar siegu gratis",
+    "demo": "Demo en vivo"
+  },
+  "hero": {
+    "badge": "Privado por diseño · Local-primero",
+    "title1": "Tu biblioteca de fotos,",
+    "title2": "privada para ti",
+    "subtitle": "Siegu guarda cada foto y video en tu dispositivo. Búsqueda potente, IA en tu dispositivo y uso compartido fluido — sin nube, sin subidas, sin concesiones.",
+    "cta_primary": "Descargar siegu gratis",
+    "note": "Windows · macOS · Linux · Web",
+    "trust": "Gratis para siempre · Sin cuenta · Cancela cuando quieras.",
+    "cta_demo": "Probar la demo",
+    "see_pro": "Ver Pro →"
+  },
+  "logos": {
+    "win": "Windows",
+    "mac": "macOS",
+    "linux": "Linux",
+    "android": "Android",
+    "web": "Web"
+  },
+  "features": {
+    "eyebrow": "Funciones",
+    "title": "Todo lo que tus fotos merecen",
+    "subtitle": "Una biblioteca de fotos rápida y privada que piensa como tú.",
+    "listen": {
+      "title": "Privado por diseño",
+      "desc": "Tus fotos nunca salen de tu dispositivo. Sin servidores, sin nube, sin subidas. Nunca."
+    },
+    "search": {
+      "title": "Búsqueda en lenguaje natural",
+      "desc": "\"playa en 2021\" o \"pastel de cumpleaños\" — encuentra cualquier momento al instante con IA en tu dispositivo."
+    },
+    "organized": {
+      "title": "Organización automática",
+      "desc": "Rostros, lugares, viajes y eventos, agrupados automáticamente y mantenidos en privado."
+    },
+    "share": {
+      "title": "Compartir de forma privada",
+      "desc": "Comparte una colección completa mediante un enlace cifrado y en vivo. Los invitados ven solo lo que tú permites."
+    },
+    "offline": {
+      "title": "Funciona sin conexión",
+      "desc": "Tu biblioteca es local, así que funciona en un avión, en una cabaña, donde sea."
+    },
+    "speed": {
+      "title": "Rápidísimo",
+      "desc": "Millones de fotos, resultados instantáneos. Tu dispositivo hace el trabajo pesado."
+    }
+  },
+  "showcase": {
+    "eyebrow": "La biblioteca",
+    "title": "Un hogar para cada recuerdo",
+    "desc": "Limpia, tranquila y rápida — Siegu convierte toda tu historia fotográfica en algo que realmente disfrutas explorar.",
+    "caption": "Tu biblioteca, tus reglas."
+  },
+  "pricing": {
+    "eyebrow": "Precios",
+    "title": "Precios simples y honestos",
+    "subtitle": "Todo es local y privado. Paga por la comodidad, no por tus datos.",
+    "toggle": {
+      "monthly": "Mensual",
+      "yearly": "Anual",
+      "save": "Ahorra 20%"
+    },
+    "free": {
+      "name": "Gratis",
+      "price": "$0",
+      "period": "para siempre",
+      "tagline": "La app completa en tu dispositivo.",
+      "features": [
+        "Fotos locales ilimitadas",
+        "Búsqueda IA en el dispositivo",
+        "Organización automática",
+        "Uso compartido local en tu red"
+      ],
+      "cta": "Empezar"
+    },
+    "pro": {
+      "name": "Pro",
+      "price": "$5",
+      "period": "por mes",
+      "tagline": "Todo, en todas partes.",
+      "highlight": "Más popular",
+      "features": [
+        "Todo en Gratis",
+        "Enlaces de uso compartido instantáneos hacia colecciones con otros",
+        "Enlaces para cualquiera, en cualquier lugar",
+        "Acceso temprano a nuevas funciones"
+      ],
+      "cta": "Ir a Pro",
+      "yearly_badge": "facturado anualmente"
+    },
+    "note": "Precios en USD. Cancela cuando quieras. Sin cargos extra por más fotos.",
+    "team": {
+      "name": "Familia",
+      "price": "$9",
+      "period": "por mes",
+      "tagline": "Comparte una biblioteca juntos.",
+      "features": [
+        "Todo en Pro",
+        "Hasta 6 miembros",
+        "Gestión por invitación",
+        "Hub familiar dedicado"
+      ],
+      "cta": "Elegir Familia"
+    }
+  },
+  "faq": {
+    "eyebrow": "FAQ",
+    "title": "Preguntas, respondidas",
+    "items": [
+      {
+        "q": "¿Mis datos son realmente privados?",
+        "a": "Sí. Tus fotos y metadatos permanecen en tu dispositivo. Siegu usa IA en el dispositivo, así que nada se sube para procesarse."
+      },
+      {
+        "q": "¿Siegu funciona sin conexión?",
+        "a": "Por supuesto. Tu biblioteca se guarda localmente, así que puedes explorar y buscar fotos en cualquier lugar — incluso sin conexión."
+      },
+      {
+        "q": "¿Cómo funciona compartir?",
+        "a": "Puedes compartir una colección mediante un enlace cifrado de extremo a extremo y en vivo. Los invitados solo ven lo que eliges compartir, y nada se guarda en nuestro lado."
+      },
+      {
+        "q": "¿Qué plataformas son compatibles?",
+        "a": "Siegu funciona en Windows, macOS y Linux, con una experiencia web completa para los invitados."
+      },
+      {
+        "q": "¿Puedo importar desde Google Fotos o iCloud?",
+        "a": "Sí — Siegu importa tu biblioteca existente y luego la procesa todo en local y en privado."
+      },
+      {
+        "q": "¿Hay una demo que pueda probar?",
+        "a": "¡Sí! Abre la demo en vivo para ver Siegu en acción en tu navegador — sin instalar ni crear cuenta."
+      }
+    ]
+  },
+  "cta": {
+    "title": "Recupera tus fotos",
+    "subtitle": "Privado, local y tuyo. Siegu está listo cuando tú lo estés.",
+    "button": "Descargar siegu gratis",
+    "note": "Sin cuenta, sin subidas, sin ataduras.",
+    "upgrade": "Mejorar a Pro",
+    "demo": "Probar la demo"
+  },
+  "footer": {
+    "tagline": "Una biblioteca de fotos privada, local-primero.",
+    "product": "Producto",
+    "product_links": {
+      "features": "Funciones",
+      "pricing": "Precios",
+      "changelog": "Registro de cambios",
+      "roadmap": "Hoja de ruta"
+    },
+    "resources": "Recursos",
+    "resources_links": {
+      "docs": "Documentación",
+      "download": "Descargar",
+      "demo": "Demo en vivo"
+    },
+    "company": "Empresa",
+    "company_links": {
+      "about": "Acerca de",
+      "github": "GitHub",
+      "blog": "Blog"
+    },
+    "legal": "Privacidad y Términos",
+    "rights": "Todos los derechos reservados.",
+    "made": "Hecho con cuidado — sin necesidad de nube."
+  },
+  "misc": {
+    "load": "Cargando…",
+    "skip": "Saltar al contenido"
+  },
+  "trust": {
+    "open_source": "Código abierto",
+    "no_uploads": "Sin subidas",
+    "local": "Tus fotos nunca salen de tu dispositivo"
+  },
+  "waitlist": {
+    "title": "Llegaste antes — y eso es genial.",
+    "desc": "El uso compartido familiar llega pronto. Deja tu correo y te avisaremos cuando esté listo — con un descuento por ser de los primeros.",
+    "cta": "Unirse a la lista",
+    "note": "Sin spam. Solo un aviso cuando esté listo.",
+    "success": "Estás en la lista: ¡te avisaremos!"
+  },
+  "download": {
+    "title": "Descarga Siegu gratis",
+    "desc": "Gratis para siempre, privado y tuyo. Elige tu plataforma para descargar la última versión.",
+    "note": "Todas las descargas son gratis — sin cuenta, sin nube."
+  },
+  "pro": {
+    "title": "Actualiza a Pro",
+    "desc": "Desbloquéalo todo. Un precio, en todos los dispositivos, sin sorpresas.",
+    "per_month": " /mes",
+    "per_year": " /año",
+    "pay": "Pagar con tarjeta",
+    "note": "Pago seguro con Stripe. Cancela cuando quieras."
+  }
+}
