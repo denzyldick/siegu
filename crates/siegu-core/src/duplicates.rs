@@ -113,7 +113,7 @@ fn photo_timestamp(created: &str) -> Option<i64> {
 }
 
 /// Dot product of two L2-normalized vectors == cosine similarity.
-fn similarity(a: &[f32], b: &[f32]) -> f32 {
+pub(crate) fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
     if a.len() != b.len() || a.is_empty() {
         return 0.0;
     }
@@ -340,7 +340,7 @@ pub fn detect_clip_filtered(db: &Database, is_video: Option<bool>) -> Vec<Duplic
 
     for a in 0..n {
         for b in (a + 1)..n {
-            if similarity(&embs[a].1, &embs[b].1) >= CLIP_SIMILARITY_THRESHOLD {
+            if cosine_similarity(&embs[a].1, &embs[b].1) >= CLIP_SIMILARITY_THRESHOLD {
                 uf.union(a, b);
             }
         }

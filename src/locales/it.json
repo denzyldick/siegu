@@ -683,6 +683,8 @@
     "has_caption": "didascalia",
     "nothing_detected": "nulla rilevato",
     "set_wallpaper": "Imposta come sfondo",
+    "similar_photos": "Foto simili",
+    "no_similar_photos": "Nessuna foto simile per ora.",
     "show_in_explorer": "Mostra nel file explorer",
     "open_with_app": "Apri con app predefinita",
     "wallpaper_set": "Sfondo impostato con successo",

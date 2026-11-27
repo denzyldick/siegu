@@ -683,6 +683,8 @@
     "has_caption": "pie de foto",
     "nothing_detected": "nada detectado",
     "set_wallpaper": "Establecer como fondo de pantalla",
+    "similar_photos": "Fotos similares",
+    "no_similar_photos": "Aún no hay fotos similares.",
     "show_in_explorer": "Mostrar en el explorador de archivos",
     "open_with_app": "Abrir con aplicación predeterminada",
     "wallpaper_set": "Fondo de pantalla establecido correctamente",

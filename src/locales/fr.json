@@ -683,6 +683,8 @@
     "has_caption": "légende",
     "nothing_detected": "rien détecté",
     "set_wallpaper": "Définir comme fond d'écran",
+    "similar_photos": "Photos similaires",
+    "no_similar_photos": "Aucune photo similaire pour l'instant.",
     "show_in_explorer": "Afficher dans l'explorateur de fichiers",
     "open_with_app": "Ouvrir avec l'application par défaut",
     "wallpaper_set": "Fond d'écran défini avec succès",

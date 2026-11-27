@@ -34,6 +34,7 @@ export const RPC_COMMANDS: RpcCommandSpec[] = [
   { name: "get_album_sections", tier: "read", stringify: true, args: [] },
   { name: "get_album_contents", tier: "read", stringify: true, args: ["album_id", "offset", "limit"] },
   { name: "get_clip_categories", tier: "read", stringify: true, args: [] },
+  { name: "find_similar_photos", tier: "read", stringify: true, args: ["photo_id", "limit"] },
   { name: "get_people", tier: "read", stringify: true, args: [] },
   { name: "get_unnamed_faces", tier: "read", stringify: true, args: [] },
   { name: "get_person_photos", tier: "read", stringify: true, args: ["person_id", "offset", "limit"] },

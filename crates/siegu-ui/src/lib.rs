@@ -13,6 +13,7 @@ pub use info_card::InfoCard;
 pub mod i18n;
 pub use media_viewer::{
     insight_percent, MediaViewer, ViewerField, ViewerInsight, ViewerMetadata, ViewerPerson,
+    ViewerSimilarPhoto,
 };
 pub use nav::siegu_nav_items;
 pub use photo_card::PhotoCard;

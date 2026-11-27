@@ -38,6 +38,14 @@ pub struct SearchStats {
     pub nsfw_photos: i64,
 }
 
+/// A visually similar photo returned by `find_similar_photos`. The score is
+/// CLIP cosine similarity in `0..=1` (negative scores are filtered out).
+#[derive(Debug, Clone, Serialize)]
+pub struct SimilarPhoto {
+    pub id: String,
+    pub score: f32,
+}
+
 /// A lightweight photo used by the discovery rails (best shots, favorites,
 /// recent). Carries just enough to render a thumbnail and a badge.
 #[derive(Debug, Clone, Default, Serialize)]
@@ -4157,6 +4165,32 @@ impl Database {
             .into_iter()
             .map(|(id, emb, _)| (id, emb))
             .collect()
+    }
+
+    /// Top-N photos with CLIP embeddings closest to `photo_id`, excluding the
+    /// photo itself. Returns an empty list when the target has no embedding or
+    /// CLIP has not been run for the library yet.
+    pub fn find_similar_photos(&self, photo_id: &str, limit: usize) -> Vec<SimilarPhoto> {
+        let all = self.list_clip_embeddings();
+        let Some(target) = all
+            .iter()
+            .find(|(id, _)| id == photo_id)
+            .map(|(_, emb)| emb.clone())
+        else {
+            return Vec::new();
+        };
+        let mut scored: Vec<SimilarPhoto> = all
+            .into_iter()
+            .filter(|(id, _)| id != photo_id)
+            .map(|(id, emb)| SimilarPhoto {
+                id,
+                score: crate::duplicates::cosine_similarity(&target, &emb),
+            })
+            .filter(|candidate| candidate.score.is_finite() && candidate.score > 0.0)
+            .collect();
+        scored.sort_by(|a, b| b.score.total_cmp(&a.score));
+        scored.truncate(limit);
+        scored
     }
 
     /// Number of non-deleted photos that have a CLIP embedding stored.
@@ -8507,6 +8541,24 @@ mod tests {
         // The legacy shim keeps the original single-item shape.
         assert_eq!(db.list_clip_embeddings().len(), 3);
         assert_eq!(db.list_clip_embeddings()[0].1.len(), 512);
+    }
+
+    #[test]
+    fn test_find_similar_photos_ranks_by_cosine() {
+        let mut db = test_db();
+        for (id, path, deg) in [
+            ("target", "/target.jpg", 0.0),
+            ("near", "/near.jpg", 10.0),
+            ("far", "/far.jpg", 180.0),
+        ] {
+            db.store_photo_batch(&[make_photo(id, path)]).unwrap();
+            db.set_clip_embedding(id, 1, Some(&emb_bytes(deg)));
+        }
+        let similar = db.find_similar_photos("target", 2);
+        assert_eq!(similar.len(), 1, "negative-similarity photos are filtered");
+        assert_eq!(similar[0].id, "near");
+        assert!(similar[0].score > 0.9);
+        assert!(db.find_similar_photos("missing", 2).is_empty());
     }
 
     #[test]

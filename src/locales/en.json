@@ -407,6 +407,8 @@
     "has_caption": "caption",
     "nothing_detected": "nothing detected",
     "set_wallpaper": "Set as Wallpaper",
+    "similar_photos": "Similar photos",
+    "no_similar_photos": "No similar photos yet.",
     "show_in_explorer": "Show in File Explorer",
     "open_with_app": "Open with Default App",
     "add_to_album": "Add to Collection",

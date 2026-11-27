@@ -12,7 +12,8 @@ use ely_gpui_component::{
 };
 use gpui::{
     div, px, AnyElement, App, ElementId, ImageSource, InteractiveElement, IntoElement,
-    KeyDownEvent, ObjectFit, ParentElement, RenderOnce, Resource, SharedString, Styled, Window,
+    KeyDownEvent, ObjectFit, ParentElement, RenderOnce, Resource, SharedString,
+    StatefulInteractiveElement, Styled, Window,
 };
 
 /// One labeled camera/EXIF value in the viewer's metadata panel.
@@ -27,6 +28,15 @@ pub struct ViewerField {
 pub struct ViewerPerson {
     pub name: String,
     pub thumbnail: Option<ImageSource>,
+}
+
+/// A visually similar photo offered in the viewer's metadata panel.
+#[derive(Clone)]
+pub struct ViewerSimilarPhoto {
+    pub id: String,
+    pub title: String,
+    pub thumbnail: Option<ImageSource>,
+    pub score: f32,
 }
 
 /// An AI object label and its confidence, as a whole percentage.
@@ -50,6 +60,7 @@ pub struct ViewerMetadata {
     pub camera: Vec<ViewerField>,
     pub people: Vec<ViewerPerson>,
     pub insights: Vec<ViewerInsight>,
+    pub similar: Vec<ViewerSimilarPhoto>,
 }
 
 /// A fullscreen modal viewer for a single library photo, with zoom, pan, and
@@ -70,6 +81,7 @@ pub struct MediaViewer {
     on_next: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
     on_show_in_explorer: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
     on_set_wallpaper: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
+    on_open_similar: Option<Rc<dyn Fn(&str, &mut Window, &mut App)>>,
     on_close: Rc<dyn Fn(&mut Window, &mut App)>,
 }
 
@@ -94,6 +106,7 @@ impl MediaViewer {
             on_next: None,
             on_show_in_explorer: None,
             on_set_wallpaper: None,
+            on_open_similar: None,
             on_close: Rc::new(on_close),
         }
     }
@@ -166,6 +179,15 @@ impl MediaViewer {
     /// Omit it for videos or files that are not available locally.
     pub fn on_set_wallpaper(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_set_wallpaper = Some(Rc::new(handler));
+        self
+    }
+
+    /// Invoked when the user clicks one of the CLIP-similar photo thumbnails.
+    pub fn on_open_similar(
+        mut self,
+        handler: impl Fn(&str, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_open_similar = Some(Rc::new(handler));
         self
     }
 }
@@ -321,7 +343,11 @@ impl RenderOnce for MediaViewer {
                 .flex_row()
                 .gap_5()
                 .child(div().flex_1().min_w_0().child(stage))
-                .child(metadata_panel(metadata.as_ref().unwrap(), cx))
+                .child(metadata_panel(
+                    metadata.as_ref().unwrap(),
+                    self.on_open_similar.clone(),
+                    cx,
+                ))
                 .into_any_element()
         } else {
             stage
@@ -373,7 +399,11 @@ fn metadata_section(cx: &App, title_key: &str, body: AnyElement) -> AnyElement {
         .into_any_element()
 }
 
-fn metadata_panel(metadata: &ViewerMetadata, cx: &App) -> AnyElement {
+fn metadata_panel(
+    metadata: &ViewerMetadata,
+    on_open_similar: Option<Rc<dyn Fn(&str, &mut Window, &mut App)>>,
+    cx: &App,
+) -> AnyElement {
     let theme = cx.theme();
     let colors = &theme.colors;
     let mut panel = div()
@@ -548,6 +578,75 @@ fn metadata_panel(metadata: &ViewerMetadata, cx: &App) -> AnyElement {
         people_body,
     ));
 
+    let similar_body = if metadata.similar.is_empty() {
+        value_line(i18n::text(cx, "media_viewer.no_similar_photos", &[]), cx)
+    } else {
+        let cards = metadata
+            .similar
+            .iter()
+            .enumerate()
+            .map(|(idx, similar)| {
+                let thumbnail = if let Some(source) = &similar.thumbnail {
+                    div()
+                        .w(px(64.0))
+                        .h(px(64.0))
+                        .rounded(px(8.0))
+                        .overflow_hidden()
+                        .child(
+                            Image::new(("mv-similar", idx), source.clone())
+                                .fit(ObjectFit::Cover)
+                                .w_full()
+                                .h_full(),
+                        )
+                } else {
+                    div()
+                        .w(px(64.0))
+                        .h(px(64.0))
+                        .rounded(px(8.0))
+                        .bg(colors.border)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(Icon::new(IconName::Image))
+                };
+                let percent = (similar.score.clamp(0.0, 1.0) * 100.0).round() as u32;
+                let label = format!("{} · {percent}%", similar.title);
+                let mut card = div()
+                    .id(("mv-similar-card", idx))
+                    .w(px(76.0))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_1()
+                    .child(thumbnail)
+                    .child(
+                        Caption::new(label)
+                            .text_color(colors.fg)
+                            .text_align(gpui::TextAlign::Center),
+                    );
+                if let Some(handler) = &on_open_similar {
+                    let handler = handler.clone();
+                    let id = similar.id.clone();
+                    card = card
+                        .on_click(move |_, window, cx| handler(&id, window, cx))
+                        .cursor_pointer();
+                }
+                card.into_any_element()
+            })
+            .collect::<Vec<_>>();
+        div()
+            .flex()
+            .flex_wrap()
+            .gap_3()
+            .children(cards)
+            .into_any_element()
+    };
+    panel = panel.child(metadata_section(
+        cx,
+        "media_viewer.similar_photos",
+        similar_body,
+    ));
+
     let insights_body = if metadata.insights.is_empty() {
         value_line(i18n::text(cx, "media_viewer.no_insights", &[]), cx)
     } else {
@@ -606,6 +705,12 @@ mod tests {
                 name: "lake".to_string(),
                 percent: insight_percent(0.87),
             }],
+            similar: vec![ViewerSimilarPhoto {
+                id: "p2".to_string(),
+                title: "River".to_string(),
+                thumbnail: None,
+                score: 0.94,
+            }],
             ..Default::default()
         };
         let viewer = MediaViewer::new("mv", "Lake", |_, _| {})
@@ -615,6 +720,7 @@ mod tests {
             .on_next(|_, _| {})
             .on_show_in_explorer(|_, _| {})
             .on_set_wallpaper(|_, _| {})
+            .on_open_similar(|_, _, _| {})
             .metadata(metadata.clone());
         assert_eq!(viewer.title.as_ref(), "Lake");
         assert_eq!(viewer.detail.as_deref(), Some("2026-08-01"));
@@ -623,8 +729,11 @@ mod tests {
         assert!(viewer.on_next.is_some());
         assert!(viewer.on_show_in_explorer.is_some());
         assert!(viewer.on_set_wallpaper.is_some());
+        assert!(viewer.on_open_similar.is_some());
         assert_eq!(viewer.metadata.as_ref().unwrap().file_path, "/tmp/lake.jpg");
-        assert_eq!(viewer.metadata.unwrap().insights[0].percent, 87);
+        let metadata = viewer.metadata.unwrap();
+        assert_eq!(metadata.insights[0].percent, 87);
+        assert_eq!(metadata.similar[0].id, "p2");
     }
 
     #[test]

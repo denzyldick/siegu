@@ -290,6 +290,14 @@ pub fn dispatch(ctx: &RpcContext, name: &str, payload: &Value) -> Result<Value, 
             ))
         }
         "get_clip_categories" => Ok(to_json(&db.get_clip_auto_categories(), json!([]))),
+        "find_similar_photos" => {
+            let photo_id = payload.must_str("photo_id")?;
+            let limit = payload.opt_usize("limit")?.unwrap_or(12);
+            Ok(to_json(
+                &db.find_similar_photos(&photo_id, limit),
+                json!([]),
+            ))
+        }
 
         // ── people (read) ────────────────────────────────────────────────
         "get_people" => Ok(to_json(&db.get_people(), json!([]))),
@@ -871,6 +879,33 @@ mod tests {
 
         let albums = dispatch(&c, "list_albums", &json!({})).unwrap();
         assert_eq!(albums.as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn find_similar_photos_round_trip() {
+        let c = test_ctx(ShareMode::ReadWrite);
+        let mut db = Database::new(c.config_path);
+        let emb = |deg: f32| -> Vec<u8> {
+            let angle = deg.to_radians();
+            let mut values = vec![0.0f32; 512];
+            values[0] = angle.cos();
+            values[1] = angle.sin();
+            values.iter().flat_map(|v| v.to_le_bytes()).collect()
+        };
+        for (id, deg) in [("p1", 0.0), ("p2", 10.0), ("p3", 180.0)] {
+            db.store_photo_batch(&[make_photo(id, &format!("/{id}.jpg"))])
+                .unwrap();
+            db.set_clip_embedding(id, 1, Some(&emb(deg)));
+        }
+        let similar = dispatch(
+            &c,
+            "find_similar_photos",
+            &json!({"photo_id": "p1", "limit": 2}),
+        )
+        .unwrap();
+        let rows = similar.as_array().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["id"], "p2");
     }
 
     #[test]

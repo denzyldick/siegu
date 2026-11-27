@@ -683,6 +683,8 @@
     "has_caption": "Beschreibung",
     "nothing_detected": "nichts erkannt",
     "set_wallpaper": "Als Hintergrundbild festlegen",
+    "similar_photos": "Ähnliche Fotos",
+    "no_similar_photos": "Noch keine ähnlichen Fotos.",
     "show_in_explorer": "Im Datei-Explorer anzeigen",
     "open_with_app": "Mit Standard-App öffnen",
     "wallpaper_set": "Hintergrundbild erfolgreich festgelegt",

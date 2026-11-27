@@ -56,6 +56,7 @@ use siegu_ui::{
     },
     gpui_platform, i18n, insight_percent, CollectionCard, InfoCard, MediaViewer, PhotoCard,
     PhotoGrid, SieguAppShell, ViewerField, ViewerInsight, ViewerMetadata, ViewerPerson,
+    ViewerSimilarPhoto,
 };
 use tokio::sync::mpsc::{self, UnboundedSender};
 use url::Url;
@@ -923,6 +924,7 @@ impl Siegu {
         let weak_close = cx.entity().downgrade();
         let weak_fav = cx.entity().downgrade();
         let weak_album = cx.entity().downgrade();
+        let weak_similar = cx.entity().downgrade();
         let photo_id = entry.photo.id.clone();
         let album_photo_id = photo_id.clone();
         let detail = format!(
@@ -972,6 +974,23 @@ impl Siegu {
                     state.album_notice = None;
                     state.album_dialog = Some(AlbumDialog::AddTo { photo_id, field });
                     cx.notify();
+                });
+            }
+        })
+        .on_open_similar(move |id, _, cx| {
+            if let Some(entity) = weak_similar.upgrade() {
+                let id = id.to_string();
+                entity.update(cx, |state, cx| {
+                    let dir = default_config_dir();
+                    let db = Database::new(&dir.display().to_string());
+                    if let Some(photo) = db.get_photo_by_id(&id) {
+                        let thumbnail = resolve_image_source(
+                            Some(photo.encoded.as_str()),
+                            Some(photo.location.as_str()),
+                        );
+                        state.viewer_override = Some(PhotoEntry { photo, thumbnail });
+                        cx.notify();
+                    }
                 });
             }
         });
@@ -1189,6 +1208,23 @@ impl Siegu {
             .collect::<Vec<_>>();
         insights.sort_by(|a, b| b.percent.cmp(&a.percent).then_with(|| a.name.cmp(&b.name)));
 
+        let similar = db
+            .find_similar_photos(&photo.id, 8)
+            .into_iter()
+            .filter_map(|candidate| {
+                let found = db.get_photo_by_id(&candidate.id)?;
+                Some(ViewerSimilarPhoto {
+                    id: candidate.id,
+                    title: display_name(&found),
+                    thumbnail: resolve_image_source(
+                        Some(found.encoded.as_str()),
+                        Some(found.location.as_str()),
+                    ),
+                    score: candidate.score,
+                })
+            })
+            .collect();
+
         let metadata = ViewerMetadata {
             file_path: photo.location.clone(),
             caption: photo
@@ -1204,6 +1240,7 @@ impl Siegu {
             camera: camera_fields(photo, cx),
             people,
             insights,
+            similar,
         };
         self.viewer_metadata = Some((photo.id.clone(), metadata.clone()));
         metadata

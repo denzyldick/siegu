@@ -103,6 +103,12 @@ pub const CATALOG: &[CommandSpec] = &[
         &["album_id", "offset", "limit"],
     ),
     spec("get_clip_categories", Tier::ReadOnly, true, &[]),
+    spec(
+        "find_similar_photos",
+        Tier::ReadOnly,
+        true,
+        &["photo_id", "limit"],
+    ),
     // ── people (read-only) ────────────────────────────────────────────────
     spec("get_people", Tier::ReadOnly, true, &[]),
     spec("get_unnamed_faces", Tier::ReadOnly, true, &[]),
