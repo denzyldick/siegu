@@ -1,5 +1,7 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
+
+use chrono::Datelike;
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -36,6 +38,30 @@ pub struct SearchStats {
     pub face_photos: i64,
     /// Photos classified as NSFW (nsfw score >= 0.8).
     pub nsfw_photos: i64,
+}
+
+/// A natural-language query resolved into the library's existing facets.
+/// `residual` holds words that were not recognised as a facet and is passed
+/// to the normal full-text search on top of `filter`.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct StoryQuery {
+    pub raw: String,
+    pub title: String,
+    pub residual: String,
+    pub filter: PhotoFilter,
+}
+
+/// A cluster of photos that form one event/story, with a cover and the ids
+/// needed to open it as a drill-down.
+#[derive(Debug, Clone, Serialize)]
+pub struct StoryCard {
+    pub id: String,
+    pub title: String,
+    pub date_range: String,
+    pub count: usize,
+    pub score: f64,
+    pub cover_photo_id: Option<String>,
+    pub photo_ids: Vec<String>,
 }
 
 /// A visually similar photo returned by `find_similar_photos`. The score is
@@ -409,6 +435,119 @@ fn month_name_to_like(query: &str) -> Option<String> {
     None
 }
 
+const STORY_STOP_WORDS: &[&str] = &[
+    "the",
+    "and",
+    "with",
+    "this",
+    "that",
+    "for",
+    "from",
+    "at",
+    "in",
+    "on",
+    "of",
+    "my",
+    "our",
+    "some",
+    "photo",
+    "photos",
+    "picture",
+    "pictures",
+    "video",
+    "videos",
+    "show",
+    "find",
+    "give",
+    "me",
+    "want",
+    "looking",
+    "look",
+    "best",
+    "top",
+    "favorite",
+    "favourite",
+    "summer",
+    "winter",
+    "spring",
+    "autumn",
+    "fall",
+];
+
+/// Lowercase, de-duplicated meaningful words for semantic token matching.
+fn story_words(text: &str) -> Vec<String> {
+    let mut seen = HashSet::new();
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|word| word.chars().count() >= 3)
+        .filter(|word| {
+            let lower = word.to_lowercase();
+            !STORY_STOP_WORDS.contains(&lower.as_str())
+        })
+        .filter_map(|word| {
+            let lower = word.to_lowercase();
+            seen.insert(lower.clone()).then_some(lower)
+        })
+        .collect()
+}
+
+fn story_contains_word(haystack: &str, needle: &str) -> bool {
+    haystack
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|word| word.eq_ignore_ascii_case(needle))
+}
+
+fn story_remove_words(text: &str, words: &[String]) -> String {
+    text.split_whitespace()
+        .filter(|token| !words.iter().any(|word| token.eq_ignore_ascii_case(word)))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn story_month_label(month: u8) -> &'static str {
+    MONTH_NAMES
+        .iter()
+        .find(|(num, _, _)| *num == month)
+        .map(|(_, full, _)| *full)
+        .unwrap_or("")
+}
+
+/// Readable range for a story cluster, from day indices used by trip detection.
+fn story_date_range(first_day: i64, last_day: i64) -> String {
+    let from = day_index_to_date(first_day).unwrap_or_default();
+    let to = day_index_to_date(last_day).unwrap_or_default();
+    let parse = |date: &str, start: usize, len: usize| -> usize {
+        date.get(start..start + len)
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1)
+    };
+    let (fy, fm, fd) = (
+        parse(&from, 0, 4) as i64,
+        parse(&from, 5, 2),
+        parse(&from, 8, 2),
+    );
+    let (ty, tm, td) = (parse(&to, 0, 4) as i64, parse(&to, 5, 2), parse(&to, 8, 2));
+    if from == to {
+        format!("{} {}, {}", story_month_label(fm as u8), fd, fy)
+    } else if fy == ty && fm == tm {
+        format!("{} {} – {}, {}", story_month_label(fm as u8), fd, td, fy)
+    } else if fy == ty {
+        format!(
+            "{} – {} {}",
+            story_month_label(fm as u8),
+            story_month_label(tm as u8),
+            fy
+        )
+    } else {
+        format!(
+            "{} {} – {} {}",
+            story_month_label(fm as u8),
+            fy,
+            story_month_label(tm as u8),
+            ty
+        )
+    }
+}
+
 /// Days since 1970-01-01 for a date string in either `YYYY-MM-DD` or
 /// `YYYY:MM:DD` form (EXIF uses colons). Returns None for unparseable input.
 fn date_day_index(value: &str) -> Option<i64> {
@@ -532,6 +671,13 @@ const TRIP_HOME_DISTANCE_KM: f64 = 25.0;
 /// the current trip, so one journey spanning several cities with quiet gaps
 /// in between reads as a single trip.
 const TRIP_MERGE_DAYS: i64 = 6;
+
+/// Story search groups nearby days into events rather than trips: a weekend
+/// or a birthday matters even when it does not leave the home city.
+const STORY_GAP_DAYS: i64 = 3;
+const STORY_MAX_DAYS: i64 = 14;
+const STORY_MIN_PHOTOS: usize = 3;
+const STORY_LOOKBACK_PHOTOS: usize = 2000;
 
 /// Country part of a `"City, Country"` location name, if any.
 fn location_country(location: &str) -> Option<&str> {
@@ -2420,6 +2566,359 @@ impl Database {
             }
         }
         tiles
+    }
+
+    /// Most recent year that has photos in any of `months`, used when a query
+    /// says "summer" without a year. Falls back to the current year.
+    fn latest_year_for_months(&self, months: &[u8]) -> Option<i32> {
+        if months.is_empty() {
+            return None;
+        }
+        let placeholders = vec!["?"; months.len()].join(",");
+        let sql = format!(
+            "SELECT MAX(substr(created, 1, 4)) FROM photo \
+             WHERE deleted_at IS NULL AND substr(created, 6, 2) IN ({placeholders})"
+        );
+        let mut stmt = self.connection.prepare(&sql).ok()?;
+        let values: Vec<String> = months.iter().map(|month| format!("{month:02}")).collect();
+        let year: Option<String> = stmt
+            .query_row(rusqlite::params_from_iter(values.iter()), |row| row.get(0))
+            .ok()
+            .flatten();
+        year.and_then(|value| value.parse().ok())
+    }
+
+    /// Parse a natural query such as "this summer at the beach with Ana, best
+    /// shots" into the facets the library already knows how to filter on.
+    pub fn parse_story_query(&self, raw: &str) -> StoryQuery {
+        let mut remaining = raw.trim().to_lowercase();
+        let mut labels: Vec<String> = Vec::new();
+        let mut filter = PhotoFilter::default();
+
+        let explicit_year = story_words(raw).into_iter().find_map(|token| {
+            if token.len() == 4 && token.bytes().all(|b| b.is_ascii_digit()) {
+                token
+                    .parse::<i32>()
+                    .ok()
+                    .filter(|y| (1900..=2100).contains(y))
+            } else {
+                None
+            }
+        });
+
+        let mut months: Vec<u8> = MONTH_NAMES
+            .iter()
+            .filter(|(_, full, abbr)| {
+                story_contains_word(&remaining, full) || story_contains_word(&remaining, abbr)
+            })
+            .map(|(num, _, _)| *num)
+            .collect();
+        let mut month_words: Vec<String> = Vec::new();
+        for month in &months {
+            month_words.push(story_month_label(*month).to_string());
+        }
+        if months.is_empty() {
+            const SEASONS: &[(&str, &[u8])] = &[
+                ("spring", &[3, 4, 5]),
+                ("summer", &[6, 7, 8]),
+                ("autumn", &[9, 10, 11]),
+                ("fall", &[9, 10, 11]),
+                ("winter", &[12, 1, 2]),
+            ];
+            for (name, season_months) in SEASONS {
+                if story_contains_word(&remaining, name) {
+                    months = season_months.to_vec();
+                    month_words.push((*name).to_string());
+                    break;
+                }
+            }
+        }
+        remaining = story_remove_words(&remaining, &month_words);
+
+        if !months.is_empty() {
+            months.sort_unstable();
+            months.dedup();
+            let year = explicit_year
+                .or_else(|| self.latest_year_for_months(&months))
+                .unwrap_or_else(|| chrono::Utc::now().year());
+            if months == [1, 2, 12] {
+                filter.date_from = Some(format!("{}-12-01", year - 1));
+                filter.date_to = Some(format!("{}-02-28", year));
+            } else {
+                let from = months.first().copied().unwrap_or(1);
+                let to = months.last().copied().unwrap_or(from);
+                filter.date_from = Some(format!("{year}-{from:02}-01"));
+                filter.date_to = Some(format!("{year}-{to:02}-31"));
+            }
+            let label = if months == [1, 2, 12] {
+                format!("Winter {year}")
+            } else if months.first() == months.last() {
+                format!("{} {year}", story_month_label(months[0]))
+            } else {
+                format!(
+                    "{} – {} {year}",
+                    story_month_label(months[0]),
+                    story_month_label(*months.last().unwrap())
+                )
+            };
+            labels.push(label);
+        }
+
+        // Resolve the longest matching place name first; "Beach" also matches
+        // "Bondi Beach" through its meaningful words when the query is terse.
+        let mut best_place: Option<(String, usize)> = None;
+        for (name, _) in self.get_location_counts(200) {
+            let lower = name.to_lowercase();
+            let words = story_words(&lower);
+            let score = if remaining.contains(&lower) {
+                words.len() * 10 + 20
+            } else {
+                words
+                    .iter()
+                    .filter(|word| story_contains_word(&remaining, word))
+                    .count()
+            };
+            if score > 0 && best_place.as_ref().is_none_or(|(_, best)| score > *best) {
+                best_place = Some((name.clone(), score));
+            }
+        }
+        if let Some((place, _)) = best_place {
+            labels.push(place.clone());
+            filter.location = Some(place.clone());
+            remaining = story_remove_words(&remaining, &story_words(&place));
+        }
+
+        let mut best_person: Option<(String, String)> = None;
+        for person in self.get_people() {
+            if person.name.trim().is_empty() {
+                continue;
+            }
+            let lower = person.name.to_lowercase();
+            let first = lower
+                .split_whitespace()
+                .next()
+                .unwrap_or_default()
+                .to_string();
+            let matched = remaining.contains(&lower)
+                || (first.chars().count() >= 3 && story_contains_word(&remaining, &first));
+            if matched
+                && best_person
+                    .as_ref()
+                    .is_none_or(|(_, name)| lower.len() > name.len())
+            {
+                best_person = Some((person.id, lower));
+            }
+        }
+        if let Some((id, name)) = best_person {
+            labels.push(name.clone());
+            filter.person_ids = vec![id];
+            remaining = story_remove_words(&remaining, &story_words(&name));
+        }
+
+        if ["best", "top", "beautiful", "great", "high quality"]
+            .iter()
+            .any(|word| story_contains_word(&remaining, word))
+        {
+            filter.aesthetics_min = Some(0.6);
+            labels.push("Best shots".to_string());
+        }
+        if story_contains_word(&remaining, "favorite")
+            || story_contains_word(&remaining, "favourite")
+        {
+            filter.favorite = true;
+            labels.push("Favorites".to_string());
+        }
+        remaining = story_remove_words(
+            &remaining,
+            &[
+                "best",
+                "top",
+                "beautiful",
+                "great",
+                "quality",
+                "favorite",
+                "favourite",
+            ]
+            .iter()
+            .map(|word| word.to_string())
+            .collect::<Vec<_>>(),
+        );
+
+        let residual = story_words(&remaining).join(" ");
+        if !residual.is_empty() {
+            filter.query = Some(residual.clone());
+        }
+        let title = if labels.is_empty() {
+            raw.trim().to_string()
+        } else {
+            labels.join(" · ")
+        };
+        StoryQuery {
+            raw: raw.trim().to_string(),
+            title,
+            residual,
+            filter,
+        }
+    }
+
+    /// Find events matching a natural query. Place, person, season and quality
+    /// are resolved into SQLite filters first; nearby days in the result are
+    /// then clustered into story cards with a cover and drill-down ids.
+    pub fn find_stories(&self, raw: &str, limit: usize) -> Vec<StoryCard> {
+        let parsed = self.parse_story_query(raw);
+        let photos = self.list_photos_filtered(
+            &parsed.residual,
+            0,
+            STORY_LOOKBACK_PHOTOS,
+            false,
+            false,
+            &parsed.filter,
+            true,
+        );
+        if photos.len() < STORY_MIN_PHOTOS {
+            return Vec::new();
+        }
+
+        let mut places: HashMap<String, String> = HashMap::new();
+        let ids: Vec<String> = photos.iter().map(|photo| photo.id.clone()).collect();
+        let placeholders = vec!["?"; ids.len()].join(",");
+        let sql = format!(
+            "SELECT p.id, COALESCE(pl.name, '') FROM photo p \
+             LEFT JOIN place pl ON pl.id = p.place_id WHERE p.id IN ({placeholders})"
+        );
+        if let Ok(mut stmt) = self.connection.prepare(&sql) {
+            if let Ok(rows) = stmt.query_map(rusqlite::params_from_iter(ids.iter()), |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            }) {
+                for row in rows.flatten() {
+                    places.insert(row.0, row.1);
+                }
+            }
+        }
+
+        struct StoryRow {
+            id: String,
+            day: i64,
+            place: String,
+            lat: Option<f64>,
+            lon: Option<f64>,
+            aesthetics: f64,
+        }
+        let mut rows: Vec<StoryRow> = photos
+            .into_iter()
+            .filter_map(|photo| {
+                let day = date_day_index(&photo.created)?;
+                let has_coords = photo.latitude != 0.0 || photo.longitude != 0.0;
+                let place = places.get(&photo.id).cloned().unwrap_or_default();
+                Some(StoryRow {
+                    id: photo.id,
+                    day,
+                    place,
+                    lat: has_coords.then_some(photo.latitude),
+                    lon: has_coords.then_some(photo.longitude),
+                    aesthetics: photo.aesthetics_score.unwrap_or(0.0),
+                })
+            })
+            .collect();
+        rows.sort_by_key(|row| row.day);
+
+        let mut clusters: Vec<Vec<StoryRow>> = Vec::new();
+        let mut current: Vec<StoryRow> = Vec::new();
+        for row in rows {
+            let too_long = current
+                .first()
+                .is_some_and(|first| row.day - first.day > STORY_MAX_DAYS);
+            let same_event = current.last().is_some_and(|prev| {
+                let gap = row.day - prev.day;
+                if !(0..=STORY_GAP_DAYS).contains(&gap) {
+                    return false;
+                }
+                if row.place == prev.place {
+                    return true;
+                }
+                if row.place.is_empty() || prev.place.is_empty() {
+                    return false;
+                }
+                if location_country(&row.place) == location_country(&prev.place) {
+                    return true;
+                }
+                match (row.lat, row.lon, prev.lat, prev.lon) {
+                    (Some(lat1), Some(lon1), Some(lat2), Some(lon2)) => {
+                        haversine_km((lat1, lon1), (lat2, lon2)) <= 100.0
+                    }
+                    _ => false,
+                }
+            });
+            if current.is_empty() || too_long || !same_event {
+                if current.len() >= STORY_MIN_PHOTOS {
+                    clusters.push(std::mem::take(&mut current));
+                } else {
+                    current.clear();
+                }
+            }
+            current.push(row);
+        }
+        if current.len() >= STORY_MIN_PHOTOS {
+            clusters.push(current);
+        }
+
+        let mut cards: Vec<StoryCard> = clusters
+            .into_iter()
+            .map(|cluster| {
+                let first = cluster.first().unwrap();
+                let last = cluster.last().unwrap();
+                let mut place_counts: HashMap<&str, usize> = HashMap::new();
+                for row in &cluster {
+                    if !row.place.is_empty() {
+                        *place_counts.entry(&row.place).or_default() += 1;
+                    }
+                }
+                let place = place_counts
+                    .into_iter()
+                    .max_by_key(|(_, count)| *count)
+                    .map(|(name, _)| name.to_string())
+                    .unwrap_or_default();
+                let title = if place.is_empty() {
+                    parsed.title.clone()
+                } else {
+                    place.clone()
+                };
+                let cover = cluster
+                    .iter()
+                    .max_by(|a, b| {
+                        a.aesthetics
+                            .total_cmp(&b.aesthetics)
+                            .then_with(|| a.day.cmp(&b.day))
+                    })
+                    .unwrap();
+                let score =
+                    cluster.iter().map(|row| row.aesthetics).sum::<f64>() / cluster.len() as f64;
+                let from = day_index_to_date(first.day).unwrap_or_default();
+                let to = day_index_to_date(last.day).unwrap_or_default();
+                let slug = story_words(&place)
+                    .into_iter()
+                    .take(2)
+                    .collect::<Vec<_>>()
+                    .join("-");
+                StoryCard {
+                    id: format!("story:{from}:{to}:{slug}:{}", cover.id),
+                    title,
+                    date_range: story_date_range(first.day, last.day),
+                    count: cluster.len(),
+                    score,
+                    cover_photo_id: Some(cover.id.clone()),
+                    photo_ids: cluster.into_iter().map(|row| row.id).collect(),
+                }
+            })
+            .collect();
+        cards.sort_by(|a, b| {
+            b.score
+                .total_cmp(&a.score)
+                .then_with(|| b.count.cmp(&a.count))
+                .then_with(|| b.id.cmp(&a.id))
+        });
+        cards.truncate(limit);
+        cards
     }
 
     /// Document/screenshot classes (CLIP zero-shot) with photo counts.
@@ -7562,6 +8061,72 @@ mod tests {
         assert!(ids_for("sunset").contains(&"p2".to_string()));
         assert!(ids_for("tokyo").contains(&"p1".to_string()));
         assert!(ids_for("lovelace").contains(&"p3".to_string()));
+    }
+
+    #[test]
+    fn test_parse_story_query_resolves_place_person_season_and_quality() {
+        let db = test_db();
+        db.connection
+            .execute(
+                "INSERT INTO place (name) VALUES ('Bondi Beach, Australia')",
+                (),
+            )
+            .unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO people (id, name) VALUES ('person-1', 'Ana Silva')",
+                (),
+            )
+            .unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO photo (id, location, created, encoded) \
+                 VALUES ('p1', '/p1.jpg', '2024-01-10', '')",
+                (),
+            )
+            .unwrap();
+        db.connection
+            .execute(
+                "UPDATE photo SET place_id = (SELECT id FROM place WHERE name = 'Bondi Beach, Australia') WHERE id = 'p1'",
+                (),
+            )
+            .unwrap();
+
+        let parsed = db.parse_story_query("this summer 2024 at Bondi Beach with Ana, best shots");
+        assert_eq!(
+            parsed.filter.location.as_deref(),
+            Some("Bondi Beach, Australia")
+        );
+        assert_eq!(parsed.filter.person_ids, vec!["person-1"]);
+        assert_eq!(parsed.filter.aesthetics_min, Some(0.6));
+        assert_eq!(parsed.filter.date_from.as_deref(), Some("2024-06-01"));
+        assert_eq!(parsed.filter.date_to.as_deref(), Some("2024-08-31"));
+        assert!(
+            parsed.title.contains("Bondi Beach"),
+            "title should explain the resolved filters: {}",
+            parsed.title
+        );
+    }
+
+    #[test]
+    fn test_find_stories_clusters_events_that_are_not_trips() {
+        let db = test_db();
+        let cases = [
+            ("s1", "2024-06-01 10:00:00", "Beach", 0.9),
+            ("s2", "2024-06-02 10:00:00", "Beach", 0.8),
+            ("s3", "2024-06-03 10:00:00", "Beach", 0.7),
+            ("other", "2024-06-20 10:00:00", "Beach", 0.6),
+        ];
+        for (id, created, place, aesthetics) in cases {
+            insert_trip_photo(&db, id, created, Some(place), None, aesthetics);
+        }
+
+        let stories = db.find_stories("summer at the beach", 8);
+        assert_eq!(stories.len(), 1);
+        assert_eq!(stories[0].count, 3);
+        assert_eq!(stories[0].title, "Beach");
+        assert!(stories[0].photo_ids.contains(&"s1".to_string()));
+        assert_eq!(stories[0].cover_photo_id.as_deref(), Some("s1"));
     }
 
     #[test]

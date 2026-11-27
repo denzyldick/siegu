@@ -53,6 +53,20 @@
       </div>
     </v-fade-transition>
 
+    <div v-if="stories.length" class="story-rail mb-6">
+      <div class="text-subtitle-1 font-weight-bold mb-2 px-2">
+        {{ $t('search.stories_title') }}
+      </div>
+      <div class="d-flex ga-3 pb-2 overflow-x-auto px-2">
+        <StoryCard
+          v-for="story in stories"
+          :key="story.id"
+          :story="story"
+          @open="openStory(story)"
+        />
+      </div>
+    </div>
+
     <DynamicScroller
       v-if="groups.length > 0 && useVirtualScroller"
       class="animate-fade-in"
@@ -243,6 +257,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { DynamicScroller, DynamicScrollerItem } from 'vue-virtual-scroller';
 import 'vue-virtual-scroller/dist/vue-virtual-scroller.css';
 import MediaCard from './MediaCard.vue';
+import StoryCard from './search/StoryCard.vue';
 import MediaViewer from './MediaViewer.vue';
 import AddToAlbumSheet from '@/components/albums/AddToAlbumSheet.vue';
 import { useAlbumsStore } from '@/stores/albums';
@@ -252,7 +267,7 @@ import { getPhotosByIds, setFavorites, isTauri } from '@/services/tauri';
 import { useI18n } from 'vue-i18n';
 
 import type { MediaItem } from '@/types/media';
-import type { FacetType } from '@/types/search';
+import type { FacetType, StoryCardData } from '@/types/search';
 
 const { t } = useI18n();
 const syncStore = useSyncStore();
@@ -312,6 +327,7 @@ defineEmits<{
 }>();
 
 const loading = ref(false);
+const stories = ref<StoryCardData[]>([]);
 const allLoaded = ref(false);
 const paging = ref({ offset: 0, limit: 50 });
 const images = ref<MediaItem[]>([]);
@@ -667,6 +683,41 @@ async function handleToggleFavorite(id: string | number): Promise<void> {
   }
 }
 
+let storyTimer: ReturnType<typeof setTimeout> | null = null;
+let storyGeneration = 0;
+
+async function loadStories(): Promise<void> {
+  const generation = ++storyGeneration;
+  const query = props.searchQuery?.trim() ?? '';
+  if (query.length < 3) {
+    stories.value = [];
+    return;
+  }
+  try {
+    const response = await invoke<string>('find_stories', { query, limit: 12 });
+    const cards: StoryCardData[] = JSON.parse(response);
+    if (generation === storyGeneration) stories.value = cards;
+  } catch (error) {
+    console.warn('find_stories failed', error);
+    if (generation === storyGeneration) stories.value = [];
+  }
+}
+
+onMounted(loadStories);
+
+onUnmounted(() => {
+  if (storyTimer) clearTimeout(storyTimer);
+});
+
+async function openStory(story: StoryCardData): Promise<void> {
+  const photos = await getPhotosByIds(story.photo_ids);
+  if (!photos.length) return;
+  images.value = photos;
+  updateGroups(photos);
+  currentPhotoIndex.value = 0;
+  viewerOpen.value = true;
+}
+
 function openViewer(index: number): void {
   currentPhotoIndex.value = index;
   viewerOpen.value = true;
@@ -681,6 +732,8 @@ watch(
   () => props.searchQuery,
   () => {
     scheduleReload();
+    if (storyTimer) clearTimeout(storyTimer);
+    storyTimer = setTimeout(loadStories, 200);
   },
 );
 

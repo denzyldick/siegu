@@ -35,7 +35,7 @@ pub mod view_only;
 
 pub use database::{
     AiStatus, Database, DeviceInfo, Face, ImportedPhoto, MapPoint, PeerDevice, PersonWithFace,
-    Photo, PhotoSyncInfo, SavedSession, SearchSuggestion,
+    Photo, PhotoSyncInfo, SavedSession, SearchSuggestion, StoryCard,
 };
 pub use devices::{list_devices, os_icon, remove_device, rename_device, storage_percent};
 pub use error::{Result, SieguError};

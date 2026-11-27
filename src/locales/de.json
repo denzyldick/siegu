@@ -153,7 +153,9 @@
     "save_as_album_hint": "Speichere die aktuelle Suche als Smart-Album, das automatisch aktuell bleibt.",
     "save_as_album_placeholder": "Albumname...",
     "update_album": "Album aktualisieren",
-    "update_album_hint": "Speichere die aktuelle Suche als Regeln dieses Albums neu."
+    "update_album_hint": "Speichere die aktuelle Suche als Regeln dieses Albums neu.",
+    "stories_title": "Geschichten",
+    "story_badge": "Geschichte"
   },
   "sync": {
     "status_label": "BIBLIOTHEKSSTATUS",

@@ -72,6 +72,17 @@ export interface SearchFacetsData {
   stats: SearchStats;
 }
 
+/** One event found by semantic search (`find_stories` RPC). */
+export interface StoryCardData {
+  id: string;
+  title: string;
+  date_range: string;
+  count: number;
+  score: number;
+  cover_photo_id: string | null;
+  photo_ids: string[];
+}
+
 export interface ActiveFilter {
   type: FacetType;
   value: string;

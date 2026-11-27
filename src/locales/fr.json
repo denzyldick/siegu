@@ -153,7 +153,9 @@
     "save_as_album_hint": "Enregistrez la recherche actuelle comme album intelligent qui reste à jour automatiquement.",
     "save_as_album_placeholder": "Nom de l'album...",
     "update_album": "Mettre à jour l'album",
-    "update_album_hint": "Réenregistrez la recherche actuelle comme règles de cet album."
+    "update_album_hint": "Réenregistrez la recherche actuelle comme règles de cet album.",
+    "stories_title": "Histoires",
+    "story_badge": "Histoire"
   },
   "sync": {
     "status_label": "ÉTAT DE LA BIBLIOTHÈQUE",

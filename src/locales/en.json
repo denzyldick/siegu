@@ -143,7 +143,9 @@
     "save_as_album_hint": "Save the current search as a smart album that stays up to date automatically.",
     "save_as_album_placeholder": "Album name...",
     "update_album": "Update album",
-    "update_album_hint": "Re-save the current search as this album's rules."
+    "update_album_hint": "Re-save the current search as this album's rules.",
+    "stories_title": "Stories",
+    "story_badge": "Story"
   },
   "filters": {
     "favorites_only": "Favorites only",

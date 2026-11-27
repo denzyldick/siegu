@@ -8,6 +8,25 @@ pub use siegu_core::library::{
     do_get_search_facets, SearchFacetCount, SearchFacetGroup, SearchFacets,
 };
 
+/// Semantic story search over place, season, people and quality. Kept next to
+/// the other search commands so the web and guest transports share one RPC.
+#[tauri::command]
+pub async fn find_stories(
+    app: tauri::AppHandle,
+    query: String,
+    limit: Option<usize>,
+) -> Result<String, String> {
+    let path = get_config_path(&app);
+    if path.is_empty() {
+        return Ok("[]".to_string());
+    }
+    let db = database::Database::new(&path);
+    Ok(
+        serde_json::to_string(&db.find_stories(&query, limit.unwrap_or(12)))
+            .unwrap_or_else(|_| "[]".to_string()),
+    )
+}
+
 #[tauri::command]
 pub async fn search_facets(app: tauri::AppHandle) -> Result<String, String> {
     let path = get_config_path(&app);

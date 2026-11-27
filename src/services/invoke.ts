@@ -135,6 +135,7 @@ const browserHandlers: Record<string, (args?: InvokeArgs) => Promise<unknown>> =
   },
   get_search_facets: async () => JSON.stringify(await (await waitForBackend()).searchFacets()),
   search_facets: async () => JSON.stringify(await (await waitForBackend()).searchFacets()),
+  find_stories: (args) => requestCommand('find_stories', args),
   count_trash: async () => (await waitForBackend()).countTrash(),
   list_trash: async (args) =>
     JSON.stringify(await (await waitForBackend()).listTrash(num(args?.limit) ?? 100)),

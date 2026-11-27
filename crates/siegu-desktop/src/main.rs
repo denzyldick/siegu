@@ -29,7 +29,7 @@ use siegu_core::{
     config::default_config_dir,
     memory_pressure,
     scanner::{extract_photo_metadata, is_media_file, photo_from_metadata, ScanGuard},
-    Database, PersonWithFace, Photo,
+    Database, PersonWithFace, Photo, StoryCard,
 };
 use siegu_ui::{
     ely::{
@@ -228,6 +228,13 @@ struct VideoRailEntry {
     id: String,
     title: String,
     location: String,
+    thumbnail: Option<ImageSource>,
+}
+
+/// A story card rendered above the search results.
+#[derive(Clone)]
+struct StoryCardEntry {
+    card: StoryCard,
     thumbnail: Option<ImageSource>,
 }
 
@@ -504,6 +511,7 @@ struct LibraryData {
     people: Vec<PersonEntry>,
     facets: SearchFacetsData,
     videos_worth_watching: Vec<VideoRailEntry>,
+    stories: Vec<StoryCardEntry>,
     map_point_count: usize,
     map_clusters: Vec<MapCluster>,
     map_framing: MapFraming,
@@ -691,6 +699,7 @@ struct Siegu {
     sidebar_collapsed: bool,
     search_input: Entity<TextInput>,
     search_query: String,
+    story_generation: usize,
     recent_searches: Vec<String>,
     date_from_input: Entity<TextInput>,
     date_to_input: Entity<TextInput>,
@@ -810,7 +819,7 @@ impl Siegu {
             }
         }
         self.sync_filter_inputs(cx);
-        self.reload_library_photos();
+        self.reload_library_photos(cx);
         cx.notify();
     }
 
@@ -973,7 +982,7 @@ impl Siegu {
             if let Some(entity) = weak_fav.upgrade() {
                 let id = photo_id.clone();
                 entity.update(cx, |state, cx| {
-                    state.toggle_photo_favorite(&id);
+                    state.toggle_photo_favorite(&id, cx);
                     cx.notify();
                 });
             }
@@ -1427,11 +1436,12 @@ impl Siegu {
         self.library_list.reset(self.library_items.len());
     }
 
-    fn reload_library_photos(&mut self) {
+    fn reload_library_photos(&mut self, cx: &mut Context<Self>) {
         let dir = default_config_dir();
         if !dir.join("siegu.db").exists() {
             self.data.total_photos = 0;
             self.data.date_groups.clear();
+            self.data.stories.clear();
         } else {
             let db = Database::new(&dir.display().to_string());
             let filter = self.current_photo_filter();
@@ -1450,7 +1460,62 @@ impl Siegu {
                 &filter,
             );
         }
+        self.reload_stories(cx);
         self.reset_library_grid();
+    }
+
+    /// Semantic stories are derived from the query on a background thread so
+    /// typing stays responsive even on a large library. A generation counter
+    /// drops results from queries the user has already replaced.
+    fn reload_stories(&mut self, cx: &mut Context<Self>) {
+        let generation = self.story_generation.wrapping_add(1);
+        self.story_generation = generation;
+        let query = self.search_query.trim().to_string();
+        if query.chars().count() < 3 {
+            self.data.stories.clear();
+            cx.notify();
+            return;
+        }
+
+        let task = cx.background_executor().spawn(async move {
+            let dir = default_config_dir();
+            if !dir.join("siegu.db").exists() {
+                return Vec::new();
+            }
+            let db = Database::new(&dir.display().to_string());
+            db.find_stories(&query, 12)
+                .into_iter()
+                .map(|card| {
+                    let thumbnail = card
+                        .cover_photo_id
+                        .as_deref()
+                        .and_then(|id| db.get_photo_by_id(id))
+                        .and_then(|photo| resolve_stored_thumbnail(&photo));
+                    (card, thumbnail)
+                })
+                .collect::<Vec<_>>()
+        });
+        cx.spawn(async move |weak, cx| {
+            let stories = task.await;
+            let _ = cx.update(|cx| {
+                if let Some(entity) = weak.upgrade() {
+                    entity.update(cx, |state, cx| {
+                        if state.story_generation != generation {
+                            return;
+                        }
+                        state.data.stories = stories
+                            .into_iter()
+                            .map(|(card, thumbnail)| StoryCardEntry {
+                                card,
+                                thumbnail: thumbnail.map(StoredImage::into_source),
+                            })
+                            .collect();
+                        cx.notify();
+                    });
+                }
+            });
+        })
+        .detach();
     }
 
     fn refresh_data(&mut self) {
@@ -1757,7 +1822,7 @@ impl Siegu {
         self.start_duplicates_scan(cx);
     }
 
-    fn toggle_photo_favorite(&mut self, photo_id: &str) {
+    fn toggle_photo_favorite(&mut self, photo_id: &str, cx: &mut Context<Self>) {
         let dir = default_config_dir();
         if !dir.join("siegu.db").exists() {
             return;
@@ -1777,7 +1842,7 @@ impl Siegu {
             }
         }
         if self.drill_down.is_none() && self.favorites_only {
-            self.reload_library_photos();
+            self.reload_library_photos(cx);
         }
     }
 
@@ -2073,7 +2138,7 @@ impl Siegu {
                         entity.update(app, |state, cx| {
                             state.search_filters.person_ids =
                                 values.iter().map(|value| value.to_string()).collect();
-                            state.reload_library_photos();
+                            state.reload_library_photos(cx);
                             cx.notify();
                         });
                     }
@@ -2175,7 +2240,7 @@ impl Siegu {
                                 };
                                 entity.update(app, |state, cx| {
                                     state.search_filters.person_match = match_mode;
-                                    state.reload_library_photos();
+                                    state.reload_library_photos(cx);
                                     cx.notify();
                                 });
                             }
@@ -2188,7 +2253,7 @@ impl Siegu {
                                 if let Some(entity) = weak_alone.upgrade() {
                                     entity.update(app, |state, cx| {
                                         state.search_filters.person_alone = on;
-                                        state.reload_library_photos();
+                                        state.reload_library_photos(cx);
                                         cx.notify();
                                     });
                                 }
@@ -2204,7 +2269,7 @@ impl Siegu {
                                     entity.update(app, |state, cx| {
                                         state.search_filters.location =
                                             (!value.is_empty()).then_some(value);
-                                        state.reload_library_photos();
+                                        state.reload_library_photos(cx);
                                         cx.notify();
                                     });
                                 }
@@ -2220,7 +2285,7 @@ impl Siegu {
                                     entity.update(app, |state, cx| {
                                         state.search_filters.tag =
                                             (!value.is_empty()).then_some(value);
-                                        state.reload_library_photos();
+                                        state.reload_library_photos(cx);
                                         cx.notify();
                                     });
                                 }
@@ -2236,7 +2301,7 @@ impl Siegu {
                                     entity.update(app, |state, cx| {
                                         state.search_filters.camera =
                                             (!value.is_empty()).then_some(value);
-                                        state.reload_library_photos();
+                                        state.reload_library_photos(cx);
                                         cx.notify();
                                     });
                                 }
@@ -2257,7 +2322,7 @@ impl Siegu {
                                     let value = value.parse::<f64>().ok();
                                     entity.update(app, |state, cx| {
                                         state.search_filters.aesthetics_min = value;
-                                        state.reload_library_photos();
+                                        state.reload_library_photos(cx);
                                         cx.notify();
                                     });
                                 }
@@ -2276,7 +2341,7 @@ impl Siegu {
                                 if let Some(entity) = weak_faces.upgrade() {
                                     entity.update(app, |state, cx| {
                                         state.search_filters.has_faces = on;
-                                        state.reload_library_photos();
+                                        state.reload_library_photos(cx);
                                         cx.notify();
                                     });
                                 }
@@ -2289,7 +2354,7 @@ impl Siegu {
                                 if let Some(entity) = weak_papers.upgrade() {
                                     entity.update(app, |state, cx| {
                                         state.search_filters.papers = on;
-                                        state.reload_library_photos();
+                                        state.reload_library_photos(cx);
                                         cx.notify();
                                     });
                                 }
@@ -2302,7 +2367,7 @@ impl Siegu {
                                 if let Some(entity) = weak_nsfw.upgrade() {
                                     entity.update(app, |state, cx| {
                                         state.search_filters.nsfw_only = on;
-                                        state.reload_library_photos();
+                                        state.reload_library_photos(cx);
                                         cx.notify();
                                     });
                                 }
@@ -2327,7 +2392,7 @@ impl Siegu {
                                 let storage = SearchStorageFilter::from_setting(value.as_ref());
                                 entity.update(app, |state, cx| {
                                     state.search_filters.storage = storage;
-                                    state.reload_library_photos();
+                                    state.reload_library_photos(cx);
                                     cx.notify();
                                 });
                             }
@@ -2342,7 +2407,7 @@ impl Siegu {
                                     let sort = SearchSort::from_setting(value.as_ref());
                                     entity.update(app, |state, cx| {
                                         state.search_filters.sort = sort;
-                                        state.reload_library_photos();
+                                        state.reload_library_photos(cx);
                                         cx.notify();
                                     });
                                 }
@@ -2368,6 +2433,62 @@ impl Siegu {
                     ),
             )
             .into_any_element()
+    }
+
+    /// Story cards for the current semantic search: each card is one event
+    /// found by combining place, date, people and quality in `siegu-core`.
+    fn story_cards_rail(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.search_query.trim().is_empty() || self.data.stories.is_empty() {
+            return None;
+        }
+        let mut grid = PhotoGrid::new().gap(px(8.0));
+        for (index, entry) in self.data.stories.iter().enumerate() {
+            let weak = cx.entity().downgrade();
+            let title = entry.card.title.clone();
+            let subtitle = format!(
+                "{} · {}",
+                entry.card.date_range,
+                album_item_count_label(entry.card.count as i64, cx)
+            );
+            let ids = entry.card.photo_ids.clone();
+            let mut card = CollectionCard::new(("story", index), title.clone())
+                .detail(subtitle.clone())
+                .badge(i18n::text(cx, "search.story_badge", &[]), Tone::Accent)
+                .on_open(move |_, cx| {
+                    if let Some(entity) = weak.upgrade() {
+                        let ids = ids.clone();
+                        let title = title.clone();
+                        let subtitle = subtitle.clone();
+                        entity.update(cx, |state, cx| {
+                            state.open_drill_down(
+                                title,
+                                subtitle,
+                                move |db| db.get_photos_by_ids(&ids),
+                                cx,
+                            );
+                        });
+                    }
+                });
+            if let Some(thumbnail) = entry.thumbnail.clone() {
+                card = card.source(thumbnail);
+            }
+            grid = grid.child(card);
+        }
+
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .mb_2()
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(i18n::text(
+                    cx,
+                    "search.stories_title",
+                    &[],
+                )))
+                .child(grid)
+                .into_any_element(),
+        )
     }
 
     /// Discovery rail for the highest-value videos in the local library.
@@ -2504,7 +2625,7 @@ impl Siegu {
                         if let Some(entity) = weak_fav.upgrade() {
                             entity.update(cx, |state, cx| {
                                 state.favorites_only = on;
-                                state.reload_library_photos();
+                                state.reload_library_photos(cx);
                                 cx.notify();
                             });
                         }
@@ -2517,7 +2638,7 @@ impl Siegu {
                         if let Some(entity) = weak_vid.upgrade() {
                             entity.update(cx, |state, cx| {
                                 state.videos_only = on;
-                                state.reload_library_photos();
+                                state.reload_library_photos(cx);
                                 cx.notify();
                             });
                         }
@@ -2583,6 +2704,7 @@ impl Siegu {
             .child(toolbar)
             .children(chip_row)
             .children(filter_panel)
+            .children(self.story_cards_rail(cx))
             .children(self.videos_worth_watching_rail(cx))
             .child(grid)
             .child(
@@ -6295,7 +6417,7 @@ fn main() {
                             }
                             if query != state.search_query {
                                 state.search_query = query;
-                                state.reload_library_photos();
+                                state.reload_library_photos(cx);
                                 cx.notify();
                             }
                         }
@@ -6311,7 +6433,7 @@ fn main() {
                         let value = date_filter_value(&input.read(cx).text(), false);
                         if value != state.search_filters.date_from {
                             state.search_filters.date_from = value;
-                            state.reload_library_photos();
+                            state.reload_library_photos(cx);
                             cx.notify();
                         }
                     })
@@ -6325,7 +6447,7 @@ fn main() {
                         let value = date_filter_value(&input.read(cx).text(), true);
                         if value != state.search_filters.date_to {
                             state.search_filters.date_to = value;
-                            state.reload_library_photos();
+                            state.reload_library_photos(cx);
                             cx.notify();
                         }
                     })
@@ -6345,7 +6467,7 @@ fn main() {
                         };
                         if value != state.search_filters.camera {
                             state.search_filters.camera = value;
-                            state.reload_library_photos();
+                            state.reload_library_photos(cx);
                             cx.notify();
                         }
                     })
@@ -6404,6 +6526,7 @@ fn main() {
                         sidebar_collapsed: data.sidebar_collapsed,
                         search_input,
                         search_query: String::new(),
+                        story_generation: 0,
                         recent_searches: Vec::new(),
                         date_from_input,
                         date_to_input,

@@ -153,7 +153,9 @@
     "save_as_album_hint": "Sla de huidige zoekopdracht op als slim album dat automatisch actueel blijft.",
     "save_as_album_placeholder": "Albumnaam...",
     "update_album": "Album bijwerken",
-    "update_album_hint": "Sla de huidige zoekopdracht opnieuw op als regels van dit album."
+    "update_album_hint": "Sla de huidige zoekopdracht opnieuw op als regels van dit album.",
+    "stories_title": "Verhalen",
+    "story_badge": "Verhaal"
   },
   "sync": {
     "status_label": "BIBLIOTHEEKSTATUS",

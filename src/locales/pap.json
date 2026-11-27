@@ -153,7 +153,9 @@
     "save_as_album_hint": "Wardá e buskeda aktual kom album di ménke ku ta keda aktualisá outomátiko.",
     "save_as_album_placeholder": "Nòmber di album...",
     "update_album": "Aktualisá album",
-    "update_album_hint": "Wardá e buskeda aktual di nobo kom reglan di e album aki."
+    "update_album_hint": "Wardá e buskeda aktual di nobo kom reglan di e album aki.",
+    "stories_title": "Historianan",
+    "story_badge": "Historia"
   },
   "sync": {
     "status_label": "STATUS DI BIBLIOTEKA",

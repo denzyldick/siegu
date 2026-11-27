@@ -109,6 +109,7 @@ pub const CATALOG: &[CommandSpec] = &[
         true,
         &["photo_id", "limit"],
     ),
+    spec("find_stories", Tier::ReadOnly, true, &["query", "limit"]),
     // ── people (read-only) ────────────────────────────────────────────────
     spec("get_people", Tier::ReadOnly, true, &[]),
     spec("get_unnamed_faces", Tier::ReadOnly, true, &[]),

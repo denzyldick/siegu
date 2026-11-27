@@ -298,6 +298,11 @@ pub fn dispatch(ctx: &RpcContext, name: &str, payload: &Value) -> Result<Value, 
                 json!([]),
             ))
         }
+        "find_stories" => {
+            let query = payload.must_str("query")?;
+            let limit = payload.opt_usize("limit")?.unwrap_or(12);
+            Ok(to_json(&db.find_stories(&query, limit), json!([])))
+        }
 
         // ── people (read) ────────────────────────────────────────────────
         "get_people" => Ok(to_json(&db.get_people(), json!([]))),
@@ -879,6 +884,37 @@ mod tests {
 
         let albums = dispatch(&c, "list_albums", &json!({})).unwrap();
         assert_eq!(albums.as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn find_stories_round_trip() {
+        let c = test_ctx(ShareMode::ReadOnly);
+        let mut db = Database::new(c.config_path);
+        db.connection
+            .execute("INSERT INTO place (name) VALUES ('Beach')", [])
+            .unwrap();
+        for id in ["s1", "s2", "s3"] {
+            let mut photo = make_photo(id, &format!("/{id}.jpg"));
+            photo.created = "2024-06-01".to_string();
+            db.store_photo_batch(&[photo]).unwrap();
+            db.connection
+                .execute(
+                    "UPDATE photo SET created = '2024-06-01', \
+                     place_id = (SELECT id FROM place WHERE name = 'Beach') WHERE id = ?1",
+                    [id],
+                )
+                .unwrap();
+        }
+        let stories = dispatch(
+            &c,
+            "find_stories",
+            &json!({"query": "summer 2024 at Beach", "limit": 5}),
+        )
+        .unwrap();
+        let rows = stories.as_array().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["count"], 3);
+        assert_eq!(rows[0]["title"], "Beach");
     }
 
     #[test]
