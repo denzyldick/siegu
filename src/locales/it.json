@@ -978,5 +978,17 @@
     "unmute": "Unmute",
     "transcript": "Show transcript",
     "tap_to_unmute": "Tap to unmute"
+  },
+  "gpu": {
+    "onboarding_title": "Benvenuto in Siegu",
+    "onboarding_detail": "Scegli una cartella per avviare la tua libreria locale. Tutto rimane su questo dispositivo.",
+    "onboarding_desc": "Siegu troverà le tue foto e i tuoi video, ne estrarrà i metadati e creerà una libreria ricercabile. Nulla viene caricato.",
+    "onboarding_no_folders": "Nessuna cartella scelta ancora.",
+    "onboarding_ready": "Pronto per la scansione: {folders}",
+    "onboarding_empty": "Inizia con una libreria vuota",
+    "back": "Indietro",
+    "dismiss": "Chiudi",
+    "auto_scan": "Scansione automatica",
+    "sync_enabled": "Sincronizzazione attiva"
   }
 }

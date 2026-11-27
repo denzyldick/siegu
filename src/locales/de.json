@@ -978,5 +978,17 @@
     "unmute": "Unmute",
     "transcript": "Show transcript",
     "tap_to_unmute": "Tap to unmute"
+  },
+  "gpu": {
+    "onboarding_title": "Willkommen bei Siegu",
+    "onboarding_detail": "Wähle einen Ordner, um deine lokale Bibliothek zu starten. Alles bleibt auf diesem Gerät.",
+    "onboarding_desc": "Siegu findet deine Fotos und Videos, extrahiert deren Metadaten und erstellt eine durchsuchbare Bibliothek. Es wird nichts hochgeladen.",
+    "onboarding_no_folders": "Noch keine Ordner ausgewählt.",
+    "onboarding_ready": "Bereit zum Scannen: {folders}",
+    "onboarding_empty": "Mit einer leeren Bibliothek beginnen",
+    "back": "Zurück",
+    "dismiss": "Schließen",
+    "auto_scan": "Automatisch scannen",
+    "sync_enabled": "Synchronisierung aktiviert"
   }
 }

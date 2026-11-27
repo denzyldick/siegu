@@ -978,5 +978,17 @@
     "unmute": "Unmute",
     "transcript": "Show transcript",
     "tap_to_unmute": "Tap to unmute"
+  },
+  "gpu": {
+    "onboarding_title": "Bon bini na Siegu",
+    "onboarding_detail": "Selekshoná un karpeta pa kuminsá ku bo biblioteka lokal. Tur kos ta keda riba e aparato aki.",
+    "onboarding_desc": "Siegu lo topa bo fotó i video, saka nan metadata i konstruí un biblioteka ku por buska. Nada ta wordu pujá.",
+    "onboarding_no_folders": "Ningun karpeta selekshoná ainda.",
+    "onboarding_ready": "Kla pa skan: {folders}",
+    "onboarding_empty": "Kuminsá ku un biblioteka bazio",
+    "back": "Bolbe",
+    "dismiss": "Cerrá",
+    "auto_scan": "Skan automátiko",
+    "sync_enabled": "Sinkronisashon activá"
   }
 }

@@ -978,5 +978,17 @@
     "unmute": "Unmute",
     "transcript": "Show transcript",
     "tap_to_unmute": "Tap to unmute"
+  },
+  "gpu": {
+    "onboarding_title": "Welkom bij Siegu",
+    "onboarding_detail": "Kies een map om je lokale bibliotheek te starten. Alles blijft op dit apparaat.",
+    "onboarding_desc": "Siegu vindt je foto's en video's, haalt hun metadata op en bouwt een doorzoekbare bibliotheek. Niets wordt geüpload.",
+    "onboarding_no_folders": "Nog geen mappen gekozen.",
+    "onboarding_ready": "Klaar om te scannen: {folders}",
+    "onboarding_empty": "Begin met een lege bibliotheek",
+    "back": "Terug",
+    "dismiss": "Sluiten",
+    "auto_scan": "Automatisch scannen",
+    "sync_enabled": "Synchronisatie ingeschakeld"
   }
 }

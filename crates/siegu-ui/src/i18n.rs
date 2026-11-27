@@ -209,6 +209,40 @@ mod tests {
     }
 
     #[test]
+    fn gpu_dialog_keys_are_available_in_every_catalog() {
+        let required = [
+            "gpu.onboarding_title",
+            "gpu.onboarding_detail",
+            "gpu.onboarding_desc",
+            "gpu.onboarding_no_folders",
+            "gpu.onboarding_ready",
+            "gpu.onboarding_empty",
+            "gpu.back",
+            "gpu.dismiss",
+            "gpu.auto_scan",
+            "gpu.sync_enabled",
+        ];
+        for catalog in catalogs() {
+            for key in required {
+                assert!(
+                    catalog.messages.contains_key(key),
+                    "{}:{}",
+                    catalog.code,
+                    key
+                );
+            }
+        }
+        let english = catalogs()
+            .iter()
+            .find(|catalog| catalog.code == "en")
+            .unwrap();
+        assert_eq!(
+            english.messages["gpu.onboarding_ready"],
+            "Ready to scan: {folders}"
+        );
+    }
+
+    #[test]
     fn normalize_handles_vue_codes_and_unknown_values() {
         assert_eq!(normalize("en"), "en");
         assert_eq!(normalize("pt-BR"), "pt");

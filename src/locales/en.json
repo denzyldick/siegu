@@ -978,5 +978,17 @@
     "unmute": "Unmute",
     "transcript": "Show transcript",
     "tap_to_unmute": "Tap to unmute"
+  },
+  "gpu": {
+    "onboarding_title": "Welcome to Siegu",
+    "onboarding_detail": "Pick a folder to start your local library. Everything stays on this device.",
+    "onboarding_desc": "Siegu will find your photos and videos, extract their metadata, and build a searchable library. Nothing is uploaded.",
+    "onboarding_no_folders": "No folders chosen yet.",
+    "onboarding_ready": "Ready to scan: {folders}",
+    "onboarding_empty": "Start with an empty library",
+    "back": "Back",
+    "dismiss": "Dismiss",
+    "auto_scan": "Auto scan",
+    "sync_enabled": "Sync enabled"
   }
 }

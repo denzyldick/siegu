@@ -1974,7 +1974,11 @@ impl Siegu {
         let severity = self.scan_status.phase.banner_severity()?;
         let running = self.scan_status.phase == ScanPhase::Discovering;
         let weak = cx.entity().downgrade();
-        let label = if running { "Cancel" } else { "Dismiss" };
+        let label = if running {
+            i18n::text(cx, "common.cancel", &[]).to_string()
+        } else {
+            i18n::text(cx, "gpu.dismiss", &[]).to_string()
+        };
         let banner = Banner::new("scan-status", severity, self.scan_status.message.clone()).action(
             label,
             move |_, cx| {
@@ -2012,12 +2016,23 @@ impl Siegu {
         let weak_close = cx.entity().downgrade();
         let weak_choose = cx.entity().downgrade();
         let folders = if self.folders.is_empty() {
-            "No folders chosen yet.".to_string()
+            i18n::text(cx, "gpu.onboarding_no_folders", &[]).to_string()
         } else {
-            format!("Ready to scan: {}", self.folders.join(", "))
+            i18n::text(
+                cx,
+                "gpu.onboarding_ready",
+                &[("folders", &self.folders.join(", "))],
+            )
+            .to_string()
         };
 
-        Dialog::new("onboarding", "Welcome to Siegu", move |_, app| {
+        let title = i18n::text(cx, "gpu.onboarding_title", &[]);
+        let detail = i18n::text(cx, "gpu.onboarding_detail", &[]);
+        let desc = i18n::text(cx, "gpu.onboarding_desc", &[]);
+        let choose_label = i18n::text(cx, "onboarding.choose_folder", &[]);
+        let empty_label = i18n::text(cx, "gpu.onboarding_empty", &[]);
+
+        Dialog::new("onboarding", title, move |_, app| {
             if let Some(entity) = weak_close.upgrade() {
                 entity.update(app, |state, cx| {
                     let dir = default_config_dir();
@@ -2028,25 +2043,23 @@ impl Siegu {
                 });
             }
         })
-        .detail("Pick a folder to start your local library. Everything stays on this device.")
+        .detail(detail)
         .child(
             div()
                 .flex()
                 .flex_col()
                 .gap_3()
-                .child(Paragraph::new(
-                    "Siegu will find your photos and videos, extract their metadata, and build a searchable library. Nothing is uploaded.",
-                ))
+                .child(Paragraph::new(desc))
                 .child(Paragraph::new(folders)),
         )
         .action(move |_| {
-            Button::new("onboarding-choose", "Choose folders")
+            Button::new("onboarding-choose", choose_label)
                 .primary()
                 .icon(IconName::FolderPlus)
                 .on_click(move |_, _, app| prompt_for_folders(weak_choose.clone(), app, true))
         })
         .action(|close| {
-            Button::new("onboarding-skip", "Start with an empty library")
+            Button::new("onboarding-skip", empty_label)
                 .on_click(move |_, window, app| close(window, app))
         })
         .into_any_element()
@@ -2085,7 +2098,7 @@ impl Siegu {
                         .items_center()
                         .gap_3()
                         .child(
-                            Button::new("drill-back", "Back")
+                            Button::new("drill-back", i18n::text(cx, "gpu.back", &[]))
                                 .icon(IconName::ArrowLeft)
                                 .on_click(move |_, _, cx| {
                                     if let Some(entity) = weak.upgrade() {
@@ -3783,7 +3796,7 @@ impl Siegu {
             .gap_6()
             .child(
                 Switch::new("setting-auto-scan", self.data.auto_scan)
-                    .label("Auto scan")
+                    .label(i18n::text(cx, "gpu.auto_scan", &[]))
                     .on_change(move |on, _, cx| {
                         if let Some(entity) = weak_scan.upgrade() {
                             entity.update(cx, |state, cx| {
@@ -3796,7 +3809,7 @@ impl Siegu {
             )
             .child(
                 Switch::new("setting-sync-enabled", self.data.sync_enabled)
-                    .label("Sync enabled")
+                    .label(i18n::text(cx, "gpu.sync_enabled", &[]))
                     .on_change(move |on, _, cx| {
                         if let Some(entity) = weak_sync.upgrade() {
                             entity.update(cx, |state, cx| {
