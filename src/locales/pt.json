@@ -242,6 +242,8 @@
     "no_faces_desc": "As fotos estão sendo analisadas. Os rostos aparecerão aqui assim que forem detectados.",
     "merge": "Mesclar",
     "rename": "Renomear",
+    "best_photos": "Melhores fotos",
+    "solo_portraits": "Retratos solo",
     "index_faces": "Indexar rostos",
     "indexing_remaining": "{count} rostos restantes",
     "named_count": "{count} nomeados",

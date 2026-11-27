@@ -242,6 +242,8 @@
     "no_faces_desc": "Les photos sont en cours d'analyse. Les visages apparaîtront ici une fois détectés.",
     "merge": "Fusionner",
     "rename": "Renommer",
+    "best_photos": "Meilleures photos",
+    "solo_portraits": "Portraits en solo",
     "index_faces": "Indexer les visages",
     "indexing_remaining": "{count} visages restants",
     "named_count": "{count} nommés",

@@ -242,6 +242,8 @@
     "no_faces_desc": "Fotos werden analysiert. Gesichter erscheinen hier, sobald sie erkannt werden.",
     "merge": "Zusammenführen",
     "rename": "Umbenennen",
+    "best_photos": "Beste Fotos",
+    "solo_portraits": "Einzelporträts",
     "index_faces": "Gesichter indizieren",
     "indexing_remaining": "{count} Gesichter übrig",
     "named_count": "{count} benannt",

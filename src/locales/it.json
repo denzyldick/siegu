@@ -242,6 +242,8 @@
     "no_faces_desc": "Le foto sono in fase di analisi. I volti appariranno qui una volta rilevati.",
     "merge": "Unisci",
     "rename": "Rinomina",
+    "best_photos": "Migliori foto",
+    "solo_portraits": "Ritratti da soli",
     "index_faces": "Indicizza volti",
     "indexing_remaining": "{count} volti rimasti",
     "named_count": "{count} nominati",

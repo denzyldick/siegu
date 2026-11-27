@@ -2829,13 +2829,15 @@ impl Siegu {
                 "search.faces_count",
                 &[("count", &entry.person.face_count.to_string())],
             );
+            let card_title = display_name.clone();
+            let card_detail = detail.clone();
             let mut card = InfoCard::new(("person", idx), IconName::Users, display_name.clone())
                 .detail(detail.clone())
                 .on_click(move |_, cx| {
                     if let Some(entity) = weak.upgrade() {
                         let id = person_id.clone();
-                        let title = display_name.clone();
-                        let subtitle = detail.clone();
+                        let title = card_title.clone();
+                        let subtitle = card_detail.clone();
                         entity.update(cx, |state, cx| {
                             state.open_drill_down(
                                 title,
@@ -2887,13 +2889,69 @@ impl Siegu {
                     }
                 });
 
+            let weak_best = cx.entity().downgrade();
+            let best_id = entry.person.id.clone();
+            let best_title = display_name.clone();
+            let best_detail = detail.clone();
+            let best = Button::new(
+                ("person-best", idx),
+                i18n::text(cx, "people.best_photos", &[]),
+            )
+            .icon(IconName::Star)
+            .variant(ButtonVariant::Ghost)
+            .on_click(move |_, _, app| {
+                if let Some(entity) = weak_best.upgrade() {
+                    let id = best_id.clone();
+                    let title = best_title.clone();
+                    let subtitle = best_detail.clone();
+                    entity.update(app, |state, cx| {
+                        state.open_drill_down(
+                            title,
+                            subtitle.to_string(),
+                            move |db| db.get_best_of_person(&id, 60),
+                            cx,
+                        );
+                    });
+                }
+            });
+
+            let weak_solo = cx.entity().downgrade();
+            let solo_id = entry.person.id.clone();
+            let solo_title = display_name.clone();
+            let solo_detail = detail.clone();
+            let solo = Button::new(
+                ("person-solo", idx),
+                i18n::text(cx, "people.solo_portraits", &[]),
+            )
+            .icon(IconName::User)
+            .variant(ButtonVariant::Ghost)
+            .on_click(move |_, _, app| {
+                if let Some(entity) = weak_solo.upgrade() {
+                    let id = solo_id.clone();
+                    let title = solo_title.clone();
+                    let subtitle = solo_detail.clone();
+                    entity.update(app, |state, cx| {
+                        state.open_drill_down(
+                            title,
+                            subtitle.to_string(),
+                            move |db| db.get_solo_photos_for_person(&id, 0, 60),
+                            cx,
+                        );
+                    });
+                }
+            });
+
             grid = grid.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(card)
-                    .child(div().flex().gap_2().child(rename).child(merge)),
+                div().flex().flex_col().gap_1().child(card).child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_2()
+                        .child(rename)
+                        .child(merge)
+                        .child(best)
+                        .child(solo),
+                ),
             );
         }
         grid.into_any_element()

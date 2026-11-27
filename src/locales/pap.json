@@ -242,6 +242,8 @@
     "no_faces_desc": "Fotonan ta ser analisá. Karnan lo aparesé aki una bes detectá.",
     "merge": "Fusioná",
     "rename": "Renombrá",
+    "best_photos": "Mihó fotonan",
+    "solo_portraits": "Potret so dibi",
     "index_faces": "Indeksá karnan",
     "indexing_remaining": "{count} kara restante",
     "named_count": "{count} nombrá",

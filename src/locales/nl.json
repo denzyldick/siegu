@@ -242,6 +242,8 @@
     "no_faces_desc": "Foto's worden geanalyseerd. Gezichten verschijnen hier zodra ze zijn gedetecteerd.",
     "merge": "Samenvoegen",
     "rename": "Hernoemen",
+    "best_photos": "Beste foto's",
+    "solo_portraits": "Soloportretten",
     "index_faces": "Gezichten indexeren",
     "indexing_remaining": "{count} gezichten resterend",
     "named_count": "{count} benoemd",

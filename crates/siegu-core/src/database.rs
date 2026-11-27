@@ -3121,20 +3121,71 @@ impl Database {
         faces
     }
 
-    /// Get all photos that contain a given person.
+    /// Get all photos that contain a given person, newest first.
     pub fn get_photos_for_person(
         &self,
         person_id: &str,
         offset: usize,
         limit: usize,
     ) -> Vec<Photo> {
+        self.person_photos(person_id, "", "p.created DESC", offset, limit)
+    }
+
+    /// The highest-aesthetics photos of a person, with unscored shots last.
+    pub fn get_best_of_person(&self, person_id: &str, limit: usize) -> Vec<Photo> {
+        self.get_best_photos_for_person(person_id, 0, limit)
+    }
+
+    /// Paged highest-aesthetics photos of a person.
+    pub fn get_best_photos_for_person(
+        &self,
+        person_id: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Vec<Photo> {
+        self.person_photos(
+            person_id,
+            "",
+            "p.aesthetics_score DESC NULLS LAST, p.created DESC",
+            offset,
+            limit,
+        )
+    }
+
+    /// Photos where this person is the only detected face, best first.
+    pub fn get_solo_photos_for_person(
+        &self,
+        person_id: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Vec<Photo> {
+        self.person_photos(
+            person_id,
+            "AND NOT EXISTS (SELECT 1 FROM faces other WHERE other.photo_id = p.id AND other.face_id <> f.face_id)",
+            "p.aesthetics_score DESC NULLS LAST, p.created DESC",
+            offset,
+            limit,
+        )
+    }
+
+    fn person_photos(
+        &self,
+        person_id: &str,
+        extra_filter: &str,
+        order_by: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Vec<Photo> {
+        let sql = format!(
+            "SELECT p.id, p.location, p.encoded, p.latitude, p.longitude, p.created, p.favorite, p.indexed, p.caption, p.aesthetics_score, \
+             s.clip, s.face, s.ocr, s.nsfw, s.aesthetics, s.yolo, s.blip, s.arcface, s.midas, s.whisper, s.sam, s.superres, COALESCE(p.view_only,0) \
+             FROM photo p LEFT JOIN ai_status s ON p.id = s.photo_id JOIN faces f ON p.id = f.photo_id \
+             WHERE f.person_id = ?1 {extra_filter} GROUP BY p.id ORDER BY {order_by} LIMIT ?2 OFFSET ?3"
+        );
         let mut photos = Vec::new();
-        let sql = "SELECT p.id, p.location, p.encoded, p.latitude, p.longitude, p.created, p.favorite, p.indexed, p.caption, p.aesthetics_score,
-            s.clip, s.face, s.ocr, s.nsfw, s.aesthetics, s.yolo, s.blip, s.arcface, s.midas, s.whisper, s.sam, s.superres, COALESCE(p.view_only,0)
-            FROM photo p LEFT JOIN ai_status s ON p.id = s.photo_id JOIN faces f ON p.id = f.photo_id WHERE f.person_id = ?1 GROUP BY p.id ORDER BY p.created DESC LIMIT ?2 OFFSET ?3";
         let params: [&dyn rusqlite::types::ToSql; 3] =
             [&person_id, &(limit as i64), &(offset as i64)];
-        if let Ok(mut stmt) = self.connection.prepare(sql) {
+        if let Ok(mut stmt) = self.connection.prepare(&sql) {
             if let Ok(iter) = stmt.query_map(params.as_slice(), |row| {
                 Ok(Photo {
                     id: row.get(0)?,
@@ -7597,6 +7648,52 @@ mod tests {
         );
         assert_eq!(best[0].aesthetics_score, Some(0.95));
         assert_eq!(best[1].id, "d2");
+    }
+
+    #[test]
+    fn test_best_and_solo_photos_for_person() {
+        let db = test_db();
+        for (id, created, aesthetics) in [
+            ("p1", "2026-03-01", 0.5),
+            ("p2", "2026-03-02", 0.9),
+            ("p3", "2026-03-03", 0.7),
+        ] {
+            db.connection
+                .execute(
+                    "INSERT INTO photo (id, location, created, encoded, aesthetics_score) VALUES (?1, ?2, ?3, '', ?4)",
+                    (id, format!("/{id}.jpg"), created, aesthetics),
+                )
+                .unwrap();
+        }
+        db.connection
+            .execute(
+                "INSERT INTO faces (photo_id, face_id, crop_path, encoded, person_id) VALUES \
+                 ('p1', 'f1', '', '', 'alice'), \
+                 ('p2', 'f2', '', '', 'alice'), \
+                 ('p3', 'f3', '', '', 'alice'), \
+                 ('p2', 'f4', '', '', 'bob')",
+                (),
+            )
+            .unwrap();
+
+        let newest = db.get_photos_for_person("alice", 0, 10);
+        assert_eq!(
+            newest.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+            vec!["p3", "p2", "p1"]
+        );
+
+        let best = db.get_best_of_person("alice", 10);
+        assert_eq!(
+            best.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+            vec!["p2", "p3", "p1"]
+        );
+
+        let solo = db.get_solo_photos_for_person("alice", 0, 10);
+        assert_eq!(
+            solo.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+            vec!["p3", "p1"],
+            "the group photo with bob is not a solo portrait"
+        );
     }
 
     #[test]
