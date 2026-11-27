@@ -14,6 +14,8 @@
 
 use std::collections::HashMap;
 
+use chrono::{NaiveDate, NaiveDateTime};
+
 use crate::database::Database;
 #[cfg(feature = "ml")]
 use crate::ml_engine::models::ModelEngine;
@@ -24,6 +26,11 @@ pub const DHASH_HAMMING_THRESHOLD: u32 = 10;
 /// CLIP cosine-similarity threshold: embeddings at or above this are treated
 /// as the same image (for L2-normalized embeddings this equals dot product).
 pub const CLIP_SIMILARITY_THRESHOLD: f32 = 0.90;
+/// Photos taken within this many seconds can form a burst/screenshot series.
+pub const BURST_MAX_GAP_SECONDS: i64 = 5;
+/// Burst frames may differ more than strict perceptual duplicates because a
+/// burst often contains hand movement or changing expressions.
+pub const BURST_DHASH_THRESHOLD: u32 = 20;
 
 /// A run of photos that are duplicates of one another.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -84,6 +91,25 @@ pub fn dhash_hamming(a: &str, b: &str) -> u32 {
     let av = u64::from_str_radix(a, 16).unwrap_or(0);
     let bv = u64::from_str_radix(b, 16).unwrap_or(0);
     (av ^ bv).count_ones()
+}
+
+/// Best-effort epoch seconds for the photo timestamps SQLite stores. Scanners
+/// use ISO strings, but date-only and space-separated values are common in
+/// imported libraries too.
+fn photo_timestamp(created: &str) -> Option<i64> {
+    for format in [
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%dT%H:%M:%S%.f",
+    ] {
+        if let Ok(dt) = NaiveDateTime::parse_from_str(created, format) {
+            return Some(dt.and_utc().timestamp());
+        }
+    }
+    NaiveDate::parse_from_str(created, "%Y-%m-%d")
+        .ok()?
+        .and_hms_opt(0, 0, 0)
+        .map(|dt| dt.and_utc().timestamp())
 }
 
 /// Dot product of two L2-normalized vectors == cosine similarity.
@@ -182,12 +208,34 @@ fn sha256_file(path: &str) -> Option<String> {
     Some(format!("{:x}", h.finalize()))
 }
 
-/// Group persisted (id, sha, dhash) rows into duplicate clusters using exact
-/// hashes plus perceptual hamming distance.
+/// Two rows belong to the same burst when their timestamps are close and their
+/// perceptual hashes are near each other. Rows without a usable timestamp or
+/// hash cannot be burst candidates (exact hashing still covers them).
+fn burst_pair(
+    rows: &[(String, String, String, Option<f64>, String, String)],
+    timestamps: &[Option<i64>],
+    a: usize,
+    b: usize,
+) -> bool {
+    let (Some(ta), Some(tb)) = (timestamps[a], timestamps[b]) else {
+        return false;
+    };
+    if (ta - tb).abs() > BURST_MAX_GAP_SECONDS {
+        return false;
+    }
+    if rows[a].2.is_empty() || rows[b].2.is_empty() {
+        return false;
+    }
+    dhash_hamming(&rows[a].2, &rows[b].2) <= BURST_DHASH_THRESHOLD
+}
+
+/// Group persisted dup-data rows into duplicate clusters using exact hashes,
+/// perceptual hamming distance, and timestamp-proximity burst detection.
 fn group_non_ai(db: &Database) -> Vec<DuplicateGroup> {
     let rows = db.all_dup_data();
     let n = rows.len();
     let labels: Vec<String> = rows.iter().map(|r| r.0.clone()).collect();
+    let timestamps: Vec<Option<i64>> = rows.iter().map(|r| photo_timestamp(&r.5)).collect();
     let mut uf = UnionFind::new(n);
 
     // Exact duplicates by file SHA-256.
@@ -218,6 +266,43 @@ fn group_non_ai(db: &Database) -> Vec<DuplicateGroup> {
                 }
                 if dhash_hamming(&rows[idxs[a]].2, &rows[idxs[b]].2) <= DHASH_HAMMING_THRESHOLD {
                     uf.union(idxs[a], idxs[b]);
+                }
+            }
+        }
+    }
+
+    // Burst / screenshot series: visually close frames taken within a few
+    // seconds. Bucket by timestamp so this stays near-linear on large
+    // libraries instead of comparing every photo with every other photo.
+    let mut time_buckets: HashMap<i64, Vec<usize>> = HashMap::new();
+    for (i, ts) in timestamps.iter().enumerate() {
+        if let Some(ts) = ts {
+            time_buckets
+                .entry(ts / BURST_MAX_GAP_SECONDS)
+                .or_default()
+                .push(i);
+        }
+    }
+    let buckets: Vec<&Vec<usize>> = time_buckets.values().collect();
+    for idxs in &buckets {
+        for (a, b) in idxs.iter().enumerate() {
+            for other in idxs.iter().skip(a + 1) {
+                if burst_pair(&rows, &timestamps, *b, *other) {
+                    uf.union(*b, *other);
+                }
+            }
+        }
+    }
+    // Pairs whose timestamps straddle a bucket boundary.
+    let bucket_keys: Vec<i64> = time_buckets.keys().copied().collect();
+    for key in bucket_keys {
+        if let (Some(current), Some(next)) = (time_buckets.get(&key), time_buckets.get(&(key + 1)))
+        {
+            for a in current {
+                for b in next {
+                    if burst_pair(&rows, &timestamps, *a, *b) {
+                        uf.union(*a, *b);
+                    }
                 }
             }
         }
@@ -382,7 +467,8 @@ pub struct DuplicateGroupView {
     pub members: Vec<DuplicateMemberView>,
     pub best_id: Option<String>,
     pub unknown_best: bool,
-    /// "exact" (identical SHA-256), "perceptual" (dHash), or "clip" (AI).
+    /// "exact" (identical SHA-256), "perceptual" (dHash), "burst" (nearby
+    /// timestamp + dHash), or "clip" (AI).
     pub kind: String,
     /// Number of bytes that would be freed by trashing every non-best member.
     pub reclaimable_bytes: u64,
@@ -447,8 +533,35 @@ fn enrich(db: &Database, group: &DuplicateGroup, kind: &str) -> DuplicateGroupVi
     }
 }
 
+/// A non-exact group is a burst when every member has a timestamp and the
+/// whole span fits inside the burst window.
+fn group_is_burst(
+    group: &DuplicateGroup,
+    by_id: &HashMap<String, (String, String, String)>,
+) -> bool {
+    let mut timestamps = Vec::new();
+    for id in &group.members {
+        let Some(created) = by_id.get(id).map(|(_, _, created)| created.as_str()) else {
+            return false;
+        };
+        let Some(timestamp) = photo_timestamp(created) else {
+            return false;
+        };
+        timestamps.push(timestamp);
+    }
+    timestamps.sort_unstable();
+    let Some(first) = timestamps.first() else {
+        return false;
+    };
+    let Some(last) = timestamps.last() else {
+        return false;
+    };
+    last - first <= BURST_MAX_GAP_SECONDS
+}
+
 /// Combined non-AI groups with kind labels. Exact groups (all members share the
-/// same file SHA-256) are labeled "exact", everything else "perceptual".
+/// same file SHA-256) are "exact", tight same-time runs are "burst", and the
+/// rest are "perceptual".
 /// `include_videos` only affects the CLIP stage (videos are always covered by
 /// the cheap exact + perceptual stages).
 pub fn detect_all_view(
@@ -478,10 +591,10 @@ pub fn detect_all_view_progress(
 ) -> Vec<DuplicateGroupView> {
     let (mut groups, _) = detect_non_ai_progress(db, progress);
 
-    let by_id: HashMap<String, (String, String)> = db
+    let by_id: HashMap<String, (String, String, String)> = db
         .all_dup_data()
         .into_iter()
-        .map(|(id, sha, dh, _, _)| (id, (sha, dh)))
+        .map(|(id, sha, dh, _, _, created)| (id, (sha, dh, created)))
         .collect();
 
     let mut views: Vec<DuplicateGroupView> = groups
@@ -490,12 +603,18 @@ pub fn detect_all_view_progress(
             let shas: Vec<&str> = g
                 .members
                 .iter()
-                .filter_map(|id| by_id.get(id).map(|(sha, _)| sha.as_str()))
+                .filter_map(|id| by_id.get(id).map(|(sha, _, _)| sha.as_str()))
                 .collect();
             let exact = shas.len() == g.members.len()
                 && !shas.is_empty()
                 && shas.windows(2).all(|w| w[0] == w[1]);
-            let kind = if exact { "exact" } else { "perceptual" };
+            let kind = if exact {
+                "exact"
+            } else if group_is_burst(&g, &by_id) {
+                "burst"
+            } else {
+                "perceptual"
+            };
             enrich(db, &g, kind)
         })
         .collect();
@@ -601,6 +720,71 @@ mod tests {
         let small = ramp(16);
         let big = ramp(160);
         assert_eq!(dhash(&small), dhash(&big));
+    }
+
+    #[test]
+    fn test_burst_grouping_and_label() {
+        let dir = std::env::temp_dir().join(format!("siegu-dup-burst-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut db = crate::database::Database::new(&dir.display().to_string());
+
+        for (id, created, dh, sha) in [
+            ("b1", "2024-01-01T10:00:00", "0000000000000000", "burst-1"),
+            // 11 differing bits: beyond the strict perceptual threshold, but
+            // inside the looser burst threshold with a 3-second gap.
+            ("b2", "2024-01-01T10:00:03", "00000000000007ff", "burst-2"),
+            ("far", "2024-01-01T10:05:00", "ffffffffffffffff", "far"),
+            ("p1", "2024-01-01", "aaaaaaaaaaaaaaaa", "perceptual-1"),
+            ("p2", "2024-02-01", "aaaaaaaaaaaaaaaa", "perceptual-2"),
+        ] {
+            let photo = crate::database::Photo {
+                id: id.to_string(),
+                location: format!("/{id}.jpg"),
+                encoded: String::new(),
+                created: created.to_string(),
+                objects: Default::default(),
+                properties: Default::default(),
+                latitude: 0.0,
+                longitude: 0.0,
+                favorite: false,
+                indexed: 1,
+                caption: None,
+                aesthetics_score: None,
+                ai_status: Default::default(),
+                sync_needed: false,
+                received: false,
+                view_only: false,
+                last_opened: 0,
+            };
+            db.store_photo_batch(&[photo]).unwrap();
+            db.upsert_dup_hashes(id, sha, dh);
+        }
+
+        let groups = group_non_ai(&db);
+        assert_eq!(groups.len(), 2);
+        let burst = groups
+            .iter()
+            .find(|g| g.members.iter().any(|id| id == "b1"))
+            .unwrap();
+        assert_eq!(burst.members.len(), 2);
+        assert!(burst.members.iter().any(|id| id == "b2"));
+        assert!(!burst.members.iter().any(|id| id == "far"));
+
+        let views = detect_all_view(&db, false, false);
+        assert_eq!(views.len(), 2);
+        let burst_view = views
+            .iter()
+            .find(|v| v.members.iter().any(|m| m.id == "b1"))
+            .unwrap();
+        assert_eq!(burst_view.kind, "burst");
+        let perceptual_view = views
+            .iter()
+            .find(|v| v.members.iter().any(|m| m.id == "p1"))
+            .unwrap();
+        assert_eq!(perceptual_view.kind, "perceptual");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

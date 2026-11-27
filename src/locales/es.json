@@ -953,6 +953,7 @@
     "keep": "Keep",
     "unknown_best": "No quality score yet — tap a photo to pick the one to keep",
     "kind_exact": "Exact",
+    "kind_burst": "Burst",
     "kind_perceptual": "Perceptual",
     "kind_clip": "Similar",
     "trash_duplicates": "Remove duplicates ({count})",

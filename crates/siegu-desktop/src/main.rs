@@ -5709,6 +5709,7 @@ fn duplicate_kind_label(cx: &App, kind: &str) -> SharedString {
     match kind {
         "exact" => i18n::text(cx, "duplicates.kind_exact", &[]),
         "perceptual" => i18n::text(cx, "duplicates.kind_perceptual", &[]),
+        "burst" => i18n::text(cx, "duplicates.kind_burst", &[]),
         _ => i18n::text(cx, "duplicates.kind_clip", &[]),
     }
 }

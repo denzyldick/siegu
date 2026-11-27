@@ -11,7 +11,7 @@ export interface DuplicateGroupView {
   members: DuplicateMemberView[];
   best_id: string | null;
   unknown_best: boolean;
-  kind: 'exact' | 'perceptual' | 'clip';
+  kind: 'exact' | 'perceptual' | 'burst' | 'clip';
   reclaimable_bytes: number;
 }
 

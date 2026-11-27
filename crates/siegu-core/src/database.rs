@@ -3974,14 +3974,14 @@ impl Database {
         );
     }
 
-    /// Load (id, file_sha256, dup_hash, aesthetics_score, location) for every
-    /// non-deleted photo that has an exact hash computed. `dup_hash` is empty
-    /// when the perceptual hash could not be produced (no stored thumbnail).
-    /// Used for grouping.
-    pub fn all_dup_data(&self) -> Vec<(String, String, String, Option<f64>, String)> {
+    /// Load (id, file_sha256, dup_hash, aesthetics_score, location, created)
+    /// for every non-deleted photo that has an exact hash computed. `dup_hash`
+    /// is empty when the perceptual hash could not be produced (no stored
+    /// thumbnail). `created` powers burst/screenshot-series grouping.
+    pub fn all_dup_data(&self) -> Vec<(String, String, String, Option<f64>, String, String)> {
         self.connection
             .prepare(
-                "SELECT id, file_sha256, COALESCE(dup_hash, ''), aesthetics_score, location FROM photo WHERE deleted_at IS NULL AND file_sha256 IS NOT NULL",
+                "SELECT id, file_sha256, COALESCE(dup_hash, ''), aesthetics_score, location, created FROM photo WHERE deleted_at IS NULL AND file_sha256 IS NOT NULL",
             )
             .map(|mut stmt| {
                 stmt.query_map([], |row| {
@@ -3991,6 +3991,7 @@ impl Database {
                         row.get::<_, String>(2)?,
                         row.get::<_, Option<f64>>(3)?,
                         row.get::<_, String>(4)?,
+                        row.get::<_, String>(5).unwrap_or_default(),
                     ))
                 })
                 .map(|rows| rows.flatten().collect())
