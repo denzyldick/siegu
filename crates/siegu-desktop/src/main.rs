@@ -1,10 +1,10 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod app_ipc;
@@ -225,7 +225,6 @@ struct PhotoEntry {
 /// A video highlighted by the "worth watching" rail.
 #[derive(Clone)]
 struct VideoRailEntry {
-    id: String,
     title: String,
     location: String,
     thumbnail: Option<ImageSource>,
@@ -240,7 +239,6 @@ struct StoryCardEntry {
 
 /// Thread-safe form of a video rail entry, resolved before the UI merge.
 struct VideoRailLoad {
-    id: String,
     title: String,
     location: String,
     thumbnail: Option<StoredImage>,
@@ -317,6 +315,69 @@ impl StoredImage {
             Self::Path(path) => ImageSource::from(path),
         }
     }
+}
+
+/// The requested thumbnail size is part of the cache key. The decoded data
+/// URLs in the database are already generated at this size.
+const THUMB_CACHE_SIZE: u32 = 320;
+const THUMB_CACHE_CAPACITY: usize = 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct ThumbCacheKey {
+    id: String,
+    size: u32,
+    mtime: u64,
+}
+
+struct ThumbCache {
+    images: HashMap<ThumbCacheKey, Arc<Image>>,
+    lru: VecDeque<ThumbCacheKey>,
+}
+
+impl ThumbCache {
+    fn new() -> Self {
+        Self {
+            images: HashMap::new(),
+            lru: VecDeque::with_capacity(THUMB_CACHE_CAPACITY),
+        }
+    }
+
+    fn get(&mut self, key: &ThumbCacheKey) -> Option<Arc<Image>> {
+        let image = self.images.get(key)?.clone();
+        if let Some(pos) = self.lru.iter().position(|entry| entry == key) {
+            let hot = self.lru.remove(pos).unwrap();
+            self.lru.push_back(hot);
+        }
+        Some(image)
+    }
+
+    fn insert(&mut self, key: ThumbCacheKey, image: Arc<Image>) {
+        if self.images.contains_key(&key) {
+            if let Some(pos) = self.lru.iter().position(|entry| entry == &key) {
+                self.lru.remove(pos);
+            }
+        } else if self.images.len() >= THUMB_CACHE_CAPACITY {
+            if let Some(oldest) = self.lru.pop_front() {
+                self.images.remove(&oldest);
+            }
+        }
+        self.images.insert(key.clone(), image);
+        self.lru.push_back(key);
+    }
+}
+
+fn thumbnail_cache() -> &'static Mutex<ThumbCache> {
+    static CACHE: OnceLock<Mutex<ThumbCache>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(ThumbCache::new()))
+}
+
+fn file_mtime(path: &Path) -> u64 {
+    std::fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
 }
 
 /// The heavy half of startup: local SQLite queries and thumbnail lookups.
@@ -5555,7 +5616,6 @@ fn load_library_rows() -> LibraryLoad {
         .videos_worth_watching
         .iter()
         .map(|video| VideoRailLoad {
-            id: video.id.clone(),
             location: video.location.clone(),
             title: Path::new(&video.location)
                 .file_name()
@@ -5656,7 +5716,6 @@ fn merge_library_load(data: &mut LibraryData, load: LibraryLoad) {
         .videos_worth_watching
         .into_iter()
         .map(|video| VideoRailEntry {
-            id: video.id,
             title: video.title,
             location: video.location,
             thumbnail: video.thumbnail.map(StoredImage::into_source),
@@ -5772,7 +5831,24 @@ fn resolve_thumbnail(photo: &Photo) -> Option<ImageSource> {
 /// Resolves a thumbnail into a thread-safe form for asynchronous loading.
 fn resolve_stored_thumbnail(photo: &Photo) -> Option<StoredImage> {
     let path = (!photo.view_only).then_some(photo.location.as_str());
-    resolve_stored_image(Some(photo.encoded.as_str()), path)
+    let key = ThumbCacheKey {
+        id: photo.id.clone(),
+        size: THUMB_CACHE_SIZE,
+        mtime: path.map(Path::new).map(file_mtime).unwrap_or(0),
+    };
+    if let Ok(mut cache) = thumbnail_cache().lock() {
+        if let Some(image) = cache.get(&key) {
+            return Some(StoredImage::Image(image));
+        }
+    }
+
+    let resolved = resolve_stored_image(Some(photo.encoded.as_str()), path);
+    if let Some(StoredImage::Image(image)) = &resolved {
+        if let Ok(mut cache) = thumbnail_cache().lock() {
+            cache.insert(key, image.clone());
+        }
+    }
+    resolved
 }
 
 /// Resolves an image source from an optional data URL or local file path.
@@ -6646,6 +6722,96 @@ mod tests {
         ] {
             assert_eq!(Section::from_id(section.id()), section);
         }
+    }
+
+    #[test]
+    fn thumbnail_cache_key_includes_id_size_and_mtime() {
+        let image = Arc::new(Image::from_bytes(ImageFormat::Png, vec![1, 2, 3]));
+        let key = ThumbCacheKey {
+            id: "photo-1".into(),
+            size: THUMB_CACHE_SIZE,
+            mtime: 100,
+        };
+        let mut different_id = key.clone();
+        different_id.id = "photo-2".into();
+        let mut different_size = key.clone();
+        different_size.size = 64;
+        let mut different_mtime = key.clone();
+        different_mtime.mtime = 101;
+
+        let mut cache = ThumbCache::new();
+        cache.insert(key.clone(), image);
+        assert!(cache.get(&key).is_some());
+        assert!(cache.get(&different_id).is_none());
+        assert!(cache.get(&different_size).is_none());
+        assert!(cache.get(&different_mtime).is_none());
+    }
+
+    #[test]
+    #[ignore = "manual 100k-photo performance benchmark"]
+    fn benchmark_100k_library_items() {
+        let dir = std::env::temp_dir().join(format!("siegu-bench-100k-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Database::new(&dir.display().to_string());
+
+        let setup = Instant::now();
+        db.connection.execute_batch("BEGIN").unwrap();
+        for i in 0..100_000usize {
+            db.connection
+                .execute(
+                    "INSERT INTO photo (id, location, created, encoded, indexed)                      VALUES (?1, ?2, ?3, '', 2)",
+                    (
+                        format!("bench-{i}"),
+                        format!("/bench/{i}.jpg"),
+                        format!("2024-{:02}-{:02}", (i % 12) + 1, (i % 28) + 1),
+                    ),
+                )
+                .unwrap();
+        }
+        db.connection.execute_batch("COMMIT").unwrap();
+        let setup_ms = setup.elapsed().as_millis();
+
+        let started = Instant::now();
+        let total = db
+            .count_photos_filtered("", false, false, &PhotoFilter::default())
+            .max(0) as usize;
+        let groups = db.list_photo_date_groups("", false, false, &PhotoFilter::default());
+        let query_ms = started.elapsed().as_millis();
+
+        let started = Instant::now();
+        let items = library_items_for_groups(&groups, 6);
+        let virtual_ms = started.elapsed().as_millis();
+        let photo_rows = items
+            .iter()
+            .filter(|item| matches!(item.kind, LibraryItemKind::Photos))
+            .count();
+
+        // One cached thumbnail resolution stands in for the first visible row.
+        let tiny_png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==";
+        let encoded = format!("data:image/png;base64,{tiny_png}");
+        let started = Instant::now();
+        let first_thumbnail = decode_data_url(&encoded).expect("decoded thumbnail");
+        let first_thumbnail_ms = started.elapsed().as_millis();
+
+        let statm = std::fs::read_to_string("/proc/self/statm")
+            .ok()
+            .and_then(|line| line.split_whitespace().nth(1)?.parse::<u64>().ok())
+            .map(|pages| pages * 4096 / 1024)
+            .unwrap_or(0);
+
+        println!(
+            "100k benchmark: setup {setup_ms} ms, count+groups {query_ms} ms, \
+             virtual items {virtual_ms} ms, first thumbnail {first_thumbnail_ms} ms, \
+             rss {statm} KiB, {total} photos, {photo_rows} photo rows, \
+             {} groups, {} virtual items",
+            groups.len(),
+            items.len()
+        );
+        assert_eq!(total, 100_000);
+        assert!(photo_rows >= total / 6 && photo_rows <= total / 6 + groups.len());
+        assert_eq!(first_thumbnail.format, ImageFormat::Png);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
