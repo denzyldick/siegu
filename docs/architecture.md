@@ -161,6 +161,7 @@ siegu/
 │       ├── config.rs             # RuntimeConfig
 │       ├── database.rs           # DatabaseFactory / FileDatabaseFactory
 │       ├── events.rs             # RuntimeEvent, event bus and ML callbacks
+│       ├── ml_bridge.rs          # shared ML event payloads, throttles and ETA
 │       ├── error.rs              # RuntimeError / RuntimeResult
 │       └── runtime.rs            # Runtime::start / shutdown
 │

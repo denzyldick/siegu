@@ -9838,6 +9838,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "siegu-core",
+ "siegu-runtime",
  "sysinfo 0.33.1",
  "tauri",
  "tauri-build",

@@ -13,6 +13,7 @@ members = [
 
 [workspace.dependencies]
 siegu-core = { path = "crates/siegu-core", default-features = false }
+siegu-runtime = { path = "crates/siegu-runtime" }
 siegu-ui = { path = "crates/siegu-ui" }
 gpui = { package = "gpui-pre", version = "=0.3.11", default-features = false }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.11" }

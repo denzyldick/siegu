@@ -1,280 +1,34 @@
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
-use crate::common::emit_log;
+use crate::common::{debug_log, emit_log};
 use tauri::AppHandle;
 use tauri::Emitter;
+use tauri::Manager;
 
 pub use siegu_core::ml_worker::{Job, MlContext};
 
 use siegu_core::database::Database;
 use siegu_core::mesh::SyncMessage;
-use siegu_core::ml_engine::worker::AnalysisCallbacks;
-use siegu_core::ml_engine::PhotoResult;
+use siegu_runtime::{MetadataUpdate, MlBridgeHooks, MlEventBridge, MlEventSink};
 
-struct TauriCallbacks {
+/// Tauri's only ML-specific code: forward bridge events to the webview and
+/// route log lines to the right channel. Event names and payloads are defined
+/// by `siegu_runtime::MlEventBridge`, shared with the GPUI client.
+struct TauriEventSink {
     app: AppHandle,
-    db: Mutex<Database>,
-    sync_tx: Arc<tokio::sync::Mutex<Option<tokio::sync::mpsc::UnboundedSender<SyncMessage>>>>,
-    last_progress_emit: Mutex<Instant>,
-    last_activity_emit: Mutex<Instant>,
-    /// Most recent measured EWMA of per-photo wall time, in milliseconds, stored
-    /// as `f64` bits. Updated by `on_progress` from the worker; used to compute a
-    /// real ETA instead of a hardcoded flat estimate.
-    progress_avg_ms: AtomicU64,
 }
 
-impl TauriCallbacks {
-    /// Estimated milliseconds until `remaining` photos are done, using the
-    /// measured EWMA per-photo time. Clamped to a sane minimum so the dialog
-    /// never flashes a zero/negative "done" state while photos remain.
-    fn eta_ms(&self, remaining: usize) -> f64 {
-        let avg_ms = f64::from_bits(self.progress_avg_ms.load(Ordering::Relaxed));
-        if avg_ms.is_finite() && avg_ms > 0.0 {
-            (remaining as f64) * avg_ms
-        } else {
-            0.0
-        }
-    }
-}
-
-impl AnalysisCallbacks for TauriCallbacks {
-    fn on_photo_complete(
-        &self,
-        photo_id: &str,
-        location: &str,
-        result: &PhotoResult,
-        remaining: usize,
-        progress_model: Option<&str>,
-        is_bulk: bool,
-    ) {
-        let now = Instant::now();
-
-        if is_bulk {
-            // Bulk indexing (ProcessAll / ProcessModel): never stream a
-            // per-photo result. Throttle progress to ~1/sec and emit one
-            // `photos-refreshed` when the job drains so the grid picks up the
-            // analyzed rows in a single reload.
-            let mut last = self
-                .last_progress_emit
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            if now.duration_since(*last) >= Duration::from_secs(1) || remaining == 0 {
-                *last = now;
-                let _ = self.app.emit(
-                    "indexing-progress",
-                    serde_json::json!({ "remaining": remaining }),
-                );
-                let _ = self.app.emit(
-                    "indexing-eta",
-                    serde_json::json!({ "eta": self.eta_ms(remaining) }),
-                );
-            }
-            drop(last);
-            // Live "what is being analyzed right now" feed for the scan UI,
-            // throttled to ~10 Hz so a 50k-photo backlog can't flood the IPC.
-            {
-                let mut last_act = self
-                    .last_activity_emit
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner());
-                if now.duration_since(*last_act) >= Duration::from_millis(100) || remaining == 0 {
-                    *last_act = now;
-                    let _ = self.app.emit(
-                        "analysis-activity",
-                        serde_json::json!({
-                            "id": photo_id,
-                            "location": location,
-                            "models": result.completed_models,
-                            "remaining": remaining,
-                        }),
-                    );
-                }
-            }
-        } else {
-            let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
-            let has_caption: bool = db
-                .connection
-                .query_row("SELECT caption FROM photo WHERE id = ?1", [photo_id], |r| {
-                    r.get::<_, Option<String>>(0)
-                })
-                .unwrap_or(None)
-                .is_some();
-
-            let _ = self.app.emit(
-                "photo-analysis-result",
-                serde_json::json!({
-                    "id": photo_id,
-                    "object_count": result.objects.len(),
-                    "face_count": result.face_count,
-                    "has_caption": has_caption,
-                    "indexed": true,
-                    "model_timings": result.model_timings,
-                }),
-            );
-            let _ = self.app.emit(
-                "indexing-progress",
-                serde_json::json!({ "remaining": remaining }),
-            );
-            let _ = self.app.emit(
-                "indexing-eta",
-                serde_json::json!({ "eta": self.eta_ms(remaining) }),
-            );
-        }
-
-        if let Some(model) = progress_model {
-            if !is_bulk || remaining == 0 {
-                let _ = self.app.emit(
-                    "model-progress",
-                    serde_json::json!({
-                        "model": model,
-                        "pending": remaining,
-                        "status": if remaining == 0 { "completed" } else { "running" },
-                    }),
-                );
-            }
-        }
-
-        if remaining == 0 {
-            let _ = self
-                .app
-                .emit("indexing-job", serde_json::json!({ "status": "idle" }));
-            if is_bulk {
-                let _ = self.app.emit("photos-refreshed", ());
-            }
-        }
+impl MlEventSink for TauriEventSink {
+    fn emit(&self, name: &str, payload: serde_json::Value) {
+        let _ = self.app.emit(name, payload);
     }
 
-    fn on_metadata_updated(
-        &self,
-        photo_id: &str,
-        caption: Option<&str>,
-        aesthetics_score: Option<f64>,
-    ) {
-        crate::common::debug_log(format!("Metadata updated for {photo_id}"));
-        if let Ok(g) = self.sync_tx.try_lock() {
-            if let Some(tx) = g.as_ref() {
-                let _ = tx.send(SyncMessage::MetadataUpdate {
-                    photo_id: photo_id.to_string(),
-                    caption: caption.map(|c| c.to_string()),
-                    aesthetics_score,
-                    indexed: 2,
-                    deleted_at: None,
-                });
-            }
-        }
+    fn log(&self, message: String) {
+        emit_log(&self.app, message);
     }
 
-    fn on_scan_complete(&self) {
-        let avg_ms = f64::from_bits(self.progress_avg_ms.load(Ordering::Relaxed));
-        emit_log(
-            &self.app,
-            if avg_ms.is_finite() && avg_ms > 0.0 {
-                format!("Indexing finished (avg {avg_ms:.0} ms per photo).")
-            } else {
-                "Indexing finished.".to_string()
-            },
-        );
-
-        let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
-        let pending: i64 = db
-            .connection
-            .query_row(
-                "SELECT COUNT(*) FROM photo WHERE sync_needed = 1 AND received = 0",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap_or(0);
-
-        if pending == 0 {
-            crate::common::debug_log("Scan complete: no photos pending sync".to_string());
-            return;
-        }
-
-        let mut pushed = false;
-        if let Ok(g) = self.sync_tx.try_lock() {
-            if let Some(tx) = g.as_ref() {
-                pushed = tx.send(SyncMessage::StartSync).is_ok();
-            }
-        }
-
-        if pushed {
-            emit_log(
-                &self.app,
-                format!("Syncing {pending} photos with your other device…"),
-            );
-        } else {
-            crate::common::debug_log(format!(
-                "Scan complete with {pending} photos pending sync, but no active peer session"
-            ));
-            emit_log(
-                &self.app,
-                format!("{pending} photos will sync next time your device connects."),
-            );
-            crate::tauri_sync_event::notify_photos_ready(&self.app, pending);
-        }
-    }
-
-    fn on_progress(&self, completed: usize, total: usize, avg_ms: f64) {
-        if avg_ms.is_finite() && avg_ms > 0.0 {
-            self.progress_avg_ms
-                .store(avg_ms.to_bits(), Ordering::Relaxed);
-        }
-        let _ = self.app.emit(
-            "indexing-job",
-            serde_json::json!({
-                "status": "running",
-                "completed": completed,
-                "total": total,
-            }),
-        );
-        let remaining = total.saturating_sub(completed);
-        if remaining > 0 {
-            let _ = self.app.emit(
-                "indexing-eta",
-                serde_json::json!({ "eta": self.eta_ms(remaining) }),
-            );
-        }
-    }
-
-    fn on_model_status(&self, model: &str, status: &str, pending: usize, total: usize) {
-        self.on_model_status_with_reason(model, status, pending, total, None)
-    }
-
-    fn on_model_status_with_reason(
-        &self,
-        model: &str,
-        status: &str,
-        pending: usize,
-        total: usize,
-        reason: Option<&str>,
-    ) {
-        let mut payload = serde_json::json!({
-            "model": model,
-            "pending": pending,
-            "total": total,
-            "status": status,
-        });
-        if let Some(reason) = reason {
-            payload["message"] = serde_json::Value::String(reason.to_string());
-        }
-        let _ = self.app.emit("model-progress", payload);
-    }
-
-    fn on_ep_selected(&self, ep: &str) {
-        crate::common::debug_log(format!("ML Worker: Using {ep} execution provider"));
-    }
-
-    fn on_log(&self, msg: &str) {
-        // Route through the app's debug log (persisted file + in-memory viewer +
-        // stderr) AND surface to the scan activity feed so the user sees what
-        // the pipeline is doing while it grinds through a large library.
-        crate::common::emit_log(&self.app, msg.to_string());
-    }
-
-    fn should_abort(&self) -> bool {
-        false
+    fn debug(&self, message: String) {
+        debug_log(message);
     }
 }
 
@@ -283,15 +37,95 @@ pub fn start_background_worker(
     config_path: String,
     sync_tx: Arc<tokio::sync::Mutex<Option<tokio::sync::mpsc::UnboundedSender<SyncMessage>>>>,
 ) -> MlContext {
-    let callbacks = TauriCallbacks {
-        app: app.clone(),
-        db: Mutex::new(Database::new(&config_path)),
-        sync_tx,
-        last_progress_emit: Mutex::new(Instant::now()),
-        last_activity_emit: Mutex::new(Instant::now()),
-        // Conservative 1000 ms default until the first real measurement lands.
-        progress_avg_ms: AtomicU64::new(1000f64.to_bits()),
+    let db = Arc::new(Mutex::new(Database::new(&config_path)));
+
+    let has_caption_db = db.clone();
+    let has_caption = Arc::new(move |photo_id: &str| {
+        let db = has_caption_db.lock().unwrap_or_else(|e| e.into_inner());
+        db.connection
+            .query_row("SELECT caption FROM photo WHERE id = ?1", [photo_id], |r| {
+                r.get::<_, Option<String>>(0)
+            })
+            .unwrap_or(None)
+            .is_some()
+    });
+
+    let metadata_sync = sync_tx.clone();
+    let on_metadata = Arc::new(move |update: MetadataUpdate| {
+        if let Ok(g) = metadata_sync.try_lock() {
+            if let Some(tx) = g.as_ref() {
+                let _ = tx.send(SyncMessage::MetadataUpdate {
+                    photo_id: update.photo_id,
+                    caption: update.caption,
+                    aesthetics_score: update.aesthetics_score,
+                    indexed: 2,
+                    deleted_at: None,
+                });
+            }
+        }
+    });
+
+    let scan_app = app.clone();
+    let scan_db = db.clone();
+    let scan_sync = sync_tx;
+    let on_scan_complete = Arc::new(move || {
+        let db = scan_db.lock().unwrap_or_else(|e| e.into_inner());
+        let pending: i64 = db
+            .connection
+            .query_row(
+                "SELECT COUNT(*) FROM photo WHERE sync_needed = 1 AND received = 0",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        drop(db);
+
+        if pending == 0 {
+            debug_log("Scan complete: no photos pending sync".to_string());
+            return;
+        }
+
+        let mut pushed = false;
+        if let Ok(g) = scan_sync.try_lock() {
+            if let Some(tx) = g.as_ref() {
+                pushed = tx.send(SyncMessage::StartSync).is_ok();
+            }
+        }
+
+        if pushed {
+            emit_log(
+                &scan_app,
+                format!("Syncing {pending} photos with your other device…"),
+            );
+        } else {
+            debug_log(format!(
+                "Scan complete with {pending} photos pending sync, but no active peer session"
+            ));
+            emit_log(
+                &scan_app,
+                format!("{pending} photos will sync next time your device connects."),
+            );
+            crate::tauri_sync_event::notify_photos_ready(&scan_app, pending);
+        }
+    });
+
+    let should_abort = app
+        .try_state::<crate::ShutdownState>()
+        .map(|state| state.coordinator.clone())
+        .map(|coordinator| {
+            Arc::new(move || coordinator.is_shutdown()) as Arc<dyn Fn() -> bool + Send + Sync>
+        });
+    let mut hooks = MlBridgeHooks {
+        has_caption,
+        on_metadata: Some(on_metadata),
+        on_scan_complete: Some(on_scan_complete),
+        should_abort: None,
     };
+    if let Some(abort) = should_abort {
+        hooks.should_abort = Some(abort);
+    }
+
+    let callbacks = MlEventBridge::new(Arc::new(TauriEventSink { app: app.clone() }), hooks);
     siegu_core::ml_engine::worker::start_worker(callbacks, config_path, 32)
 }
 
