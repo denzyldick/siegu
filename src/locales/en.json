@@ -276,7 +276,8 @@
     "online": "Online",
     "remove_device_title": "Remove Device?",
     "remove_device_confirm": "Are you sure you want to remove {name}? This will stop all synchronization with this device.",
-    "more_info": "more information"
+    "more_info": "more information",
+    "storage_over_quota": "Over quota"
   },
   "sync": {
     "status_label": "Status",

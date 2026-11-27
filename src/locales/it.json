@@ -317,7 +317,8 @@
     "reconnect": "Riconnetti",
     "status_connected": "Connesso",
     "status_offline": "Offline",
-    "status_idle": "Inattivo"
+    "status_idle": "Inattivo",
+    "storage_over_quota": "Quota superata"
   },
   "settings": {
     "title": "Impostazioni",

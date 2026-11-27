@@ -111,6 +111,13 @@ pub fn storage_percent(used: u64, capacity: u64) -> u8 {
     ((used.saturating_mul(100) / capacity).min(100)) as u8
 }
 
+/// Whether usage has passed the configured sync quota. `storage_percent`
+/// clamps to 100, so callers must show this separately or an over-quota
+/// device looks healthy.
+pub fn is_storage_over_quota(used: u64, capacity: u64) -> bool {
+    capacity > 0 && used > capacity
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,5 +221,13 @@ mod tests {
         assert_eq!(storage_percent(0, 2048), 0);
         assert_eq!(storage_percent(4096, 2048), 100);
         assert_eq!(storage_percent(512, 0), 0);
+    }
+
+    #[test]
+    fn is_storage_over_quota_flags_what_the_clamped_bar_hides() {
+        assert!(is_storage_over_quota(4096, 2048));
+        assert!(!is_storage_over_quota(2048, 2048));
+        assert!(!is_storage_over_quota(512, 2048));
+        assert!(!is_storage_over_quota(512, 0));
     }
 }

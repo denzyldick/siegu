@@ -165,6 +165,13 @@
                 rounded
                 class="mb-1"
               ></v-progress-linear>
+              <div
+                v-if="isOverQuota(device)"
+                class="text-caption text-error font-weight-bold mb-1"
+                data-test="storage-over-quota"
+              >
+                {{ $t('devices.storage_over_quota') }}
+              </div>
             </div>
           </v-card-text>
 
@@ -468,6 +475,12 @@ function formatBytes(bytes: number): string {
 function storagePercent(device: DeviceWithSync): number {
   if (!device.storage_capacity || device.storage_capacity <= 0) return 0;
   return Math.min(100, (device.storage_used / device.storage_capacity) * 100);
+}
+
+// The bar is clamped to 100%, so call an over-quota device out explicitly
+// instead of showing a full bar that looks healthy.
+function isOverQuota(device: DeviceWithSync): boolean {
+  return device.storage_capacity > 0 && device.storage_used > device.storage_capacity;
 }
 
 function storageColor(device: DeviceWithSync): string {

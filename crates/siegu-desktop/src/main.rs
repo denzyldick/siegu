@@ -16,7 +16,7 @@ use siegu_core::database::{
     Album, AlbumKind, DeviceInfo, PersonMatch, PhotoDateGroup, PhotoFilter,
 };
 use siegu_core::devices::{
-    list_devices as list_core_devices, remove_device as remove_core_device,
+    is_storage_over_quota, list_devices as list_core_devices, remove_device as remove_core_device,
     rename_device as rename_core_device, storage_percent,
 };
 use siegu_core::duplicates::{self, DuplicateGroupView, DuplicateStats};
@@ -4256,7 +4256,17 @@ impl Siegu {
         let photos = effective_count(device.remote_photo_count, device.photo_count);
         let videos = effective_count(device.remote_video_count, device.video_count);
         let percent = storage_percent(device.storage_used, device.storage_capacity);
-        let storage_severity = storage_severity(percent);
+        let over_quota = is_storage_over_quota(device.storage_used, device.storage_capacity);
+        let storage_severity = if over_quota {
+            Severity::Danger
+        } else {
+            storage_severity(percent)
+        };
+        let percent_label = if over_quota {
+            i18n::text(cx, "devices.storage_over_quota", &[])
+        } else {
+            SharedString::from(format!("{percent}%"))
+        };
         let storage_label = if device.storage_capacity > 0 {
             format!(
                 "{} / {}",
@@ -4398,7 +4408,7 @@ impl Siegu {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(Paragraph::new(format!("{percent}%")))
+                    .child(Paragraph::new(percent_label))
                     .child(
                         div()
                             .relative()
