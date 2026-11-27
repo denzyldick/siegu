@@ -9955,6 +9955,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "siegu-runtime"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "siegu-core",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "siegu-signal"
 version = "0.1.0"
 dependencies = [

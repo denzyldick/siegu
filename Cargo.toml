@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/siegu-core",
+    "crates/siegu-runtime",
     "crates/siegu-cli",
     "crates/siegu-signal",
     "crates/siegu-ui",

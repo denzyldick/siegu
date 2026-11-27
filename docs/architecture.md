@@ -47,12 +47,19 @@ the contract; TypeScript is generated from it.
 ```
 siegu-cli     ──→ siegu-core
 siegu-tauri   ──→ siegu-core
+siegu-runtime ──→ siegu-core
 siegu-desktop ──→ siegu-core
               └─→ siegu-ui ──→ gpui + Ely
 siegu-web     ──→ gpui + Ely
 ```
 
 `siegu-core` has zero Tauri dependency and can be used standalone.
+
+`siegu-runtime` is the UI-agnostic seam above `siegu-core`: it owns the Tokio
+executor, config path, database factory, ML worker and shutdown coordinator and
+publishes typed `RuntimeEvent`s. It has no Tauri dependency, so the GPUI and
+Tauri shells can share one lifecycle. See
+[`crates/siegu-runtime/README.md`](../crates/siegu-runtime/README.md).
 
 `siegu-ui` is the shared GPUI + Ely component layer (`SieguAppShell`, `PhotoGrid`,
 `PhotoCard`, sidebar nav). It is the only crate that names the pinned
@@ -147,6 +154,15 @@ siegu/
 │       ├── thumbnail.rs          # 320px base64 JPEG thumbnails
 │       ├── view_only.rs          # view-only/album-share mesh scoping
 │       └── logfmt.rs             # log formatting
+│
+├── crates/siegu-runtime/         # UI-agnostic app lifecycle (no Tauri)
+│   ├── README.md                 # public API and migration plan
+│   └── src/
+│       ├── config.rs             # RuntimeConfig
+│       ├── database.rs           # DatabaseFactory / FileDatabaseFactory
+│       ├── events.rs             # RuntimeEvent, event bus and ML callbacks
+│       ├── error.rs              # RuntimeError / RuntimeResult
+│       └── runtime.rs            # Runtime::start / shutdown
 │
 ├── crates/siegu-cli/             # CLI binary (clap)
 │   └── src/

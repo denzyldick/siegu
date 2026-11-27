@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 pub use tracing::{debug, error, info, warn};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Level {
     Info,
     Warn,
