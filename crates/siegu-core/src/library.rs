@@ -172,6 +172,7 @@ pub struct SearchFacets {
     pub best_photos: Vec<crate::database::SearchPhotoTile>,
     pub favorite_photos: Vec<crate::database::SearchPhotoTile>,
     pub recent_photos: Vec<crate::database::SearchPhotoTile>,
+    pub videos_worth_watching: Vec<crate::database::SearchPhotoTile>,
     pub stats: crate::database::SearchStats,
 }
 
@@ -253,6 +254,7 @@ pub fn do_get_search_facets(db: &Database) -> SearchFacets {
         best_photos: db.get_best_photos(8),
         favorite_photos: db.get_favorite_photos(8),
         recent_photos: db.get_recent_photos(8),
+        videos_worth_watching: db.get_videos_worth_watching(8),
         stats: db.get_search_stats(),
     }
 }

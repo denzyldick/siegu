@@ -2358,6 +2358,45 @@ impl Database {
         tiles
     }
 
+    /// Videos worth watching, ranked by aesthetics score and transcript
+    /// richness. A short, well-rated clip with a transcript outranks an
+    /// equally rated silent one; unscored videos still qualify. Only videos
+    /// with a stored thumbnail are returned so every rail card has a preview.
+    /// View-only rows are skipped because their originals live on a peer.
+    pub fn get_videos_worth_watching(&self, limit: i64) -> Vec<SearchPhotoTile> {
+        let mut tiles = Vec::new();
+        let sql = "SELECT p.id, p.location, p.encoded, p.created, p.aesthetics_score, p.favorite \
+            FROM photo p LEFT JOIN transcript t ON t.photo_id = p.id \
+            WHERE p.is_video = 1 AND p.deleted_at IS NULL AND p.view_only = 0 \
+                AND p.encoded LIKE 'data:image%' \
+            ORDER BY COALESCE(p.aesthetics_score, 0.0) \
+                + 0.5 * CASE WHEN length(trim(COALESCE(t.text, ''))) = 0 THEN 0.0 \
+                    ELSE MIN((length(trim(COALESCE(t.text, ''))) \
+                        - length(replace(trim(COALESCE(t.text, '')), ' ', '')) + 1) / 50.0, 1.0) \
+                    END DESC, \
+                COALESCE(p.aesthetics_score, 0.0) DESC, \
+                length(COALESCE(t.text, '')) DESC, \
+                p.created DESC \
+            LIMIT ?1";
+        if let Ok(mut stmt) = self.connection.prepare(sql) {
+            if let Ok(iter) = stmt.query_map([limit], |row| {
+                Ok(SearchPhotoTile {
+                    id: row.get(0)?,
+                    location: row.get(1)?,
+                    encoded: row.get(2).unwrap_or_default(),
+                    created: row.get(3).unwrap_or_default(),
+                    aesthetics_score: row.get(4).ok(),
+                    favorite: row.get(5).unwrap_or(false),
+                })
+            }) {
+                for tile in iter.flatten() {
+                    tiles.push(tile);
+                }
+            }
+        }
+        tiles
+    }
+
     /// Most recently added photos for the Recent rail.
     pub fn get_recent_photos(&self, limit: i64) -> Vec<SearchPhotoTile> {
         let mut tiles = Vec::new();
@@ -7873,6 +7912,48 @@ mod tests {
         );
         assert_eq!(best[0].aesthetics_score, Some(0.95));
         assert_eq!(best[1].id, "d2");
+    }
+
+    #[test]
+    fn test_videos_worth_watching_ranks_aesthetics_and_transcript() {
+        let db = test_db();
+        for (id, location, aesthetics) in [
+            ("silent", "/silent.mp4", 0.9),
+            ("talking", "/talking.mp4", 0.8),
+            ("short", "/short.mov", 0.2),
+            ("still", "/still.jpg", 1.0),
+        ] {
+            db.connection
+                .execute(
+                    "INSERT INTO photo (id, location, created, encoded, aesthetics_score) VALUES (?1, ?2, '2026-03-01', 'data:image/png;base64,AAAA', ?3)",
+                    (id, location, aesthetics),
+                )
+                .unwrap();
+        }
+        let words = (0..60).map(|_| "word").collect::<Vec<_>>().join(" ");
+        db.connection
+            .execute(
+                "INSERT INTO transcript (photo_id, text) VALUES ('talking', ?1)",
+                [words],
+            )
+            .unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO transcript (photo_id, text) VALUES ('short', 'a few words')",
+                (),
+            )
+            .unwrap();
+
+        let ranked = db.get_videos_worth_watching(10);
+        assert_eq!(
+            ranked
+                .iter()
+                .map(|tile| tile.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["talking", "silent", "short"],
+            "transcript richness breaks the tie against a higher aesthetics score"
+        );
+        assert_eq!(ranked[0].aesthetics_score, Some(0.8));
     }
 
     #[test]

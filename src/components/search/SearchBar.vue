@@ -90,6 +90,10 @@ const dateRange = computed(() => searchStore.dateRange);
 
 const bestPhotos = computed(() => (facets.value?.best_photos ?? []).slice(0, 10));
 
+const videosWorthWatching = computed(() =>
+  (facets.value?.videos_worth_watching ?? []).slice(0, 10),
+);
+
 const recentSearches = computed(() => searchStore.recentSearches);
 
 const isMobile = computed(() => window.innerWidth < 640);
@@ -592,6 +596,30 @@ function iconForFilter(type: string): string {
                     class="best-fav"
                     >mdi-heart</v-icon
                   >
+                </div>
+              </div>
+            </div>
+
+            <!-- Videos worth watching rail -->
+            <div v-if="videosWorthWatching.length" class="discover-section">
+              <div class="section-header">
+                <span class="text-overline text-disabled">{{
+                  t('search.videos_worth_watching')
+                }}</span>
+                <span class="section-count">{{ videosWorthWatching.length }}</span>
+              </div>
+              <div v-edge-scroll class="rail">
+                <div
+                  v-for="video in videosWorthWatching"
+                  :key="video.id"
+                  class="best-card"
+                  :title="t('search.videos_worth_watching')"
+                  @click="toggleMedia('videos')"
+                >
+                  <v-img :src="tileSrc(video)" cover class="best-img" />
+                  <div class="best-badge">
+                    <v-icon size="12">mdi-play</v-icon>
+                  </div>
                 </div>
               </div>
             </div>

@@ -47,8 +47,8 @@ use siegu_ui::{
         typography::{EllipsisTooltip, Heading, Paragraph},
     },
     gpui::{
-        canvas, div, list, px, relative, size, AnyElement, App, AppContext, AsyncApp, Bounds,
-        Context, Entity, FocusHandle, FontWeight, Image, ImageFormat, ImageSource,
+        black, canvas, div, list, px, relative, size, AnyElement, App, AppContext, AsyncApp,
+        Bounds, Context, Entity, FocusHandle, FontWeight, Image, ImageFormat, ImageSource,
         InteractiveElement, IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState,
         ParentElement, PathPromptOptions, Pixels, Render, SharedString, StatefulInteractiveElement,
         Styled, Subscription, SystemNotification, TitlebarOptions, WeakEntity, Window,
@@ -222,6 +222,23 @@ struct PhotoEntry {
     thumbnail: Option<ImageSource>,
 }
 
+/// A video highlighted by the "worth watching" rail.
+#[derive(Clone)]
+struct VideoRailEntry {
+    id: String,
+    title: String,
+    location: String,
+    thumbnail: Option<ImageSource>,
+}
+
+/// Thread-safe form of a video rail entry, resolved before the UI merge.
+struct VideoRailLoad {
+    id: String,
+    title: String,
+    location: String,
+    thumbnail: Option<StoredImage>,
+}
+
 /// A bounded, contiguous slice of library photos. The virtual grid only needs
 /// the rows in view, so we never hold the whole library in memory.
 #[derive(Default)]
@@ -301,6 +318,7 @@ struct LibraryLoad {
     date_groups: Vec<PhotoDateGroup>,
     people: Vec<(PersonWithFace, Option<StoredImage>)>,
     facets: SearchFacetsData,
+    videos_worth_watching: Vec<VideoRailLoad>,
     map_point_count: usize,
     map_clusters: Vec<MapCluster>,
     map_framing: MapFraming,
@@ -485,6 +503,7 @@ struct LibraryData {
     date_groups: Vec<PhotoDateGroup>,
     people: Vec<PersonEntry>,
     facets: SearchFacetsData,
+    videos_worth_watching: Vec<VideoRailEntry>,
     map_point_count: usize,
     map_clusters: Vec<MapCluster>,
     map_framing: MapFraming,
@@ -2351,6 +2370,53 @@ impl Siegu {
             .into_any_element()
     }
 
+    /// Discovery rail for the highest-value videos in the local library.
+    /// Clicking a card opens the original in the system player: the static
+    /// viewer can show its metadata, but it cannot play video.
+    fn videos_worth_watching_rail(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.data.videos_worth_watching.is_empty() {
+            return None;
+        }
+        let mut rail = div().flex().flex_wrap().gap_3().pb_1();
+        for (index, video) in self.data.videos_worth_watching.iter().enumerate() {
+            let location = video.location.clone();
+            let mut card = PhotoCard::new(("video-worth", index), video.title.clone())
+                .image_only()
+                .on_click(move |_, cx| {
+                    open_video_external(&PathBuf::from(&location), cx);
+                });
+            if let Some(thumbnail) = &video.thumbnail {
+                card = card.source(thumbnail.clone());
+            }
+            rail = rail.child(
+                div().relative().child(card).child(
+                    div()
+                        .absolute()
+                        .left_2()
+                        .top_2()
+                        .rounded(px(6.0))
+                        .bg(black().alpha(0.65))
+                        .px_1p5()
+                        .py_0p5()
+                        .child(Icon::new(IconName::Play).size(IconSize::Xs)),
+                ),
+            );
+        }
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(Paragraph::new(i18n::text(
+                    cx,
+                    "search.videos_worth_watching",
+                    &[],
+                )))
+                .child(rail)
+                .into_any_element(),
+        )
+    }
+
     fn library_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let weak_fav = cx.entity().downgrade();
         let weak_vid = cx.entity().downgrade();
@@ -2517,6 +2583,7 @@ impl Siegu {
             .child(toolbar)
             .children(chip_row)
             .children(filter_panel)
+            .children(self.videos_worth_watching_rail(cx))
             .child(grid)
             .child(
                 canvas(
@@ -4795,6 +4862,52 @@ fn spawn_file_manager(path: &Path) -> io::Result<Child> {
     command.stdout(Stdio::null()).stderr(Stdio::null()).spawn()
 }
 
+/// Play a local video with the platform's default app. The static media
+/// viewer can show metadata and transcripts but cannot decode video frames.
+fn open_video_external(path: &Path, cx: &mut App) {
+    let body = match spawn_default_app(path) {
+        Ok(mut child) => {
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+            i18n::text(cx, "media_viewer.open_with_app", &[])
+        }
+        Err(error) => {
+            eprintln!("failed to open video: {error}");
+            i18n::text(cx, "media_viewer.explorer_error", &[])
+        }
+    };
+    cx.show_system_notification(SystemNotification {
+        tag: "siegu-video".into(),
+        title: i18n::text(cx, "app.name", &[]),
+        body,
+        actions: Vec::new(),
+    });
+}
+
+fn spawn_default_app(path: &Path) -> io::Result<Child> {
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut command = Command::new("explorer.exe");
+        command.arg(path);
+        command
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut command = Command::new("open");
+        command.arg(path);
+        command
+    };
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let mut command = {
+        let mut command = Command::new("xdg-open");
+        command.arg(path);
+        command
+    };
+
+    command.stdout(Stdio::null()).stderr(Stdio::null()).spawn()
+}
+
 fn path_from_open_arg(arg: &str) -> Option<PathBuf> {
     // A Windows drive path such as `C:\photos\x.jpg` parses as a URL with the
     // scheme `c`, so only attempt URL parsing when an explicit `://` delimiter
@@ -5301,6 +5414,7 @@ fn load_library_rows() -> LibraryLoad {
             date_groups: Vec::new(),
             people: Vec::new(),
             facets: SearchFacetsData::default(),
+            videos_worth_watching: Vec::new(),
             map_point_count: 0,
             map_clusters: Vec::new(),
             map_framing: MapFraming::default(),
@@ -5315,6 +5429,22 @@ fn load_library_rows() -> LibraryLoad {
         .max(0) as usize;
     let date_groups = db.list_photo_date_groups("", false, false, &PhotoFilter::default());
     let facet_rows = do_get_search_facets(&db);
+    let videos_worth_watching = facet_rows
+        .videos_worth_watching
+        .iter()
+        .map(|video| VideoRailLoad {
+            id: video.id.clone(),
+            location: video.location.clone(),
+            title: Path::new(&video.location)
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| video.id.clone()),
+            thumbnail: resolve_stored_image(
+                Some(video.encoded.as_str()),
+                Some(video.location.as_str()),
+            ),
+        })
+        .collect();
     let facets = SearchFacetsData {
         people: facet_rows
             .people
@@ -5370,6 +5500,7 @@ fn load_library_rows() -> LibraryLoad {
         date_groups,
         people,
         facets,
+        videos_worth_watching,
         map_point_count,
         map_clusters,
         map_framing,
@@ -5399,6 +5530,16 @@ fn merge_library_load(data: &mut LibraryData, load: LibraryLoad) {
         })
         .collect();
     data.facets = load.facets;
+    data.videos_worth_watching = load
+        .videos_worth_watching
+        .into_iter()
+        .map(|video| VideoRailEntry {
+            id: video.id,
+            title: video.title,
+            location: video.location,
+            thumbnail: video.thumbnail.map(StoredImage::into_source),
+        })
+        .collect();
     data.map_point_count = load.map_point_count;
     data.map_clusters = load.map_clusters;
     data.map_framing = load.map_framing;

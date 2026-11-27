@@ -68,6 +68,7 @@ export interface SearchFacetsData {
   best_photos: PhotoTile[];
   favorite_photos: PhotoTile[];
   recent_photos: PhotoTile[];
+  videos_worth_watching: PhotoTile[];
   stats: SearchStats;
 }
 
