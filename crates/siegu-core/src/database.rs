@@ -1014,7 +1014,7 @@ static MIGRATION_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// because the app cannot operate against a half-schema database. Callers must
 /// hold `MIGRATION_LOCK` (see `Database::new`).
 #[allow(clippy::panic)]
-fn ensure_schema_version(conn: &mut rusqlite::Connection) {
+fn ensure_schema_version(conn: &mut rusqlite::Connection) -> crate::Result<()> {
     let current: i64 = conn
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap_or(0);
@@ -1027,31 +1027,28 @@ fn ensure_schema_version(conn: &mut rusqlite::Connection) {
         if (version as i64) <= current {
             continue;
         }
-        let tx = match conn.transaction() {
-            Ok(tx) => tx,
-            Err(e) => {
-                let msg = format!("failed to start database schema migration v{version}: {e}");
-                tracing::error!("{msg}");
-                panic!("{msg}");
-            }
-        };
-        if (up)(&tx).is_err() {
-            let msg = format!("database schema migration v{version} failed");
+        let tx = conn.transaction().map_err(|e| {
+            crate::SieguError::config(format!(
+                "failed to start database schema migration v{version}: {e}"
+            ))
+        })?;
+        (up)(&tx).map_err(|e| {
+            let msg = format!("database schema migration v{version} failed: {e}");
             tracing::error!("{msg}");
-            panic!("{msg}");
-        }
-        if let Err(e) = tx.pragma_update(None, "user_version", version) {
-            let msg = format!("failed to record schema version {version}: {e}");
-            tracing::error!("{msg}");
-            panic!("{msg}");
-        }
-        if let Err(e) = tx.commit() {
-            let msg = format!("failed to commit database schema migration v{version}: {e}");
-            tracing::error!("{msg}");
-            panic!("{msg}");
-        }
+            crate::SieguError::config(msg)
+        })?;
+        tx.pragma_update(None, "user_version", version)
+            .map_err(|e| {
+                crate::SieguError::config(format!("failed to record schema version {version}: {e}"))
+            })?;
+        tx.commit().map_err(|e| {
+            crate::SieguError::config(format!(
+                "failed to commit database schema migration v{version}: {e}"
+            ))
+        })?;
         tracing::info!(version, "applied database schema migration");
     }
+    Ok(())
 }
 
 /// Migration 1: the fully normalized schema. No data is migrated into it — it
@@ -1534,9 +1531,18 @@ impl Database {
     }
 
     /// Open or create the database at the given config directory, running schema migrations.
+    ///
+    /// Panics only for callers that cannot recover; new code should use [`Self::open`].
     pub fn new(config_path: &str) -> Self {
+        Self::open(config_path).unwrap_or_else(|e| panic!("failed to open the Siegu database: {e}"))
+    }
+
+    /// Fallible counterpart to [`Self::new`]. Filesystem failures, a corrupt
+    /// SQLite file and failed migrations are returned instead of aborting the
+    /// process, so UI adapters can report the error and offer recovery.
+    pub fn open(config_path: &str) -> crate::Result<Self> {
         let path = format!("{config_path}/siegu.db");
-        let _ = fs::create_dir_all(config_path);
+        fs::create_dir_all(config_path)?;
 
         // Serialize the whole open: the detect -> replace -> migrate sequence
         // must be atomic so the many startup threads can't each replay it (the
@@ -1548,10 +1554,7 @@ impl Database {
         let _guard = MIGRATION_LOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        // Fatal: the app cannot function without a usable database, and `new` cannot signal failure.
-        #[allow(clippy::expect_used)]
-        let conn = Connection::open(&path)
-            .expect("failed to open the Siegu database; the app cannot function without it");
+        let conn = Connection::open(&path)?;
         let conn = Self::configure_connection(conn);
         let mut db = Self { connection: conn };
 
@@ -1573,17 +1576,15 @@ impl Database {
                 let _ = fs::remove_file(format!("{path}{suffix}"));
             }
             tracing::info!("replaced legacy database schema (clean install)");
-            #[allow(clippy::expect_used)]
-            let conn = Connection::open(&path)
-                .expect("failed to open the Siegu database; the app cannot function without it");
+            let conn = Connection::open(&path)?;
             let conn = Self::configure_connection(conn);
             let mut db = Self { connection: conn };
-            ensure_schema_version(&mut db.connection);
-            return db;
+            ensure_schema_version(&mut db.connection)?;
+            return Ok(db);
         }
 
-        ensure_schema_version(&mut db.connection);
-        db
+        ensure_schema_version(&mut db.connection)?;
+        Ok(db)
     }
 
     /// Shared per-connection tuning: WAL, busy timeout, write/read parameters
@@ -8902,6 +8903,36 @@ mod tests {
             })
             .unwrap_or(0);
         assert_eq!(received, 1, "imported photo must be flagged as received");
+    }
+
+    #[test]
+    fn open_is_fallible_when_the_database_path_cannot_be_used() {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir =
+            std::env::temp_dir().join(format!("siegu_open_err_{}_{}", std::process::id(), id));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("siegu.db")).expect("create a directory named siegu.db");
+
+        let error = match Database::open(&dir.display().to_string()) {
+            Ok(_) => panic!("a directory cannot be opened as a SQLite database"),
+            Err(error) => error,
+        };
+        assert!(error.to_string().contains("Database error"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn open_creates_and_migrates_a_fresh_library() {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("siegu_open_ok_{}_{}", std::process::id(), id));
+        let _ = fs::remove_dir_all(&dir);
+
+        let db = Database::open(&dir.display().to_string()).expect("fresh library opens");
+        assert!(dir.join("siegu.db").exists());
+        assert!(db.check_integrity().unwrap_or(false));
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

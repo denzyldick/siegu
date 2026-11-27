@@ -36,10 +36,9 @@ impl DatabaseFactory for FileDatabaseFactory {
             RuntimeError::InvalidConfigPath(self.config_path.display().to_string())
         })?;
         std::fs::create_dir_all(&self.config_path)?;
-        // `Database::new` still panics on a corrupt library; issue #78 moves
-        // this to a fallible `Database::open`. Until then, surface the obvious
-        // filesystem failures here instead of hiding them behind a panic.
-        Ok(Database::new(path))
+        // Fallible open: a corrupt library or failed migration is reported to
+        // the caller instead of panicking inside a UI thread.
+        Ok(Database::open(path)?)
     }
 }
 
