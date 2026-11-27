@@ -1012,6 +1012,12 @@ impl Siegu {
                     entity.update(cx, |_, cx| reveal_in_file_manager(&location, cx));
                 }
             });
+            if !is_video_path(&entry.photo.location) {
+                let wallpaper_location = PathBuf::from(&entry.photo.location);
+                modal = modal.on_set_wallpaper(move |_, cx| {
+                    set_wallpaper_for(&wallpaper_location, cx);
+                });
+            }
         }
         if let Some(thumb) = &entry.thumbnail {
             modal = modal.fallback(thumb.clone());
@@ -4563,6 +4569,83 @@ fn notify_scan(title: &str, body: &str, cx: &mut App) {
         body: body.into(),
         actions: Vec::new(),
     });
+}
+
+/// Applies an image as the desktop wallpaper and reports the result as a
+/// notification. This mirrors the legacy Tauri command without needing a
+/// plugin, so the GPUI desktop keeps the same viewer parity.
+fn set_wallpaper_for(path: &Path, cx: &mut App) {
+    let body = match apply_wallpaper(path) {
+        Ok(()) => i18n::text(cx, "media_viewer.wallpaper_set", &[]),
+        Err(error) => {
+            eprintln!("failed to set wallpaper: {error}");
+            i18n::text(cx, "media_viewer.wallpaper_error", &[])
+        }
+    };
+    cx.show_system_notification(SystemNotification {
+        tag: "siegu-wallpaper".into(),
+        title: i18n::text(cx, "app.name", &[]),
+        body,
+        actions: Vec::new(),
+    });
+}
+
+fn apply_wallpaper(path: &Path) -> Result<(), String> {
+    let display = path.to_string_lossy();
+
+    #[cfg(target_os = "linux")]
+    if let Ok(desktop) = std::env::var("XDG_CURRENT_DESKTOP") {
+        if desktop.contains("COSMIC") {
+            return set_cosmic_wallpaper(path);
+        }
+    }
+
+    if let Err(error) = wallpaper::set_from_path(display.as_ref()) {
+        #[cfg(target_os = "linux")]
+        {
+            let uri = format!("\"file://{}\"", display);
+            let output = Command::new("gsettings")
+                .arg("set")
+                .arg("org.gnome.desktop.background")
+                .arg("picture-uri")
+                .arg(&uri)
+                .output()
+                .map_err(|e| format!("failed to run gsettings: {e}"))?;
+            if output.status.success() {
+                return Ok(());
+            }
+            return Err(format!(
+                "wallpaper: {error}; gsettings: {}",
+                String::from_utf8_lossy(&output.stderr)
+            ));
+        }
+        #[cfg(not(target_os = "linux"))]
+        return Err(error.to_string());
+    }
+
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn set_cosmic_wallpaper(path: &Path) -> Result<(), String> {
+    let home = std::env::var("HOME").map_err(|_| "HOME not set".to_string())?;
+    let config_dir = Path::new(&home)
+        .join(".config")
+        .join("cosmic")
+        .join("com.system76.CosmicBackground")
+        .join("v1");
+    std::fs::create_dir_all(&config_dir)
+        .map_err(|e| format!("failed to create COSMIC wallpaper config: {e}"))?;
+
+    let content = format!(
+        "(\n    output: \"all\",\n    source: Path(\"{}\"),\n    filter_by_theme: true,\n    rotation_frequency: 300,\n    filter_method: Lanczos,\n    scaling_mode: Zoom,\n    sampling_method: Alphanumeric,\n)",
+        path.display()
+    );
+    std::fs::write(config_dir.join("all"), &content)
+        .map_err(|e| format!("failed to write COSMIC wallpaper config: {e}"))?;
+    std::fs::write(config_dir.join("same-on-all"), "true")
+        .map_err(|e| format!("failed to write COSMIC wallpaper config: {e}"))?;
+    Ok(())
 }
 
 /// Reveal a local media file in the platform's file manager. We spawn the

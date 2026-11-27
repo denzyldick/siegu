@@ -69,6 +69,7 @@ pub struct MediaViewer {
     on_prev: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
     on_next: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
     on_show_in_explorer: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
+    on_set_wallpaper: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
     on_close: Rc<dyn Fn(&mut Window, &mut App)>,
 }
 
@@ -92,6 +93,7 @@ impl MediaViewer {
             on_prev: None,
             on_next: None,
             on_show_in_explorer: None,
+            on_set_wallpaper: None,
             on_close: Rc::new(on_close),
         }
     }
@@ -159,6 +161,13 @@ impl MediaViewer {
         self.on_show_in_explorer = Some(Rc::new(handler));
         self
     }
+
+    /// Invoked when the user asks to use this image as the desktop wallpaper.
+    /// Omit it for videos or files that are not available locally.
+    pub fn on_set_wallpaper(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_set_wallpaper = Some(Rc::new(handler));
+        self
+    }
 }
 
 impl RenderOnce for MediaViewer {
@@ -211,6 +220,16 @@ impl RenderOnce for MediaViewer {
                 let handler = on_show_in_explorer.clone();
                 Button::new("mv-show-in-explorer", label)
                     .icon(IconName::FolderOpen)
+                    .on_click(move |_, window, cx| handler(window, cx))
+            });
+        }
+
+        if let Some(on_set_wallpaper) = self.on_set_wallpaper.clone() {
+            let label = i18n::text(cx, "media_viewer.set_wallpaper", &[]);
+            dialog = dialog.action(move |_| {
+                let handler = on_set_wallpaper.clone();
+                Button::new("mv-set-wallpaper", label)
+                    .icon(IconName::Monitor)
                     .on_click(move |_, window, cx| handler(window, cx))
             });
         }
@@ -595,6 +614,7 @@ mod tests {
             .on_prev(|_, _| {})
             .on_next(|_, _| {})
             .on_show_in_explorer(|_, _| {})
+            .on_set_wallpaper(|_, _| {})
             .metadata(metadata.clone());
         assert_eq!(viewer.title.as_ref(), "Lake");
         assert_eq!(viewer.detail.as_deref(), Some("2026-08-01"));
@@ -602,6 +622,7 @@ mod tests {
         assert!(viewer.on_prev.is_some());
         assert!(viewer.on_next.is_some());
         assert!(viewer.on_show_in_explorer.is_some());
+        assert!(viewer.on_set_wallpaper.is_some());
         assert_eq!(viewer.metadata.as_ref().unwrap().file_path, "/tmp/lake.jpg");
         assert_eq!(viewer.metadata.unwrap().insights[0].percent, 87);
     }

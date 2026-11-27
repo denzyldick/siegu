@@ -19,5 +19,6 @@ rayon = { workspace = true }
 reqwest = { workspace = true }
 tokio = { workspace = true }
 url = { workspace = true }
+wallpaper = "3.2.0"
 siegu-core = { workspace = true, default-features = true }
 siegu-ui = { workspace = true, features = ["desktop"] }
