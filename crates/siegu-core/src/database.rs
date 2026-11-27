@@ -816,10 +816,11 @@ impl TripAcc {
 /// Current database schema version, tracked in `PRAGMA user_version`.
 ///
 /// Version 1 is the fully normalized schema (dictionary tables, junction
-/// tables, foreign keys, FTS5). Existing pre-normalization databases are not
-/// migrated — `Database::new` replaces them with a clean install — but every
-/// schema change from here on is an append-only numbered migration.
-const DB_SCHEMA_VERSION: i32 = 1;
+/// tables, foreign keys, FTS5). Version 2 adds FTS indexes for tags, places and
+/// people names. Existing pre-normalization databases are not migrated —
+/// `Database::new` replaces them with a clean install — but every schema change
+/// from here on is an append-only numbered migration.
+const DB_SCHEMA_VERSION: i32 = 2;
 
 /// A single schema migration: version number plus an `up` closure.
 type Migration = (i32, fn(&rusqlite::Connection) -> rusqlite::Result<()>);
@@ -829,7 +830,7 @@ type Migration = (i32, fn(&rusqlite::Connection) -> rusqlite::Result<()>);
 /// change the schema in the future, append a new `(N, migration_vN)` entry —
 /// never modify an existing one.
 fn schema_migrations() -> Vec<Migration> {
-    vec![(1, migration_v1)]
+    vec![(1, migration_v1), (2, migration_v2)]
 }
 
 /// True when the database still uses the pre-normalization schema (unkeyed
@@ -1121,6 +1122,58 @@ fn migration_v1(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
     let _ = conn.execute("DROP TABLE IF EXISTS logs", ());
     let _ = conn.execute("DROP TABLE IF EXISTS device", ());
     Ok(())
+}
+
+/// Migration 2: index the remaining searchable text — tag/object names, place
+/// names and person names — so free-text search no longer has to LIKE-scan the
+/// dictionary tables for every photo.
+fn migration_v2(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        r#"
+        CREATE VIRTUAL TABLE IF NOT EXISTS fts_tag USING fts5(name, content='tag', content_rowid='id', tokenize='porter');
+        CREATE VIRTUAL TABLE IF NOT EXISTS fts_place USING fts5(name, content='place', content_rowid='id', tokenize='porter');
+        CREATE VIRTUAL TABLE IF NOT EXISTS fts_person USING fts5(name, person_id UNINDEXED, tokenize='porter');
+
+        INSERT INTO fts_tag(fts_tag) VALUES('rebuild');
+        INSERT INTO fts_place(fts_place) VALUES('rebuild');
+        DELETE FROM fts_person;
+        INSERT INTO fts_person(rowid, name, person_id) SELECT rowid, COALESCE(name, ''), id FROM people;
+
+        CREATE TRIGGER IF NOT EXISTS fts_tag_ai AFTER INSERT ON tag BEGIN
+            INSERT INTO fts_tag(rowid, name) VALUES (new.id, new.name);
+        END;
+        CREATE TRIGGER IF NOT EXISTS fts_tag_ad AFTER DELETE ON tag BEGIN
+            INSERT INTO fts_tag(fts_tag, rowid, name) VALUES ('delete', old.id, old.name);
+        END;
+        CREATE TRIGGER IF NOT EXISTS fts_tag_au AFTER UPDATE OF name ON tag BEGIN
+            INSERT INTO fts_tag(fts_tag, rowid, name) VALUES ('delete', old.id, old.name);
+            INSERT INTO fts_tag(rowid, name) VALUES (new.id, new.name);
+        END;
+        CREATE TRIGGER IF NOT EXISTS fts_place_ai AFTER INSERT ON place BEGIN
+            INSERT INTO fts_place(rowid, name) VALUES (new.id, new.name);
+        END;
+        CREATE TRIGGER IF NOT EXISTS fts_place_ad AFTER DELETE ON place BEGIN
+            INSERT INTO fts_place(fts_place, rowid, name) VALUES ('delete', old.id, old.name);
+        END;
+        CREATE TRIGGER IF NOT EXISTS fts_place_au AFTER UPDATE OF name ON place BEGIN
+            INSERT INTO fts_place(fts_place, rowid, name) VALUES ('delete', old.id, old.name);
+            INSERT INTO fts_place(rowid, name) VALUES (new.id, new.name);
+        END;
+        CREATE TRIGGER IF NOT EXISTS fts_person_ai AFTER INSERT ON people BEGIN
+            INSERT INTO fts_person(rowid, name, person_id) VALUES (new.rowid, COALESCE(new.name, ''), new.id);
+        END;
+        -- fts_person stores its own content (it is not an external-content
+        -- table), so it uses ordinary DELETEs rather than FTS5's 'delete'
+        -- command, which is only valid for external-content indexes.
+        CREATE TRIGGER IF NOT EXISTS fts_person_ad AFTER DELETE ON people BEGIN
+            DELETE FROM fts_person WHERE rowid = old.rowid;
+        END;
+        CREATE TRIGGER IF NOT EXISTS fts_person_au AFTER UPDATE OF name ON people BEGIN
+            DELETE FROM fts_person WHERE rowid = old.rowid;
+            INSERT INTO fts_person(rowid, name, person_id) VALUES (new.rowid, COALESCE(new.name, ''), new.id);
+        END;
+        "#,
+    )
 }
 
 impl Database {
@@ -1842,16 +1895,15 @@ impl Database {
                 let fts_or = if fts_terms.is_some() {
                     "OR p.rowid IN (SELECT rowid FROM fts_caption WHERE fts_caption MATCH ?4) \
                     OR p.id IN (SELECT o.photo_id FROM fts_ocr JOIN ocr o ON o.rowid = fts_ocr.rowid WHERE fts_ocr MATCH ?4) \
-                    OR p.id IN (SELECT tr.photo_id FROM fts_transcript JOIN transcript tr ON tr.rowid = fts_transcript.rowid WHERE fts_transcript MATCH ?4)"
+                    OR p.id IN (SELECT tr.photo_id FROM fts_transcript JOIN transcript tr ON tr.rowid = fts_transcript.rowid WHERE fts_transcript MATCH ?4) \
+                    OR p.id IN (SELECT pt.photo_id FROM photo_tag pt JOIN fts_tag ft ON ft.rowid = pt.tag_id WHERE fts_tag MATCH ?4) \
+                    OR p.place_id IN (SELECT pl.id FROM place pl JOIN fts_place fp ON fp.rowid = pl.id WHERE fts_place MATCH ?4) \
+                    OR p.id IN (SELECT f.photo_id FROM faces f JOIN fts_person fp ON fp.person_id = f.person_id WHERE fts_person MATCH ?4)"
                 } else {
                     ""
                 };
                 format!(
-                    "AND (p.location LIKE ?3 OR p.id LIKE ?3 OR p.caption LIKE ?3 \
-                    OR EXISTS(SELECT 1 FROM photo_tag pt JOIN tag t ON t.id=pt.tag_id WHERE pt.photo_id=p.id AND t.name LIKE ?3) \
-                    OR EXISTS(SELECT 1 FROM faces f JOIN people p_name ON f.person_id = p_name.id WHERE f.photo_id=p.id AND p_name.name LIKE ?3) \
-                    OR EXISTS(SELECT 1 FROM place pl WHERE pl.id = p.place_id AND pl.name LIKE ?3) \
-                    OR p.created LIKE ?3 \
+                    "AND (p.location LIKE ?3 OR p.id LIKE ?3 OR p.created LIKE ?3 \
                     {fts_or})"
                 )
             }
@@ -5938,6 +5990,9 @@ mod tests {
             "fts_caption",
             "fts_ocr",
             "fts_transcript",
+            "fts_tag",
+            "fts_place",
+            "fts_person",
         ] {
             let n: i64 = db
                 .connection
@@ -5954,6 +6009,75 @@ mod tests {
         assert_eq!(migrations.last().unwrap().0, DB_SCHEMA_VERSION);
         for (version, _) in &migrations {
             assert!(*version <= DB_SCHEMA_VERSION, "migration ahead of version");
+        }
+    }
+
+    #[test]
+    fn test_migration_v2_backfills_name_indexes() {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("siegu_test_{}_{}", std::process::id(), id));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let db = Database::new(&dir.display().to_string());
+
+        db.connection
+            .execute("INSERT INTO tag (name) VALUES ('beach')", ())
+            .unwrap();
+        db.connection
+            .execute("INSERT INTO place (name) VALUES ('Tokyo, Japan')", ())
+            .unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO people (id, name) VALUES ('person-1', 'Ada Lovelace')",
+                (),
+            )
+            .unwrap();
+
+        // Simulate a v1 database: remove the v2 objects and roll the version
+        // back, while leaving the source rows in place.
+        db.connection
+            .execute_batch(
+                r#"
+                DROP TRIGGER IF EXISTS fts_tag_ai;
+                DROP TRIGGER IF EXISTS fts_tag_ad;
+                DROP TRIGGER IF EXISTS fts_tag_au;
+                DROP TRIGGER IF EXISTS fts_place_ai;
+                DROP TRIGGER IF EXISTS fts_place_ad;
+                DROP TRIGGER IF EXISTS fts_place_au;
+                DROP TRIGGER IF EXISTS fts_person_ai;
+                DROP TRIGGER IF EXISTS fts_person_ad;
+                DROP TRIGGER IF EXISTS fts_person_au;
+                DROP TABLE IF EXISTS fts_tag;
+                DROP TABLE IF EXISTS fts_place;
+                DROP TABLE IF EXISTS fts_person;
+                PRAGMA user_version = 1;
+                "#,
+            )
+            .unwrap();
+        drop(db);
+
+        let db = Database::new(&dir.display().to_string());
+        let version: i64 = db
+            .connection
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, DB_SCHEMA_VERSION as i64);
+        for (sql, label) in [
+            (
+                "SELECT COUNT(*) FROM fts_tag WHERE fts_tag MATCH 'beach'",
+                "tag",
+            ),
+            (
+                "SELECT COUNT(*) FROM fts_place WHERE fts_place MATCH 'tokyo'",
+                "place",
+            ),
+            (
+                "SELECT COUNT(*) FROM fts_person WHERE fts_person MATCH 'lovelace'",
+                "person",
+            ),
+        ] {
+            let count: i64 = db.connection.query_row(sql, [], |r| r.get(0)).unwrap();
+            assert!(count > 0, "migration did not backfill {label} index");
         }
     }
 
@@ -7299,6 +7423,72 @@ mod tests {
             ..Default::default()
         });
         assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn test_fts_search_covers_tag_place_person_and_caption() {
+        let db = test_db();
+        for (id, created) in [
+            ("p1", "2026-03-05"),
+            ("p2", "2026-02-10"),
+            ("p3", "2025-12-20"),
+        ] {
+            db.connection
+                .execute(
+                    "INSERT INTO photo (id, location, created, encoded) VALUES (?1, ?2, ?3, '')",
+                    (id, format!("/{id}.jpg"), created),
+                )
+                .unwrap();
+        }
+        db.connection
+            .execute(
+                "UPDATE photo SET caption = 'Quiet sunrise over the bay' WHERE id = 'p1'",
+                (),
+            )
+            .unwrap();
+        db.connection
+            .execute("INSERT INTO tag (name) VALUES ('sunset')", ())
+            .unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO photo_tag (photo_id, tag_id, probability) \
+                 VALUES ('p2', (SELECT id FROM tag WHERE name = 'sunset'), 0.9)",
+                (),
+            )
+            .unwrap();
+        db.connection
+            .execute("INSERT INTO place (name) VALUES ('Tokyo, Japan')", ())
+            .unwrap();
+        db.connection
+            .execute(
+                "UPDATE photo SET place_id = (SELECT id FROM place WHERE name = 'Tokyo, Japan') WHERE id = 'p1'",
+                (),
+            )
+            .unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO people (id, name) VALUES ('person-1', 'Ada Lovelace')",
+                (),
+            )
+            .unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO faces (photo_id, face_id, crop_path, encoded, person_id) \
+                 VALUES ('p3', 'f1', '', '', 'person-1')",
+                (),
+            )
+            .unwrap();
+
+        let ids_for = |query: &str| {
+            db.list_photos_filtered(query, 0, 10, false, false, &PhotoFilter::default(), false)
+                .into_iter()
+                .map(|photo| photo.id)
+                .collect::<Vec<_>>()
+        };
+        assert!(ids_for("sunrise").contains(&"p1".to_string()));
+        assert!(ids_for("sunset").contains(&"p2".to_string()));
+        assert!(ids_for("tokyo").contains(&"p1".to_string()));
+        assert!(ids_for("lovelace").contains(&"p3".to_string()));
     }
 
     #[test]
