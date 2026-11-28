@@ -92,6 +92,7 @@ impl RenderOnce for SieguAppShell {
             .title_bar(title_bar(&title, collapsed, &on_toggle_menu, cx))
             .sidebar(
                 Sidebar::new("siegu-sidebar", collapsed).child(siegu_nav_items(
+                    cx,
                     on_nav,
                     active.as_deref(),
                     collapsed,

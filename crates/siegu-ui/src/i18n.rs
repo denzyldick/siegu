@@ -243,6 +243,68 @@ mod tests {
     }
 
     #[test]
+    fn gpu_runtime_copy_keys_are_available_in_every_catalog() {
+        let required = [
+            "gpu.library_subtitle",
+            "gpu.setting_tier",
+            "gpu.setting_indexing_mode",
+            "gpu.setting_scan_threads",
+            "gpu.setting_ml_threads",
+            "gpu.setting_ml_memory",
+            "gpu.setting_max_storage",
+            "gpu.setting_last_scan",
+            "gpu.setting_last_scan_short",
+            "gpu.open_with",
+            "gpu.scan_no_folders",
+            "gpu.scan_stopping",
+            "gpu.scan_complete_notification",
+            "gpu.scan_stopped",
+            "gpu.scan_failed_notification",
+            "gpu.scanning_folder",
+            "gpu.scanning_folders_one",
+            "gpu.scanning_folders_many",
+            "gpu.scan_complete_one",
+            "gpu.scan_complete_many",
+            "gpu.folders_added_one",
+            "gpu.folders_added_many",
+            "gpu.folder_removed",
+            "gpu.folder_picker_error",
+            "gpu.folder_picker_closed",
+            "gpu.no_photos_here",
+            "gpu.no_photos_here_hint",
+            "gpu.tiles_osm",
+            "gpu.tiles_custom",
+            "gpu.tiles_offline",
+            "gpu.duplicates_empty_hint",
+            "gpu.duplicates_failed",
+            "gpu.name_required",
+            "gpu.choose_folders_prompt",
+        ];
+        for catalog in catalogs() {
+            for key in required {
+                assert!(
+                    catalog.messages.contains_key(key),
+                    "{}:{}",
+                    catalog.code,
+                    key
+                );
+            }
+        }
+        let english = catalogs()
+            .iter()
+            .find(|catalog| catalog.code == "en")
+            .unwrap();
+        assert_eq!(
+            english.messages["gpu.scan_complete_one"],
+            "Scan complete — {count} new media file."
+        );
+        assert_eq!(
+            english.messages["gpu.name_required"],
+            "Name cannot be empty"
+        );
+    }
+
+    #[test]
     fn normalize_handles_vue_codes_and_unknown_values() {
         assert_eq!(normalize("en"), "en");
         assert_eq!(normalize("pt-BR"), "pt");

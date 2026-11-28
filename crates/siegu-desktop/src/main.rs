@@ -100,7 +100,7 @@ impl Section {
 
     fn subtitle(self, cx: &App) -> SharedString {
         match self {
-            Self::Library => "Every photo and video, all in one place.".into(),
+            Self::Library => i18n::text(cx, "gpu.library_subtitle", &[]),
             Self::Map => i18n::text(cx, "map.desc", &[]),
             Self::People => i18n::text(cx, "people.desc", &[]),
             Self::Collections => i18n::text(cx, "albums.desc", &[]),
@@ -593,17 +593,17 @@ struct LibraryData {
     language: String,
 }
 
-/// Config keys that are safe to show in the desktop settings view. Tokens and
-/// passwords are deliberately excluded.
+/// Config keys that are safe to show in the desktop settings view, paired with
+/// the locale key used to label them. Tokens and passwords are excluded.
 const DISPLAY_SETTINGS: &[(&str, &str)] = &[
-    ("language", "Language"),
-    ("tier", "Tier"),
-    ("indexing_mode", "Indexing mode"),
-    ("scan_threads", "Scan threads"),
-    ("ml_threads", "ML threads"),
-    ("ml_memory_budget_mb", "ML memory budget (MB)"),
-    ("max_storage_mb", "Max storage (MB)"),
-    ("last_scan_completed", "Last scan completed"),
+    ("language", "language.label"),
+    ("tier", "gpu.setting_tier"),
+    ("indexing_mode", "gpu.setting_indexing_mode"),
+    ("scan_threads", "gpu.setting_scan_threads"),
+    ("ml_threads", "gpu.setting_ml_threads"),
+    ("ml_memory_budget_mb", "gpu.setting_ml_memory"),
+    ("max_storage_mb", "gpu.setting_max_storage"),
+    ("last_scan_completed", "gpu.setting_last_scan"),
 ];
 
 /// A filtered photo grid opened from a Map, People, or Collections card.
@@ -1618,11 +1618,16 @@ impl Siegu {
         } else if !added.is_empty() {
             self.scan_status = ScanStatus {
                 phase: ScanPhase::Complete,
-                message: format!(
-                    "Added {} folder{} to your library.",
-                    added.len(),
-                    if added.len() == 1 { "" } else { "s" }
-                ),
+                message: i18n::text(
+                    cx,
+                    if added.len() == 1 {
+                        "gpu.folders_added_one"
+                    } else {
+                        "gpu.folders_added_many"
+                    },
+                    &[("count", &added.len().to_string())],
+                )
+                .to_string(),
                 current: 0,
                 total: 0,
                 files_found: 0,
@@ -1653,7 +1658,7 @@ impl Siegu {
         if folders.is_empty() {
             self.scan_status = ScanStatus {
                 phase: ScanPhase::Failed,
-                message: "Add a folder before scanning.".to_string(),
+                message: i18n::text(cx, "gpu.scan_no_folders", &[]).to_string(),
                 current: 0,
                 total: 0,
                 files_found: 0,
@@ -1668,11 +1673,16 @@ impl Siegu {
         self.scan_abort = Some(abort.clone());
         self.scan_status = ScanStatus {
             phase: ScanPhase::Discovering,
-            message: format!(
-                "Scanning {} folder{}…",
-                folders.len(),
-                if folders.len() == 1 { "" } else { "s" }
-            ),
+            message: i18n::text(
+                cx,
+                if folders.len() == 1 {
+                    "gpu.scanning_folders_one"
+                } else {
+                    "gpu.scanning_folders_many"
+                },
+                &[("count", &folders.len().to_string())],
+            )
+            .to_string(),
             current: 0,
             total: folders.len(),
             files_found: 0,
@@ -1714,7 +1724,7 @@ impl Siegu {
         self.scan_abort = None;
         self.scan_status = ScanStatus {
             phase: ScanPhase::Cancelled,
-            message: "Scan stopping…".to_string(),
+            message: i18n::text(cx, "gpu.scan_stopping", &[]).to_string(),
             current: self.scan_status.current,
             total: self.scan_status.total,
             files_found: self.scan_status.files_found,
@@ -1736,19 +1746,30 @@ impl Siegu {
             } => {
                 self.scan_status = ScanStatus {
                     phase: ScanPhase::Discovering,
-                    message: format!("Scanning {}…", folder_name(&directory)),
+                    message: i18n::text(
+                        cx,
+                        "gpu.scanning_folder",
+                        &[("folder", &folder_name(&directory))],
+                    )
+                    .to_string(),
                     current,
                     total,
                     files_found,
                 };
             }
             ScanMessage::Complete { files_found } => {
-                let message = format!(
-                    "Scan complete — {} new media file{}.",
-                    files_found,
-                    if files_found == 1 { "" } else { "s" }
-                );
-                notify_scan("Siegu scan complete", &message, cx);
+                let message = i18n::text(
+                    cx,
+                    if files_found == 1 {
+                        "gpu.scan_complete_one"
+                    } else {
+                        "gpu.scan_complete_many"
+                    },
+                    &[("count", &files_found.to_string())],
+                )
+                .to_string();
+                let title = i18n::text(cx, "gpu.scan_complete_notification", &[]);
+                notify_scan(&title, &message, cx);
                 self.scan_status = ScanStatus {
                     phase: ScanPhase::Complete,
                     message,
@@ -1760,14 +1781,15 @@ impl Siegu {
             ScanMessage::Cancelled => {
                 self.scan_status = ScanStatus {
                     phase: ScanPhase::Cancelled,
-                    message: "Scan stopped.".to_string(),
+                    message: i18n::text(cx, "gpu.scan_stopped", &[]).to_string(),
                     current: self.scan_status.current,
                     total: self.scan_status.total,
                     files_found: self.scan_status.files_found,
                 };
             }
             ScanMessage::Failed(message) => {
-                notify_scan("Siegu scan failed", &message, cx);
+                let title = i18n::text(cx, "gpu.scan_failed_notification", &[]);
+                notify_scan(&title, &message, cx);
                 self.scan_status = ScanStatus {
                     phase: ScanPhase::Failed,
                     message,
@@ -1811,9 +1833,10 @@ impl Siegu {
             running: true,
             ..Default::default()
         };
+        let failed_message = i18n::text(cx, "gpu.duplicates_failed", &[]).to_string();
         let _ = std::thread::Builder::new()
             .name("siegu-duplicates".to_string())
-            .spawn(move || run_duplicate_scan(dir, tx));
+            .spawn(move || run_duplicate_scan(dir, tx, failed_message));
 
         cx.spawn(move |this: WeakEntity<Siegu>, cx: &mut AsyncApp| {
             let cx = cx.clone();
@@ -2080,12 +2103,9 @@ impl Siegu {
                 }
                 grid.into_any_element()
             } else {
-                self.photo_grid_view(
-                    &dd.photos,
-                    "No photos here yet.",
-                    "Matching photos will appear here once indexed.",
-                    cx,
-                )
+                let empty_title = i18n::text(cx, "gpu.no_photos_here", &[]);
+                let empty_hint = i18n::text(cx, "gpu.no_photos_here_hint", &[]);
+                self.photo_grid_view(&dd.photos, &empty_title, &empty_hint, cx)
             };
             return div()
                 .flex()
@@ -2928,15 +2948,15 @@ impl Siegu {
         let online_tiles = template.is_some();
         if let Some(template) = template {
             let attribution = if template.contains("openstreetmap.org") {
-                "Tiles: OpenStreetMap contributors"
+                i18n::text(cx, "gpu.tiles_osm", &[])
             } else {
-                "Online tiles: custom provider"
+                i18n::text(cx, "gpu.tiles_custom", &[])
             };
             map = map
                 .tiles(move |tile| ImageSource::from(render_map_tile_url(&template, tile)))
                 .attribution(attribution);
         } else {
-            map = map.attribution("Offline: Natural Earth");
+            map = map.attribution(i18n::text(cx, "gpu.tiles_offline", &[]));
         }
 
         let notice_key = if online_tiles {
@@ -3544,7 +3564,7 @@ impl Siegu {
             let hint = if self.duplicate_status.running {
                 i18n::text(cx, "duplicates.scanning_hint", &[])
             } else {
-                "Add a folder and scan your library to find duplicates.".into()
+                i18n::text(cx, "gpu.duplicates_empty_hint", &[])
             };
             return div()
                 .flex()
@@ -3747,9 +3767,14 @@ impl Siegu {
                                         let db = Database::new(&dir.display().to_string());
                                         db.remove_directory(path.clone());
                                         state.folders = db.list_directories();
+                                        let message = i18n::text(
+                                            cx,
+                                            "gpu.folder_removed",
+                                            &[("path", path.as_str())],
+                                        );
                                         state.scan_status = ScanStatus {
                                             phase: ScanPhase::Complete,
-                                            message: format!("Removed {path} from the watch list."),
+                                            message: message.to_string(),
                                             current: 0,
                                             total: 0,
                                             files_found: 0,
@@ -3948,8 +3973,8 @@ impl Siegu {
                             entity.update(cx, |state, cx| {
                                 let code = i18n::normalize(&code);
                                 state.data.language = code.clone();
-                                for (label, value) in &mut state.data.settings {
-                                    if label == "Language" {
+                                for (label_key, value) in &mut state.data.settings {
+                                    if label_key == "language.label" {
                                         *value = code.clone();
                                     }
                                 }
@@ -3986,10 +4011,14 @@ impl Siegu {
         }
 
         let mut grid = PhotoGrid::new();
-        for (idx, (label, value)) in self.data.settings.iter().enumerate() {
+        for (idx, (label_key, value)) in self.data.settings.iter().enumerate() {
             grid = grid.child(
-                InfoCard::new(("setting", idx), IconName::Settings, label.clone())
-                    .detail(clip(value, 42)),
+                InfoCard::new(
+                    ("setting", idx),
+                    IconName::Settings,
+                    i18n::text(cx, label_key, &[]),
+                )
+                .detail(clip(value, 42)),
             );
         }
 
@@ -4450,6 +4479,7 @@ impl Siegu {
             DeviceDialog::Rename { id, field } => {
                 let weak_submit = cx.entity().downgrade();
                 let submit_id = id.clone();
+                let name_required = i18n::text(cx, "gpu.name_required", &[]);
                 vec![PromptDialog::new(
                     format!("device-rename-{id}"),
                     i18n::text(cx, "devices.rename_device_title", &[]),
@@ -4458,9 +4488,9 @@ impl Siegu {
                 )
                 .label(i18n::text(cx, "devices.device_name", &[]))
                 .submit(i18n::text(cx, "common.save", &[]))
-                .check(|text| {
+                .check(move |text| {
                     if text.trim().is_empty() {
-                        Err("Name cannot be empty".into())
+                        Err(name_required.clone())
                     } else {
                         Ok(())
                     }
@@ -4525,6 +4555,7 @@ impl Siegu {
                     .unwrap_or_default();
                 let unnamed = i18n::text(cx, "search.unnamed_faces", &[]);
                 let display_name = person_display_name(&name, &unnamed);
+                let name_required = i18n::text(cx, "gpu.name_required", &[]);
                 let weak_submit = cx.entity().downgrade();
                 let submit_id = id.clone();
                 vec![PromptDialog::new(
@@ -4539,9 +4570,9 @@ impl Siegu {
                     &[("name", display_name.as_str())],
                 ))
                 .submit(i18n::text(cx, "people.update_name", &[]))
-                .check(|text| {
+                .check(move |text| {
                     if text.trim().is_empty() {
-                        Err("Name cannot be empty".into())
+                        Err(name_required.clone())
                     } else {
                         Ok(())
                     }
@@ -5373,11 +5404,12 @@ fn is_initialized() -> bool {
 }
 
 fn prompt_for_folders(weak: WeakEntity<Siegu>, app: &mut App, complete_onboarding: bool) {
+    let prompt = i18n::text(app, "gpu.choose_folders_prompt", &[]);
     let receiver = app.prompt_for_paths(PathPromptOptions {
         files: false,
         directories: true,
         multiple: true,
-        prompt: Some("Choose folders to add to your library".into()),
+        prompt: Some(prompt),
     });
     app.spawn(move |cx: &mut AsyncApp| {
         let cx = cx.clone();
@@ -5397,7 +5429,12 @@ fn prompt_for_folders(weak: WeakEntity<Siegu>, app: &mut App, complete_onboardin
                         weak.update(app, |state, cx| {
                             state.scan_status = ScanStatus {
                                 phase: ScanPhase::Failed,
-                                message: format!("Could not open the folder picker: {error}"),
+                                message: i18n::text(
+                                    cx,
+                                    "gpu.folder_picker_error",
+                                    &[("error", &error.to_string())],
+                                )
+                                .to_string(),
                                 current: 0,
                                 total: 0,
                                 files_found: 0,
@@ -5412,7 +5449,12 @@ fn prompt_for_folders(weak: WeakEntity<Siegu>, app: &mut App, complete_onboardin
                         weak.update(app, |state, cx| {
                             state.scan_status = ScanStatus {
                                 phase: ScanPhase::Failed,
-                                message: format!("Folder picker closed unexpectedly: {error}"),
+                                message: i18n::text(
+                                    cx,
+                                    "gpu.folder_picker_closed",
+                                    &[("error", &error.to_string())],
+                                )
+                                .to_string(),
                                 current: 0,
                                 total: 0,
                                 files_found: 0,
@@ -5524,7 +5566,11 @@ fn run_scan(
 /// Computes duplicate groups off the UI thread. The first pass hashes every
 /// file; later passes reuse the stored hashes. Progress is throttled so a large
 /// library does not flood the UI channel.
-fn run_duplicate_scan(config_dir: PathBuf, tx: UnboundedSender<DuplicateMessage>) {
+fn run_duplicate_scan(
+    config_dir: PathBuf,
+    tx: UnboundedSender<DuplicateMessage>,
+    failed_message: String,
+) {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let db = Database::new(&config_dir.display().to_string());
         let groups = duplicates::detect_all_view_progress(&db, false, true, &mut |done, total| {
@@ -5542,9 +5588,7 @@ fn run_duplicate_scan(config_dir: PathBuf, tx: UnboundedSender<DuplicateMessage>
             stats,
             library_bytes,
         }),
-        Err(_) => {
-            DuplicateMessage::Failed("Duplicate detection failed. Try scanning again.".to_string())
-        }
+        Err(_) => DuplicateMessage::Failed(failed_message),
     };
     let _ = tx.send(message);
 }
@@ -5591,7 +5635,7 @@ fn load_settings() -> LibraryData {
     let language = language_from_state(&state);
     let mut settings = safe_settings(&state);
     if let Some(last_scan) = db.get_last_scan_time() {
-        settings.insert(0, ("Last scan".to_string(), last_scan));
+        settings.insert(0, ("gpu.setting_last_scan_short".to_string(), last_scan));
     }
 
     LibraryData {
@@ -5915,15 +5959,17 @@ fn decode_data_url(encoded: &str) -> Option<Arc<Image>> {
     Some(Arc::new(Image::from_bytes(format, bytes)))
 }
 
-/// Only the curated, non-secret settings that are actually present.
+/// Only the curated, non-secret settings that are actually present. Labels are
+/// locale keys, translated when the Settings view renders so a language change
+/// updates them without reloading the library.
 fn safe_settings(state: &HashMap<String, String>) -> Vec<(String, String)> {
     DISPLAY_SETTINGS
         .iter()
-        .filter_map(|(key, label)| {
+        .filter_map(|(key, label_key)| {
             state
                 .get(*key)
                 .filter(|value| !value.is_empty())
-                .map(|value| ((*label).to_string(), value.clone()))
+                .map(|value| ((*label_key).to_string(), value.clone()))
         })
         .collect()
 }
@@ -7188,7 +7234,10 @@ mod tests {
         state.insert("language".to_string(), "en".to_string());
         state.insert("signaling_token".to_string(), "secret".to_string());
         let settings = safe_settings(&state);
-        assert_eq!(settings, vec![("Language".to_string(), "en".to_string())]);
+        assert_eq!(
+            settings,
+            vec![("language.label".to_string(), "en".to_string())]
+        );
     }
 
     #[test]
