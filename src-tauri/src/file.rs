@@ -1,90 +1,70 @@
 use crate::common::{emit_log, get_config_path};
 use base64::{engine::general_purpose, Engine as _};
 
-use notify::event::{CreateKind, ModifyKind};
-use notify::{EventKind, RecursiveMode, Watcher};
+use siegu_runtime::{MediaWatcher, WatchSink};
+use tauri::Manager as _;
 
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex};
 
-/// Watcher-triggered rescans wait at least this long after the previous one so
-/// bulk imports (thousands of files landing over minutes) don't restart a full
-/// walk after every 10-second lull.
-const WATCHER_RESCAN_MIN_INTERVAL_MS: u64 = 60_000;
+/// Keeps the runtime watcher alive for the lifetime of the app. The notify
+/// backend unwatches everything when the last handle is dropped.
+#[derive(Default)]
+pub struct WatcherState(pub Mutex<Option<Arc<MediaWatcher>>>);
 
-fn unix_now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
+/// Bridges runtime watch events back to Tauri. The runtime owns event
+/// classification, debounce and folder bookkeeping; this adapter only performs
+/// the two platform side effects.
+struct AppWatchSink {
+    app: tauri::AppHandle,
 }
 
-/// Timestamp (unix ms) of the last watcher-initiated rescan.
-static LAST_WATCHER_SCAN_MS: AtomicU64 = AtomicU64::new(0);
-
-pub async fn start_watcher(app: tauri::AppHandle) {
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    let app_clone = app.clone();
-
-    let mut watcher = match notify::recommended_watcher(move |res| {
-        if let Ok(event) = res {
-            let _ = tx.send(event);
-        }
-    }) {
-        Ok(w) => w,
-        Err(_) => return,
-    };
-
-    let config_path = get_config_path(&app);
-    if !config_path.is_empty() {
-        let database = crate::database::Database::new(&config_path);
-        let folders = database.list_directories();
-        for folder in folders {
-            if Path::new(&folder).exists() {
-                let _ = watcher.watch(Path::new(&folder), RecursiveMode::Recursive);
-            }
-        }
+impl WatchSink for AppWatchSink {
+    fn notify(&self, message: &str) {
+        crate::notify::notify_routine(&self.app, message.to_string());
     }
 
-    tokio::spawn(async move {
-        // Keep watcher alive in this task
-        let _watcher = watcher;
+    fn trigger_scan(&self) {
+        crate::commands::scan::scan_files(self.app.clone());
+    }
+}
 
-        while let Some(event) = rx.recv().await {
-            match event.kind {
-                EventKind::Create(CreateKind::File)
-                | EventKind::Modify(ModifyKind::Name(_))
-                | EventKind::Modify(ModifyKind::Data(_)) => {
-                    let needs_scan = event
-                        .paths
-                        .iter()
-                        .any(|p| siegu_core::scanner::is_media_file(p));
-                    if needs_scan {
-                        let now_ms = unix_now_ms();
-                        let last = LAST_WATCHER_SCAN_MS.load(Ordering::Relaxed);
-                        if now_ms.saturating_sub(last) < WATCHER_RESCAN_MIN_INTERVAL_MS {
-                            continue;
-                        }
-                        if LAST_WATCHER_SCAN_MS
-                            .compare_exchange(last, now_ms, Ordering::SeqCst, Ordering::Relaxed)
-                            .is_err()
-                        {
-                            continue;
-                        }
-
-                        crate::notify::notify_routine(
-                            &app_clone,
-                            "New media detected, scanning...".to_string(),
-                        );
-
-                        crate::commands::scan::scan_files(app_clone.clone());
-                    }
-                }
-                _ => {}
-            }
+/// Start watching every configured media folder with the runtime's 60-second
+/// debounce. This is a thin adapter; all watch logic lives in `siegu-runtime`.
+pub fn start_watcher(app: &tauri::AppHandle) {
+    let config_path = get_config_path(app);
+    if config_path.is_empty() {
+        crate::common::debug_log("Cannot start file watcher: config path is empty".to_string());
+        return;
+    }
+    let watcher = match MediaWatcher::with_defaults(
+        Path::new(&config_path),
+        AppWatchSink { app: app.clone() },
+    ) {
+        Ok(watcher) => Arc::new(watcher),
+        Err(error) => {
+            crate::common::debug_log(format!("Could not start file watcher: {error}"));
+            return;
         }
-    });
+    };
+    if let Some(state) = app.try_state::<WatcherState>() {
+        *state.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(watcher);
+    }
+}
+
+/// Call after a media folder is added or removed so OS watches follow the
+/// library's current folder list instead of only the startup snapshot.
+pub fn refresh_watcher(app: &tauri::AppHandle) {
+    let Some(state) = app.try_state::<WatcherState>() else {
+        return;
+    };
+    let guard = state.0.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(watcher) = guard.as_ref() else {
+        return;
+    };
+    if let Err(error) = watcher.refresh_folders() {
+        crate::common::debug_log(format!("Could not refresh file watcher: {error}"));
+    }
 }
 
 #[tauri::command]

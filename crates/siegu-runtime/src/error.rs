@@ -11,6 +11,9 @@ pub enum RuntimeError {
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
 
+    #[error("file watcher error: {0}")]
+    Watcher(#[from] notify::Error),
+
     #[error("core error: {0}")]
     Core(#[from] siegu_core::error::SieguError),
 

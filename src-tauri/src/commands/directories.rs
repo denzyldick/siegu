@@ -35,6 +35,7 @@ pub async fn add_directory(app: tauri::AppHandle, path: String) {
     }
     let database = database::Database::new(&config_path);
     do_add_directory(&database, &path);
+    crate::file::refresh_watcher(&app);
 }
 
 #[tauri::command]
@@ -55,6 +56,7 @@ pub async fn remove_directory(app: tauri::AppHandle, path: String) {
     }
     let database = database::Database::new(&config_path);
     do_remove_directory(&database, &path);
+    crate::file::refresh_watcher(&app);
 }
 
 #[tauri::command]
@@ -65,6 +67,7 @@ pub async fn remove_directory_full(app: tauri::AppHandle, path: String) {
     }
     let mut db = database::Database::new(&config_path);
     do_remove_directory_full(&mut db, &path);
+    crate::file::refresh_watcher(&app);
 }
 
 #[tauri::command]

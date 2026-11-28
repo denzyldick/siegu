@@ -21,3 +21,4 @@ tracing = { workspace = true }
 jwalk = "0.8.1"
 rayon = { workspace = true }
 rand = { workspace = true }
+notify = { workspace = true }

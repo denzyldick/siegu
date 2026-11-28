@@ -25,6 +25,7 @@ pub mod events;
 pub mod ml_bridge;
 pub mod runtime;
 pub mod scan;
+pub mod watch;
 
 pub use config::RuntimeConfig;
 pub use database::{DatabaseFactory, FileDatabaseFactory};
@@ -34,4 +35,8 @@ pub use ml_bridge::{MetadataUpdate, MlBridgeHooks, MlEventBridge, MlEventSink};
 pub use runtime::Runtime;
 pub use scan::{
     scan_library, CollectingScanSink, ScanEvent, ScanEventSink, ScanRequest, ScanSummary,
+};
+pub use watch::{
+    folder_diff, is_media_change, MediaWatcher, RescanDebounce, WatchSink,
+    DEFAULT_RESCAN_MIN_INTERVAL,
 };

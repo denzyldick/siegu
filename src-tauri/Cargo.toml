@@ -65,7 +65,6 @@ uuid = { version = "1.23.3", features = ["v4"] }
 rayon = "1.10.0"
 num_cpus = "1.16.0"
 tauri-plugin-notification = "2.3.3"
-notify = "8.2.0"
 heic = "0.1.6"
 
 [dev-dependencies]

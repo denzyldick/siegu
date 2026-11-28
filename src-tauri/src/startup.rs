@@ -277,8 +277,5 @@ pub fn spawn_periodic_temp_cleanup(app: &AppHandle) {
 
 /// Watch configured folders and rescan when new media files appear.
 pub fn spawn_file_watcher(app: &AppHandle) {
-    let app_handle_for_watcher = app.clone();
-    tauri::async_runtime::spawn(async move {
-        file::start_watcher(app_handle_for_watcher).await;
-    });
+    file::start_watcher(app);
 }

@@ -265,6 +265,8 @@ pub fn run() {
                 guard: Arc::new(siegu_core::ScanGuard::new()),
             });
 
+            app.manage(file::WatcherState::default());
+
             app.manage(MdnsState {
                 daemon: std::sync::Mutex::new(None),
             });

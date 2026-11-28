@@ -19,6 +19,8 @@ application lifecycle.
 | `DatabaseFactory` / `FileDatabaseFactory` | How a runtime obtains its database handle. |
 | `scan_library` / `ScanRequest` / `ScanSummary` | One walk → extract → batch → persist → prune → trip-sync pipeline for every client. |
 | `ScanEvent` / `ScanEventSink` | Typed scan progress; `tauri_events()` yields the exact legacy Vue payloads. |
+| `MediaWatcher` / `WatchSink` | `notify` backend, 60-second rescan debounce and live watched-folder set. |
+| `RescanDebounce` / `folder_diff` / `is_media_change` | Pure helpers behind the watcher, covered by unit tests. |
 | `RuntimeError` / `RuntimeResult` | Recoverable startup and shutdown failures. |
 
 `Runtime` exposes `database()`, `ml()`, `events()`, `tokio_handle()` and
@@ -44,15 +46,20 @@ without reaching into framework-specific globals.
   `ScanEvent::tauri_events()` and GPUI maps the same events onto its own scan
   channel. Vue's `scan-progress`, `photos-refreshed` and `scan-memory-blocked`
   payloads are byte-for-byte unchanged.
+- `MediaWatcher` owns the `notify` backend, media-event classification and the
+  60-second rescan debounce. A host supplies a `WatchSink` for the notification
+  and scan trigger. `refresh_folders()` re-reads configured folders after an
+  add/remove, so the Tauri watcher no longer watches only the startup snapshot.
+  Tests cover debounce, clock jumps, removal diffs and live watch refresh.
 - `Database::open` returns errors for a corrupt library or failed migration;
-  the factory propagates them as `RuntimeError`. `Database::new` remains the
-  panicking convenience wrapper for legacy call sites.
+  the factory and watcher propagate them as `RuntimeError`. `Database::new`
+  remains the panicking convenience wrapper for legacy call sites.
 
 ## Follow-up issues
 
 - #74 scan orchestration (done): both clients now call `scan_library`.
-- #75 watcher, #76 media server and sync bridge: move behind services built on
-  this runtime.
+- #75 watcher (done): Tauri keeps only a `WatchSink` adapter and a state handle.
+- #76 media server and sync bridge: move behind services built on this runtime.
 - #77 ML bridge (done): the typed `RuntimeEvents` adapters remain for GPUI; the
   Tauri shell now uses `MlEventBridge` with a thin platform sink. Sync bridge
   follow-ups continue under #76.
