@@ -9945,10 +9945,9 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
- "jwalk",
- "rayon",
  "reqwest 0.12.28",
  "siegu-core",
+ "siegu-runtime",
  "siegu-ui",
  "tokio",
  "url",
@@ -9959,6 +9958,9 @@ dependencies = [
 name = "siegu-runtime"
 version = "0.1.0"
 dependencies = [
+ "jwalk",
+ "rand 0.8.7",
+ "rayon",
  "serde",
  "serde_json",
  "siegu-core",

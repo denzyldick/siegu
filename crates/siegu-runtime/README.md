@@ -17,6 +17,8 @@ application lifecycle.
 | `MlEventBridge` | Shared ML-to-event bridge: payloads, throttles and ETA, with platform hooks. |
 | `MlEventSink` / `MlBridgeHooks` | Where a client sends bridge events and how it supplies platform side effects. |
 | `DatabaseFactory` / `FileDatabaseFactory` | How a runtime obtains its database handle. |
+| `scan_library` / `ScanRequest` / `ScanSummary` | One walk → extract → batch → persist → prune → trip-sync pipeline for every client. |
+| `ScanEvent` / `ScanEventSink` | Typed scan progress; `tauri_events()` yields the exact legacy Vue payloads. |
 | `RuntimeError` / `RuntimeResult` | Recoverable startup and shutdown failures. |
 
 `Runtime` exposes `database()`, `ml()`, `events()`, `tokio_handle()` and
@@ -35,16 +37,25 @@ without reaching into framework-specific globals.
   the Vue event names and payloads are unchanged.
 - `should_abort()` on the ML callbacks reads the runtime's shutdown flag, so a
   bulk analysis job stops when the runtime stops.
-- `Database::new` can still panic on a corrupt library. Issue #78 will add a
-  fallible `Database::open`; the factory already returns `RuntimeResult` so that
-  change stays behind this API.
+- `scan_library` is synchronous by design: callers run it on their own
+  background thread/task. The GPUI desktop and the Tauri shell both use it, so
+  discovery, batching, HEIC thumbnails, pruning and trip sync live in one place.
+  `ScanEventSink` keeps UI frameworks out of the loop: Tauri forwards
+  `ScanEvent::tauri_events()` and GPUI maps the same events onto its own scan
+  channel. Vue's `scan-progress`, `photos-refreshed` and `scan-memory-blocked`
+  payloads are byte-for-byte unchanged.
+- `Database::open` returns errors for a corrupt library or failed migration;
+  the factory propagates them as `RuntimeError`. `Database::new` remains the
+  panicking convenience wrapper for legacy call sites.
 
 ## Follow-up issues
 
-- #74 scan orchestration, #75 watcher, #76 media server and sync bridge:
-  move behind services built on this runtime.
+- #74 scan orchestration (done): both clients now call `scan_library`.
+- #75 watcher, #76 media server and sync bridge: move behind services built on
+  this runtime.
 - #77 ML bridge (done): the typed `RuntimeEvents` adapters remain for GPUI; the
   Tauri shell now uses `MlEventBridge` with a thin platform sink. Sync bridge
   follow-ups continue under #76.
-- #78 typed services and fallible database open.
+- #78 typed services and fallible database open (partial: `Database::open` is
+  in place; typed service wrappers remain).
 - #79 Tauri commands become thin delegates and the E2E suite stays green.

@@ -14,11 +14,10 @@ path = "src/main.rs"
 [dependencies]
 base64 = { workspace = true }
 futures-util = { workspace = true }
-jwalk = "0.8.1"
-rayon = { workspace = true }
 reqwest = { workspace = true }
 tokio = { workspace = true }
 url = { workspace = true }
 wallpaper = "3.2.0"
 siegu-core = { workspace = true, default-features = true }
+siegu-runtime = { workspace = true }
 siegu-ui = { workspace = true, features = ["desktop"] }

@@ -42,7 +42,7 @@ struct WebRtcState {
 }
 
 struct ScanState {
-    guard: siegu_core::ScanGuard,
+    guard: Arc<siegu_core::ScanGuard>,
 }
 
 struct MdnsState {
@@ -262,7 +262,7 @@ pub fn run() {
             notify::spawn_backup_stall_monitor(app.handle(), connected);
 
             app.manage(ScanState {
-                guard: siegu_core::ScanGuard::new(),
+                guard: Arc::new(siegu_core::ScanGuard::new()),
             });
 
             app.manage(MdnsState {

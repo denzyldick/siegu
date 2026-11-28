@@ -5,13 +5,12 @@ use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::UNIX_EPOCH;
 
 mod app_ipc;
 mod tile_http;
 
 use base64::Engine as _;
-use rayon::prelude::*;
 use siegu_core::database::{
     Album, AlbumKind, DeviceInfo, PersonMatch, PhotoDateGroup, PhotoFilter,
 };
@@ -28,9 +27,10 @@ use siegu_core::map::{
 use siegu_core::{
     config::default_config_dir,
     memory_pressure,
-    scanner::{extract_photo_metadata, is_media_file, photo_from_metadata, ScanGuard},
+    scanner::{extract_photo_metadata, photo_from_metadata, ScanGuard},
     Database, PersonWithFace, Photo, StoryCard,
 };
+use siegu_runtime::{scan_library, ScanEvent, ScanEventSink, ScanRequest};
 use siegu_ui::{
     ely::{
         self,
@@ -5470,97 +5470,131 @@ fn prompt_for_folders(weak: WeakEntity<Siegu>, app: &mut App, complete_onboardin
     .detach();
 }
 
+/// Receives runtime scan events and maps them onto the GPUI scan channel.
+/// Keeping the mapping here means the desktop client shares one discovery,
+/// batching, pruning and trip-sync pipeline with the Tauri client.
+struct GpuiScanSink {
+    tx: UnboundedSender<ScanMessage>,
+    state: Mutex<GpuiScanState>,
+}
+
+#[derive(Default)]
+struct GpuiScanState {
+    current: usize,
+    total: usize,
+    /// Rows discovered in folders that have already been walked.
+    completed: usize,
+    /// Rows discovered so far in the folder currently being walked.
+    in_folder: usize,
+    terminal: bool,
+}
+
+impl GpuiScanSink {
+    fn new(tx: UnboundedSender<ScanMessage>) -> Self {
+        Self {
+            tx,
+            state: Mutex::new(GpuiScanState::default()),
+        }
+    }
+
+    /// True when a failure or cancellation was already sent, so `run_scan`
+    /// must not follow it with a success message.
+    fn is_terminal(&self) -> bool {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .terminal
+    }
+
+    fn send(&self, message: ScanMessage, terminal: bool) {
+        if terminal {
+            self.state
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .terminal = true;
+        }
+        let _ = self.tx.send(message);
+    }
+}
+
+impl ScanEventSink for GpuiScanSink {
+    fn emit(&self, event: ScanEvent) {
+        match event {
+            ScanEvent::Discovering {
+                current,
+                total,
+                directory,
+                ..
+            } => {
+                let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                state.completed += state.in_folder;
+                state.in_folder = 0;
+                state.current = current;
+                state.total = total;
+                let files_found = state.completed;
+                drop(state);
+                let _ = self.tx.send(ScanMessage::Discovering {
+                    current,
+                    total,
+                    directory,
+                    files_found,
+                });
+            }
+            ScanEvent::DiscoveryCount { directory, found } => {
+                let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                state.in_folder = found;
+                let files_found = state.completed + found;
+                let current = state.current;
+                let total = state.total;
+                drop(state);
+                let _ = self.tx.send(ScanMessage::Discovering {
+                    current,
+                    total,
+                    directory,
+                    files_found,
+                });
+            }
+            ScanEvent::MemoryBlocked { message } => {
+                self.send(ScanMessage::Failed(message), true);
+            }
+            ScanEvent::Log { message }
+                if message == "A scan is already running."
+                    || message == "Scan stopped."
+                    || message.starts_with("Couldn't save some photos:") =>
+            {
+                if message == "Scan stopped." {
+                    self.send(ScanMessage::Cancelled, true);
+                } else {
+                    self.send(ScanMessage::Failed(message), true);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 fn run_scan(
     config_dir: PathBuf,
     folders: Vec<String>,
     tx: UnboundedSender<ScanMessage>,
     abort: Arc<AtomicBool>,
 ) {
-    let guard = ScanGuard::new();
-    let Some(_session) = guard.try_start() else {
-        let _ = tx.send(ScanMessage::Failed(
-            "A scan is already running.".to_string(),
-        ));
-        return;
-    };
+    let sink = GpuiScanSink::new(tx.clone());
+    let request = ScanRequest::new(config_dir, folders, Arc::new(ScanGuard::new()))
+        .with_abort(Arc::clone(&abort));
 
-    let config = config_dir.display().to_string();
-    let mut db = Database::new(&config);
-    let mut existing = db.existing_locations();
-    let mut files_found = 0usize;
-    let total = folders.len();
-    let mut last_emit = Instant::now();
-
-    for (index, folder) in folders.iter().enumerate() {
-        if abort.load(Ordering::SeqCst) {
-            let _ = tx.send(ScanMessage::Cancelled);
-            return;
-        }
-
-        let paths: Vec<PathBuf> = jwalk::WalkDir::new(folder)
-            .follow_links(false)
-            .into_iter()
-            .filter_map(|entry| entry.ok())
-            .map(|entry| entry.path())
-            .filter(|path| is_media_file(path))
-            .collect();
-
-        for chunk in paths.chunks(250) {
-            if abort.load(Ordering::SeqCst) {
-                let _ = tx.send(ScanMessage::Cancelled);
-                return;
-            }
-            let batch: Vec<Photo> = chunk
-                .par_iter()
-                .filter_map(|path| {
-                    if abort.load(Ordering::SeqCst) {
-                        return None;
-                    }
-                    let location = path.to_string_lossy().to_string();
-                    if existing.contains(&location) {
-                        return None;
-                    }
-                    let metadata = extract_photo_metadata(path);
-                    Some(photo_from_metadata(&location, &metadata))
-                })
-                .collect();
-            if batch.is_empty() {
-                continue;
-            }
-            if let Err(error) = db.store_photo_batch(&batch) {
-                let _ = tx.send(ScanMessage::Failed(format!(
-                    "Could not save scanned photos: {error}"
-                )));
-                return;
-            }
-            existing.extend(batch.iter().map(|photo| photo.location.clone()));
-            files_found += batch.len();
-            if last_emit.elapsed() >= Duration::from_millis(200) {
-                let _ = tx.send(ScanMessage::Discovering {
-                    current: index + 1,
-                    total,
-                    directory: folder.clone(),
-                    files_found,
+    match scan_library(request, &sink) {
+        Ok(summary) => {
+            if !sink.is_terminal() && !abort.load(Ordering::SeqCst) {
+                let _ = tx.send(ScanMessage::Complete {
+                    files_found: summary.discovered,
                 });
-                last_emit = Instant::now();
             }
         }
-
-        let _ = tx.send(ScanMessage::Discovering {
-            current: index + 1,
-            total,
-            directory: folder.clone(),
-            files_found,
-        });
+        Err(error) => {
+            let _ = tx.send(ScanMessage::Failed(error.to_string()));
+        }
     }
-
-    let timestamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-        .to_string();
-    db.set_last_scan_time(timestamp);
-    let _ = tx.send(ScanMessage::Complete { files_found });
 }
 
 /// Computes duplicate groups off the UI thread. The first pass hashes every
@@ -6777,6 +6811,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     #[test]
     fn section_ids_round_trip() {

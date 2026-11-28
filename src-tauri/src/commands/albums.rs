@@ -288,6 +288,50 @@ mod tests {
     use super::*;
     use crate::test_helpers::*;
 
+    /// Trips require location evidence: a unique home baseline plus photos
+    /// taken away from it. Insert one so date-only runs cannot become trips.
+    fn insert_geotagged_photo(
+        db: &Database,
+        id: &str,
+        created: &str,
+        place: &str,
+        lat: f64,
+        lon: f64,
+    ) {
+        db.connection
+            .execute(
+                "INSERT INTO photo (id, location, created, encoded, latitude, longitude) \
+                 VALUES (?1, ?2, ?3, '', ?4, ?5)",
+                rusqlite::params![id, format!("/{id}.jpg"), created, lat, lon],
+            )
+            .unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO place (name) VALUES (?1) ON CONFLICT(name) DO NOTHING",
+                rusqlite::params![place],
+            )
+            .unwrap();
+        db.connection
+            .execute(
+                "UPDATE photo SET place_id = (SELECT id FROM place WHERE name = ?1) WHERE id = ?2",
+                rusqlite::params![place, id],
+            )
+            .unwrap();
+    }
+
+    fn insert_home_baseline(db: &Database) {
+        for (index, day) in [25, 26, 27, 28].into_iter().enumerate() {
+            insert_geotagged_photo(
+                db,
+                &format!("home-{index}"),
+                &format!("2026-04-{day:02} 10:00:00"),
+                "Home, Test",
+                0.0,
+                0.0,
+            );
+        }
+    }
+
     fn photo_ids(db: &Database) -> Vec<String> {
         for i in 0..5 {
             let _ = db.connection.execute(
@@ -494,22 +538,19 @@ mod tests {
     #[test]
     fn trips_are_detected_and_upserted() {
         let (db, _dir) = test_db();
+        insert_home_baseline(&db);
         for (id, created) in [
             ("t1", "2026-05-01 09:00:00"),
             ("t2", "2026-05-02 10:00:00"),
             ("t3", "2026-05-03 11:00:00"),
         ] {
-            db.connection
-                .execute(
-                    "INSERT INTO photo (id, location, created, encoded) VALUES (?1, ?2, ?3, '')",
-                    (id, format!("/{id}.jpg"), created),
-                )
-                .unwrap();
+            insert_geotagged_photo(&db, id, created, "Paris, France", 48.85, 2.35);
         }
         assert_eq!(db.sync_trips(), 1);
         let trips = db.list_albums_by_kind(AlbumKind::Trip);
         assert_eq!(trips.len(), 1);
-        assert_eq!(trips[0].name, "May 1 – 3, 2026");
+        // A single known place names the trip after that place.
+        assert_eq!(trips[0].name, "Paris, France · 2026");
         assert_eq!(trips[0].item_count, 3);
 
         // Re-running is idempotent (no duplicate trip rows).
@@ -569,10 +610,28 @@ mod tests {
             .unwrap();
         db.connection
             .execute(
-                "UPDATE photo SET place_id = (SELECT id FROM place WHERE name = 'Paris, France') WHERE id = 'p1'",
+                "UPDATE photo SET place_id = (SELECT id FROM place WHERE name = 'Paris, France') WHERE id IN ('p1', 'p2', 'p3')",
                 (),
             )
             .unwrap();
+        // Date-only runs are not trips any more: give the Paris run real
+        // coordinates and a unique home baseline so location evidence holds.
+        db.connection
+            .execute(
+                "UPDATE photo SET latitude = 48.85, longitude = 2.35 WHERE id IN ('p1', 'p2', 'p3')",
+                (),
+            )
+            .unwrap();
+        for (index, day) in [25, 26, 27, 28].into_iter().enumerate() {
+            insert_geotagged_photo(
+                &db,
+                &format!("home-{index}"),
+                &format!("2026-04-{day:02} 10:00:00"),
+                "Home, Test",
+                0.0,
+                0.0,
+            );
+        }
         do_create_album(&db, "Manual").unwrap();
         do_create_smart_album(&db, "Smart", &rule(&[]), "smart").unwrap();
 
@@ -633,17 +692,13 @@ mod tests {
     #[test]
     fn single_day_trip_is_detected() {
         let (db, _dir) = test_db();
+        insert_home_baseline(&db);
         for (id, created) in [
             ("d1", "2026-07-04 09:00:00"),
             ("d2", "2026-07-04 12:00:00"),
             ("d3", "2026-07-04 18:00:00"),
         ] {
-            db.connection
-                .execute(
-                    "INSERT INTO photo (id, location, created, encoded) VALUES (?1, ?2, ?3, '')",
-                    (id, format!("/{id}.jpg"), created),
-                )
-                .unwrap();
+            insert_geotagged_photo(&db, id, created, "Paris, France", 48.85, 2.35);
         }
         assert_eq!(db.sync_trips(), 1);
         let trips = db.list_albums_by_kind(AlbumKind::Trip);
@@ -655,17 +710,13 @@ mod tests {
     #[test]
     fn clear_dismissed_trips_restores_deleted_trip() {
         let (db, _dir) = test_db();
+        insert_home_baseline(&db);
         for (id, created) in [
             ("t1", "2026-05-01"),
             ("t2", "2026-05-02"),
             ("t3", "2026-05-03"),
         ] {
-            db.connection
-                .execute(
-                    "INSERT INTO photo (id, location, created, encoded) VALUES (?1, ?2, ?3, '')",
-                    (id, format!("/{id}.jpg"), created),
-                )
-                .unwrap();
+            insert_geotagged_photo(&db, id, created, "Paris, France", 48.85, 2.35);
         }
         assert_eq!(db.sync_trips(), 1);
         let trips = db.list_albums_by_kind(AlbumKind::Trip);
