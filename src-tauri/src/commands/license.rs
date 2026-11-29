@@ -13,6 +13,9 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
+use crate::common::debug_log;
+use siegu_runtime::Services;
+
 /// Pure business logic — testable without Tauri.
 pub async fn do_verify_pro_email(
     email: &str,
@@ -147,15 +150,19 @@ pub async fn verify_pro_email(
     token: String,
 ) -> String {
     use crate::common::get_config_path;
-    use crate::database::Database;
 
     let path = get_config_path(&app);
     // Fall back to the explicitly-passed URL/token; otherwise the caller
     // should have resolved them from config already.
     let (url, tok) = if worker_url.trim().is_empty() && token.trim().is_empty() && !path.is_empty()
     {
-        let db = Database::new(&path);
-        let cfg = db.get_state();
+        let cfg = match Services::with_config_dir(&path).config().all() {
+            Ok(cfg) => cfg,
+            Err(error) => {
+                debug_log(format!("verify_pro_email config: {error}"));
+                HashMap::new()
+            }
+        };
         pro_config_from(&cfg)
     } else {
         (worker_url, token)
@@ -176,13 +183,17 @@ pub async fn send_pro_verification(
     token: String,
 ) -> String {
     use crate::common::get_config_path;
-    use crate::database::Database;
 
     let path = get_config_path(&app);
     let (url, tok) = if worker_url.trim().is_empty() && token.trim().is_empty() && !path.is_empty()
     {
-        let db = Database::new(&path);
-        let cfg = db.get_state();
+        let cfg = match Services::with_config_dir(&path).config().all() {
+            Ok(cfg) => cfg,
+            Err(error) => {
+                debug_log(format!("send_pro_verification config: {error}"));
+                HashMap::new()
+            }
+        };
         pro_config_from(&cfg)
     } else {
         (worker_url, token)

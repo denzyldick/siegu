@@ -1,5 +1,6 @@
-use crate::common::get_config_path;
+use crate::common::{debug_log, get_config_path};
 use crate::ml;
+use siegu_runtime::Services;
 use std::collections::HashMap;
 use std::path::Path;
 use tauri::Emitter;
@@ -32,7 +33,13 @@ pub async fn get_model_capabilities(app: tauri::AppHandle) -> Vec<ModelCapabilit
         return Vec::new();
     }
     let models_dir = std::path::Path::new(&path).join("models");
-    let config = siegu_core::database::Database::new(&path).get_state();
+    let config = match Services::with_config_dir(&path).config().all() {
+        Ok(config) => config,
+        Err(error) => {
+            debug_log(format!("get_model_capabilities config: {error}"));
+            HashMap::new()
+        }
+    };
     siegu_core::ml_engine::models::model_feasibility(&models_dir, &config, &|_| {})
         .into_iter()
         .map(|v| ModelCapability {
@@ -71,7 +78,13 @@ pub async fn download_models(
 
     // Never download models that can't run on this device (low RAM, memory
     // budget) — tell the user why instead of wasting bandwidth.
-    let config = siegu_core::database::Database::new(&path).get_state();
+    let config = match Services::with_config_dir(&path).config().all() {
+        Ok(config) => config,
+        Err(error) => {
+            debug_log(format!("download_models config: {error}"));
+            HashMap::new()
+        }
+    };
     let blocked: Vec<(String, String)> =
         siegu_core::ml_engine::models::model_feasibility(&models_dir, &config, &|_| {})
             .into_iter()

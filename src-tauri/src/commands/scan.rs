@@ -8,12 +8,11 @@
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use siegu_runtime::{scan_library, ScanEvent, ScanEventSink, ScanRequest};
+use siegu_runtime::{scan_library, ScanEvent, ScanEventSink, ScanRequest, Services};
 use tauri::Emitter;
 use tauri::Manager;
 
-use crate::common::{emit_log, get_config_path};
-use crate::database;
+use crate::common::{debug_log, emit_log, get_config_path};
 use crate::ml;
 
 /// Translates runtime scan events into the exact events the Vue client listens
@@ -60,8 +59,14 @@ pub fn scan_files(app: tauri::AppHandle) {
         return;
     }
 
-    let folders = database::Database::new(&path).list_directories();
-    crate::common::debug_log(format!(
+    let folders = match Services::with_config_dir(&path).storage().folders() {
+        Ok(folders) => folders,
+        Err(error) => {
+            debug_log(format!("scan folders: {error}"));
+            Vec::new()
+        }
+    };
+    debug_log(format!(
         "Found {} folders to scan in database.",
         folders.len()
     ));

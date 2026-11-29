@@ -82,6 +82,9 @@ the Tauri adapter keeps only the `ProcessAll` job dispatch around those writes.
 `LibraryService` now owns single-photo/batch reads, favorites, OCR/transcript,
 model timings, heatmap points and the trash lifecycle; the Tauri photo commands
 are blocking delegates with their old `null` / `[]` / scalar fallbacks.
+License verification, model feasibility and scan preflight now read config and
+watched folders through `ConfigService` / `StorageService` instead of opening
+SQLite in the Tauri adapters.
 - `MediaServer` owns the HTTP thread, the canonicalized directory allowlist
   (monitored folders plus the resolved sync target) and stable thumbnail ETags.
   `/media` supports single byte ranges for video seeking. Tauri now keeps only
@@ -111,6 +114,6 @@ are blocking delegates with their old `null` / `[]` / scalar fallbacks.
   use the legacy JSON wrappers).
 - #79 Tauri commands become thin delegates and the E2E suite stays green
   (partial: config, directory, `list_objects`, search, album, people/faces,
-  duplicate, photo/trash, ML/indexing and maintenance commands delegate to
-  runtime services; CLIP backfill and the shell E2E scripts remain
-  client-specific or unavailable here).
+  duplicate, photo/trash, ML/indexing, license/model/scan config reads and
+  maintenance commands delegate to runtime services; CLIP backfill and the
+  shell E2E scripts remain client-specific or unavailable here).
