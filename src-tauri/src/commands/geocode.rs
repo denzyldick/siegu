@@ -1,8 +1,12 @@
-use crate::common::get_config_path;
-use crate::database;
+use crate::common::{debug_log, get_config_path};
+use siegu_runtime::Services;
+
+#[cfg(test)]
 use crate::database::{Database, SearchSuggestion};
 
-/// Pure business logic — testable without Tauri.
+/// Legacy pure helper, retained for the command tests. Production lookups go
+/// through `SuggestionService`, so suggestion semantics live in the runtime.
+#[cfg(test)]
 pub fn do_list_objects(db: &Database, query: &str) -> Vec<SearchSuggestion> {
     db.list_objects(query)
 }
@@ -13,8 +17,18 @@ pub async fn list_objects(app: tauri::AppHandle, query: String) -> Result<String
     if path.is_empty() {
         return Ok("[]".to_string());
     }
-    let db = database::Database::new(&path);
-    Ok(serde_json::to_string(&do_list_objects(&db, &query)).unwrap_or("[]".to_string()))
+    let suggestions = Services::with_config_dir(path).suggestions();
+    match tauri::async_runtime::spawn_blocking(move || suggestions.objects(&query)).await {
+        Ok(Ok(objects)) => Ok(serde_json::to_string(&objects).unwrap_or_else(|_| "[]".to_string())),
+        Ok(Err(error)) => {
+            debug_log(format!("list_objects: {error}"));
+            Ok("[]".to_string())
+        }
+        Err(error) => {
+            debug_log(format!("list_objects task: {error}"));
+            Ok("[]".to_string())
+        }
+    }
 }
 
 #[cfg(test)]

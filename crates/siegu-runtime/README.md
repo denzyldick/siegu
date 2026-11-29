@@ -21,7 +21,7 @@ application lifecycle.
 | `ScanEvent` / `ScanEventSink` | Typed scan progress; `tauri_events()` yields the exact legacy Vue payloads. |
 | `MediaWatcher` / `WatchSink` | `notify` backend, 60-second rescan debounce and live watched-folder set. |
 | `RescanDebounce` / `folder_diff` / `is_media_change` | Pure helpers behind the watcher, covered by unit tests. |
-| `Services` / `LibraryService` / `AlbumService` / `DirectoryService` / … | Typed library reads and folder/onboarding writes returning `RuntimeResult`, with no JSON strings. |
+| `Services` / `LibraryService` / `AlbumService` / `DirectoryService` / `SuggestionService` / … | Typed library reads, search suggestions and folder/onboarding writes returning `RuntimeResult`, with no JSON strings. |
 | `MediaServer` | Loopback `/media`, `/thumb`, `/remote` server with allowlisted roots and byte ranges. |
 | `SyncBridge` | Shared WebRTC state/log/progress event names and throttle; adapters supply a bus. |
 | `RuntimeError` / `RuntimeResult` | Recoverable startup and shutdown failures. |
@@ -61,7 +61,9 @@ without reaching into framework-specific globals.
   Tauri `rpc::dispatch` JSON format is deliberately unchanged. `DirectoryService`
 centralizes watched-folder and onboarding state; the Tauri directory commands
 now call it on `tauri::async_runtime::spawn_blocking` and keep their legacy
-string/bool return shapes.
+string/bool return shapes. `SuggestionService` does the same for the search
+dropdown: Tauri still returns the JSON string the Vue client parses, while the
+runtime works with typed `SearchSuggestion` values.
 - `MediaServer` owns the HTTP thread, the canonicalized directory allowlist
   (monitored folders plus the resolved sync target) and stable thumbnail ETags.
   `/media` supports single byte ranges for video seeking. Tauri now keeps only
@@ -86,8 +88,9 @@ string/bool return shapes.
   follow-ups continue under #76.
 - #78 typed services and fallible database open (partial: `Database::open`, a
   `DatabaseFactory` and typed library/album/people/duplicates/config/storage/
-  directory services are in place; GPUI uses the library service for browse and
-  stories. Remaining Tauri command surfaces still use the legacy JSON wrappers).
+  directory/suggestion services are in place; GPUI uses the library service for
+  browse and stories. Remaining Tauri command surfaces still use the legacy
+  JSON wrappers).
 - #79 Tauri commands become thin delegates and the E2E suite stays green
-  (partial: config and directory commands delegate to runtime services; the
-  shell E2E scripts are still not runnable in this environment).
+  (partial: config, directory and `list_objects` commands delegate to runtime
+  services; the shell E2E scripts are still not runnable in this environment).

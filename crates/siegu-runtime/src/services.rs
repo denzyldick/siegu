@@ -14,7 +14,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use siegu_core::database::{
-    Album, AlbumKind, AlbumSection, PersonWithFace, Photo, PhotoDateGroup, PhotoFilter, StoryCard,
+    Album, AlbumKind, AlbumSection, PersonWithFace, Photo, PhotoDateGroup, PhotoFilter,
+    SearchSuggestion, StoryCard,
 };
 use siegu_core::duplicates::{self, DuplicateGroupView, DuplicateStats, LibraryOverview};
 
@@ -63,6 +64,10 @@ impl Services {
 
     pub fn directories(&self) -> DirectoryService {
         DirectoryService::new(Arc::clone(&self.factory))
+    }
+
+    pub fn suggestions(&self) -> SuggestionService {
+        SuggestionService::new(Arc::clone(&self.factory))
     }
 }
 
@@ -319,6 +324,24 @@ impl DirectoryService {
     }
 }
 
+/// Search-dropdown suggestions. The Vue client expects a JSON string, but the
+/// runtime exposes typed values so every client resolves tags, places, people
+/// and month names through the same code.
+#[derive(Clone)]
+pub struct SuggestionService {
+    factory: Arc<dyn DatabaseFactory>,
+}
+
+impl SuggestionService {
+    pub fn new(factory: Arc<dyn DatabaseFactory>) -> Self {
+        Self { factory }
+    }
+
+    pub fn objects(&self, query: &str) -> RuntimeResult<Vec<SearchSuggestion>> {
+        Ok(self.factory.open()?.list_objects(query))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -461,6 +484,37 @@ mod tests {
             0
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn suggestion_service_returns_typed_search_objects() {
+        let (services, _dir) = test_services("suggestions");
+        let factory: Arc<dyn DatabaseFactory> = Arc::new(FileDatabaseFactory::new(&_dir));
+        let db = factory.open().unwrap();
+        db.connection
+            .execute("INSERT INTO tag (name) VALUES ('cat')", ())
+            .unwrap();
+        db.connection
+            .execute("INSERT INTO place (name) VALUES ('Paris, France')", ())
+            .unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO people (id, name) VALUES ('person-1', 'Alice')",
+                (),
+            )
+            .unwrap();
+        drop(db);
+
+        let suggestions = services.suggestions().objects("a").unwrap();
+        assert!(suggestions
+            .iter()
+            .any(|item| item.title == "cat" && item.suggestion_type == "tag"));
+        assert!(suggestions
+            .iter()
+            .any(|item| { item.title == "Paris, France" && item.suggestion_type == "location" }));
+        assert!(suggestions
+            .iter()
+            .any(|item| item.title == "Alice" && item.suggestion_type == "person"));
     }
 
     #[test]
