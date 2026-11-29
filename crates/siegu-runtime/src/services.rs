@@ -10,17 +10,20 @@
 //! The wire format used by `rpc::dispatch` is untouched: these services are
 //! new callers, not a replacement for the legacy JSON command surface.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use siegu_core::database::{
-    Album, AlbumKind, AlbumSection, DayCount, Face, FaceWithPerson, PersonWithFace, Photo,
-    PhotoDateGroup, PhotoFilter, SearchSuggestion, StoryCard,
+    Album, AlbumKind, AlbumSection, DayCount, Face, FaceWithPerson, MapPoint, PersonWithFace,
+    Photo, PhotoDateGroup, PhotoFilter, SearchSuggestion, StoryCard,
 };
 use siegu_core::duplicates::{self, DuplicateGroupView, DuplicateStats, LibraryOverview};
 use siegu_core::library::{
-    do_delete_face, do_get_location_names, do_get_search_facets, do_get_top_tags,
-    do_get_unindexed_count, do_resolve_photo_locations, SearchFacets,
+    do_delete_face, do_get_heatmap_data, do_get_location_names, do_get_photo_by_id,
+    do_get_photo_encoded_batch, do_get_photos_by_ids, do_get_search_facets, do_get_top_tags,
+    do_get_unindexed_count, do_resolve_photo_locations, do_set_favorites, do_toggle_favorite,
+    SearchFacets,
 };
 
 use crate::database::{DatabaseFactory, FileDatabaseFactory};
@@ -145,13 +148,68 @@ impl LibraryService {
     }
 
     pub fn photo(&self, id: &str) -> RuntimeResult<Option<Photo>> {
-        let db = self.factory.open()?;
-        Ok(db.get_photo_by_id(id))
+        Ok(do_get_photo_by_id(&self.factory.open()?, id))
     }
 
     pub fn stories(&self, query: &str, limit: usize) -> RuntimeResult<Vec<StoryCard>> {
         let db = self.factory.open()?;
         Ok(db.find_stories(query, limit))
+    }
+
+    pub fn toggle_favorite(&self, id: &str) -> RuntimeResult<bool> {
+        Ok(do_toggle_favorite(&self.factory.open()?, id))
+    }
+
+    pub fn set_favorites(&self, ids: &[String], favorite: bool) -> RuntimeResult<usize> {
+        Ok(do_set_favorites(&self.factory.open()?, ids, favorite))
+    }
+
+    pub fn by_ids(&self, ids: &[String]) -> RuntimeResult<Vec<Photo>> {
+        Ok(do_get_photos_by_ids(&self.factory.open()?, ids))
+    }
+
+    pub fn encoded_batch(&self, ids: &[String]) -> RuntimeResult<HashMap<String, String>> {
+        Ok(do_get_photo_encoded_batch(&self.factory.open()?, ids))
+    }
+
+    pub fn ocr(&self, id: &str) -> RuntimeResult<String> {
+        Ok(self.factory.open()?.get_photo_ocr(id))
+    }
+
+    pub fn transcript(&self, id: &str) -> RuntimeResult<String> {
+        Ok(self.factory.open()?.get_photo_transcript(id))
+    }
+
+    pub fn model_timings(&self, id: &str) -> RuntimeResult<HashMap<String, f64>> {
+        Ok(self.factory.open()?.get_model_timings(id))
+    }
+
+    pub fn model_timing_averages(&self) -> RuntimeResult<Vec<(String, f64, i64)>> {
+        Ok(self.factory.open()?.get_model_timing_averages())
+    }
+
+    pub fn heatmap_points(&self) -> RuntimeResult<Vec<MapPoint>> {
+        Ok(do_get_heatmap_data(&self.factory.open()?))
+    }
+
+    pub fn trash(&self, id: &str) -> RuntimeResult<bool> {
+        Ok(self.factory.open()?.trash_photo(id).is_ok())
+    }
+
+    pub fn restore(&self, id: &str) -> RuntimeResult<bool> {
+        Ok(self.factory.open()?.restore_photo(id).is_ok())
+    }
+
+    pub fn empty_trash(&self) -> RuntimeResult<i64> {
+        Ok(self.factory.open()?.empty_trash())
+    }
+
+    pub fn trash_count(&self) -> RuntimeResult<i64> {
+        Ok(self.factory.open()?.count_trash())
+    }
+
+    pub fn trash_list(&self, limit: i64) -> RuntimeResult<Vec<Photo>> {
+        Ok(self.factory.open()?.list_trash(limit))
     }
 }
 
@@ -593,6 +651,34 @@ mod tests {
                 )
                 .unwrap();
         }
+    }
+
+    #[test]
+    fn library_service_covers_photo_details_and_trash() {
+        let (services, dir) = test_services("photo-details");
+        let factory: Arc<dyn DatabaseFactory> = Arc::new(FileDatabaseFactory::new(&dir));
+        seed_photos(&factory, 2);
+        let ids = vec!["p0".to_string(), "p1".to_string()];
+        let library = services.library();
+
+        assert!(library.photo("p0").unwrap().is_some());
+        let _ = library.toggle_favorite("p0").unwrap();
+        // p0 is already favorite, so only p1 is newly changed.
+        assert_eq!(library.set_favorites(&ids, true).unwrap(), 1);
+        assert_eq!(library.by_ids(&ids).unwrap().len(), 2);
+        assert_eq!(library.encoded_batch(&ids).unwrap().len(), 2);
+        assert!(library.ocr("p0").unwrap().is_empty());
+        assert!(library.transcript("p0").unwrap().is_empty());
+        assert!(library.model_timings("p0").unwrap().is_empty());
+        assert!(library.model_timing_averages().unwrap().is_empty());
+        assert!(library.heatmap_points().unwrap().is_empty());
+
+        assert!(library.trash("p0").unwrap());
+        assert_eq!(library.trash_count().unwrap(), 1);
+        assert_eq!(library.trash_list(10).unwrap().len(), 1);
+        assert!(library.restore("p0").unwrap());
+        assert_eq!(library.trash_count().unwrap(), 0);
+        assert_eq!(library.empty_trash().unwrap(), 0);
     }
 
     #[test]

@@ -1,5 +1,6 @@
-use crate::common::get_config_path;
+use crate::common::{debug_log, get_config_path};
 use crate::database;
+use siegu_runtime::Services;
 
 // Business logic lives in siegu-core so CLI hosts and RPC guests run
 // the exact same functions as this app.
@@ -300,8 +301,20 @@ pub async fn toggle_favorite(app: tauri::AppHandle, id: String) -> bool {
     if path.is_empty() {
         return false;
     }
-    let database = database::Database::new(&path);
-    do_toggle_favorite(&database, &id)
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.library().toggle_favorite(&id))
+        .await
+    {
+        Ok(Ok(updated)) => updated,
+        Ok(Err(error)) => {
+            debug_log(format!("toggle_favorite: {error}"));
+            false
+        }
+        Err(error) => {
+            debug_log(format!("toggle_favorite task: {error}"));
+            false
+        }
+    }
 }
 
 #[tauri::command]
@@ -310,8 +323,22 @@ pub async fn set_favorites(app: tauri::AppHandle, ids: Vec<String>, favorite: bo
     if path.is_empty() {
         return 0;
     }
-    let database = database::Database::new(&path);
-    do_set_favorites(&database, &ids, favorite)
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || {
+        services.library().set_favorites(&ids, favorite)
+    })
+    .await
+    {
+        Ok(Ok(count)) => count,
+        Ok(Err(error)) => {
+            debug_log(format!("set_favorites: {error}"));
+            0
+        }
+        Err(error) => {
+            debug_log(format!("set_favorites task: {error}"));
+            0
+        }
+    }
 }
 
 #[tauri::command]
@@ -320,8 +347,18 @@ pub async fn get_photo_ocr(app: tauri::AppHandle, id: String) -> String {
     if path.is_empty() {
         return String::new();
     }
-    let database = database::Database::new(&path);
-    database.get_photo_ocr(&id)
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.library().ocr(&id)).await {
+        Ok(Ok(ocr)) => ocr,
+        Ok(Err(error)) => {
+            debug_log(format!("get_photo_ocr: {error}"));
+            String::new()
+        }
+        Err(error) => {
+            debug_log(format!("get_photo_ocr task: {error}"));
+            String::new()
+        }
+    }
 }
 
 #[tauri::command]
@@ -330,8 +367,18 @@ pub async fn get_photo_transcript(app: tauri::AppHandle, id: String) -> String {
     if path.is_empty() {
         return String::new();
     }
-    let database = database::Database::new(&path);
-    database.get_photo_transcript(&id)
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.library().transcript(&id)).await {
+        Ok(Ok(transcript)) => transcript,
+        Ok(Err(error)) => {
+            debug_log(format!("get_photo_transcript: {error}"));
+            String::new()
+        }
+        Err(error) => {
+            debug_log(format!("get_photo_transcript task: {error}"));
+            String::new()
+        }
+    }
 }
 
 #[tauri::command]
@@ -343,8 +390,19 @@ pub async fn get_model_timings(
     if path.is_empty() {
         return Default::default();
     }
-    let database = database::Database::new(&path);
-    database.get_model_timings(&id)
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.library().model_timings(&id)).await
+    {
+        Ok(Ok(timings)) => timings,
+        Ok(Err(error)) => {
+            debug_log(format!("get_model_timings: {error}"));
+            Default::default()
+        }
+        Err(error) => {
+            debug_log(format!("get_model_timings task: {error}"));
+            Default::default()
+        }
+    }
 }
 
 #[tauri::command]
@@ -353,8 +411,20 @@ pub async fn get_model_timing_averages(app: tauri::AppHandle) -> Vec<(String, f6
     if path.is_empty() {
         return Vec::new();
     }
-    let database = database::Database::new(&path);
-    database.get_model_timing_averages()
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.library().model_timing_averages())
+        .await
+    {
+        Ok(Ok(averages)) => averages,
+        Ok(Err(error)) => {
+            debug_log(format!("get_model_timing_averages: {error}"));
+            Vec::new()
+        }
+        Err(error) => {
+            debug_log(format!("get_model_timing_averages task: {error}"));
+            Vec::new()
+        }
+    }
 }
 
 #[tauri::command]
@@ -363,10 +433,18 @@ pub async fn get_photo_by_id(app: tauri::AppHandle, id: String) -> String {
     if path.is_empty() {
         return "null".to_string();
     }
-    let database = database::Database::new(&path);
-    match do_get_photo_by_id(&database, &id) {
-        Some(photo) => serde_json::to_string(&photo).unwrap_or("null".to_string()),
-        None => "null".to_string(),
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.library().photo(&id)).await {
+        Ok(Ok(Some(photo))) => serde_json::to_string(&photo).unwrap_or_else(|_| "null".to_string()),
+        Ok(Ok(None)) => "null".to_string(),
+        Ok(Err(error)) => {
+            debug_log(format!("get_photo_by_id: {error}"));
+            "null".to_string()
+        }
+        Err(error) => {
+            debug_log(format!("get_photo_by_id task: {error}"));
+            "null".to_string()
+        }
     }
 }
 
@@ -379,8 +457,19 @@ pub async fn get_photo_encoded_batch(
     if path.is_empty() || ids.is_empty() {
         return std::collections::HashMap::new();
     }
-    let database = database::Database::new(&path);
-    do_get_photo_encoded_batch(&database, &ids)
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.library().encoded_batch(&ids)).await
+    {
+        Ok(Ok(encoded)) => encoded,
+        Ok(Err(error)) => {
+            debug_log(format!("get_photo_encoded_batch: {error}"));
+            std::collections::HashMap::new()
+        }
+        Err(error) => {
+            debug_log(format!("get_photo_encoded_batch task: {error}"));
+            std::collections::HashMap::new()
+        }
+    }
 }
 
 #[tauri::command]
@@ -389,9 +478,18 @@ pub async fn get_photos_by_ids(app: tauri::AppHandle, ids: Vec<String>) -> Strin
     if path.is_empty() || ids.is_empty() {
         return "[]".to_string();
     }
-    let database = database::Database::new(&path);
-    let photos = do_get_photos_by_ids(&database, &ids);
-    serde_json::to_string(&photos).unwrap_or("[]".to_string())
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.library().by_ids(&ids)).await {
+        Ok(Ok(photos)) => serde_json::to_string(&photos).unwrap_or_else(|_| "[]".to_string()),
+        Ok(Err(error)) => {
+            debug_log(format!("get_photos_by_ids: {error}"));
+            "[]".to_string()
+        }
+        Err(error) => {
+            debug_log(format!("get_photos_by_ids task: {error}"));
+            "[]".to_string()
+        }
+    }
 }
 
 #[tauri::command]
@@ -401,13 +499,24 @@ pub async fn get_heatmap_data(app: tauri::AppHandle) -> String {
     if path.is_empty() {
         return "[]".to_string();
     }
-    let database = database::Database::new(&path);
-    let points = do_get_heatmap_data(&database);
-    emit_log(
-        &app,
-        format!("DEBUG: Found {} photos with GPS for heatmap", points.len()),
-    );
-    serde_json::to_string(&points).unwrap_or("[]".to_string())
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.library().heatmap_points()).await {
+        Ok(Ok(points)) => {
+            emit_log(
+                &app,
+                format!("DEBUG: Found {} photos with GPS for heatmap", points.len()),
+            );
+            serde_json::to_string(&points).unwrap_or_else(|_| "[]".to_string())
+        }
+        Ok(Err(error)) => {
+            debug_log(format!("get_heatmap_data: {error}"));
+            "[]".to_string()
+        }
+        Err(error) => {
+            debug_log(format!("get_heatmap_data task: {error}"));
+            "[]".to_string()
+        }
+    }
 }
 
 #[tauri::command]
@@ -416,8 +525,18 @@ pub async fn trash_photo(app: tauri::AppHandle, id: String) -> bool {
     if path.is_empty() {
         return false;
     }
-    let database = database::Database::new(&path);
-    database.trash_photo(&id).is_ok()
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.library().trash(&id)).await {
+        Ok(Ok(trashed)) => trashed,
+        Ok(Err(error)) => {
+            debug_log(format!("trash_photo: {error}"));
+            false
+        }
+        Err(error) => {
+            debug_log(format!("trash_photo task: {error}"));
+            false
+        }
+    }
 }
 
 #[tauri::command]
@@ -426,8 +545,18 @@ pub async fn restore_photo(app: tauri::AppHandle, id: String) -> bool {
     if path.is_empty() {
         return false;
     }
-    let database = database::Database::new(&path);
-    database.restore_photo(&id).is_ok()
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.library().restore(&id)).await {
+        Ok(Ok(restored)) => restored,
+        Ok(Err(error)) => {
+            debug_log(format!("restore_photo: {error}"));
+            false
+        }
+        Err(error) => {
+            debug_log(format!("restore_photo task: {error}"));
+            false
+        }
+    }
 }
 
 #[tauri::command]
@@ -436,8 +565,18 @@ pub async fn empty_trash(app: tauri::AppHandle) -> i64 {
     if path.is_empty() {
         return 0;
     }
-    let database = database::Database::new(&path);
-    database.empty_trash()
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.library().empty_trash()).await {
+        Ok(Ok(count)) => count,
+        Ok(Err(error)) => {
+            debug_log(format!("empty_trash: {error}"));
+            0
+        }
+        Err(error) => {
+            debug_log(format!("empty_trash task: {error}"));
+            0
+        }
+    }
 }
 
 #[tauri::command]
@@ -446,8 +585,18 @@ pub async fn count_trash(app: tauri::AppHandle) -> i64 {
     if path.is_empty() {
         return 0;
     }
-    let database = database::Database::new(&path);
-    database.count_trash()
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.library().trash_count()).await {
+        Ok(Ok(count)) => count,
+        Ok(Err(error)) => {
+            debug_log(format!("count_trash: {error}"));
+            0
+        }
+        Err(error) => {
+            debug_log(format!("count_trash task: {error}"));
+            0
+        }
+    }
 }
 
 #[tauri::command]
@@ -456,9 +605,18 @@ pub async fn list_trash(app: tauri::AppHandle, limit: i64) -> String {
     if path.is_empty() {
         return "[]".to_string();
     }
-    let database = database::Database::new(&path);
-    let photos = database.list_trash(limit);
-    serde_json::to_string(&photos).unwrap_or("[]".to_string())
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.library().trash_list(limit)).await {
+        Ok(Ok(photos)) => serde_json::to_string(&photos).unwrap_or_else(|_| "[]".to_string()),
+        Ok(Err(error)) => {
+            debug_log(format!("list_trash: {error}"));
+            "[]".to_string()
+        }
+        Err(error) => {
+            debug_log(format!("list_trash task: {error}"));
+            "[]".to_string()
+        }
+    }
 }
 
 #[cfg(test)]
