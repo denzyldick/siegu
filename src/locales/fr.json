@@ -858,6 +858,9 @@
     "view_map": "Voir sur la carte",
     "empty_trash": "Vider la corbeille",
     "trash_empty": "La corbeille est vide",
+    "trash_empty_hint": "Les photos supprimées restent ici jusqu'à ce que vous vidiez la corbeille.",
+    "restore_item": "Restaurer",
+    "delete_forever": "Supprimer définitivement",
     "summary": "{count} collections",
     "create_hint": "Donnez-lui un nom que vous reconnaîtrez plus tard.",
     "rename_hint": "Le nouveau nom apparaîtra partout dans Siegu.",
@@ -1024,6 +1027,8 @@
     "scanning_folders_one": "Analyse de 1 dossier…",
     "scanning_folders_many": "Analyse de {count} dossiers…",
     "setting_tier": "Niveau",
-    "setting_last_scan_short": "Dernière analyse"
+    "setting_last_scan_short": "Dernière analyse",
+    "library_reset": "Données indexées de la bibliothèque effacées. Vos fichiers d'origine n'ont pas été modifiés.",
+    "library_reset_failed": "Impossible d'effacer les données indexées de la bibliothèque."
   }
 }

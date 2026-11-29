@@ -858,6 +858,9 @@
     "view_map": "Visualizza sulla mappa",
     "empty_trash": "Svuota cestino",
     "trash_empty": "Il cestino è vuoto",
+    "trash_empty_hint": "Le foto eliminate rimangono qui finché non svuoti il cestino.",
+    "restore_item": "Ripristina",
+    "delete_forever": "Elimina definitivamente",
     "summary": "{count} raccolte",
     "create_hint": "Dai un nome che riconoscerai più tardi.",
     "rename_hint": "Il nuovo nome apparirà in tutta Siegu.",
@@ -1024,6 +1027,8 @@
     "scanning_folders_one": "Scansione di 1 cartella…",
     "scanning_folders_many": "Scansione di {count} cartelle…",
     "setting_tier": "Livello",
-    "setting_last_scan_short": "Ultima scansione"
+    "setting_last_scan_short": "Ultima scansione",
+    "library_reset": "Dati indicizzati della libreria cancellati. I file originali non sono stati modificati.",
+    "library_reset_failed": "Impossibile cancellare i dati indicizzati della libreria."
   }
 }

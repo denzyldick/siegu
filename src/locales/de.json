@@ -858,6 +858,9 @@
     "view_map": "Auf der Karte anzeigen",
     "empty_trash": "Papierkorb leeren",
     "trash_empty": "Papierkorb ist leer",
+    "trash_empty_hint": "Entfernte Fotos bleiben hier, bis du den Papierkorb leerst.",
+    "restore_item": "Wiederherstellen",
+    "delete_forever": "Endgültig löschen",
     "summary": "{count} Sammlungen",
     "create_hint": "Gib der Sammlung einen Namen, den du später wiedererkennst.",
     "rename_hint": "Der neue Name erscheint überall in Siegu.",
@@ -1024,6 +1027,8 @@
     "scanning_folders_one": "1 Ordner scannen…",
     "scanning_folders_many": "{count} Ordner scannen…",
     "setting_tier": "Stufe",
-    "setting_last_scan_short": "Letzter Scan"
+    "setting_last_scan_short": "Letzter Scan",
+    "library_reset": "Indexierte Bibliotheksdaten gelöscht. Deine Originaldateien wurden nicht berührt.",
+    "library_reset_failed": "Die indexierten Bibliotheksdaten konnten nicht gelöscht werden."
   }
 }

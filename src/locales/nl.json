@@ -858,6 +858,9 @@
     "view_map": "Bekijk op de kaart",
     "empty_trash": "Prullenbak legen",
     "trash_empty": "Prullenbak is leeg",
+    "trash_empty_hint": "Verwijderde foto's blijven hier staan totdat je de prullenbak leegmaakt.",
+    "restore_item": "Herstellen",
+    "delete_forever": "Definitief verwijderen",
     "summary": "{count} collecties",
     "create_hint": "Geef het een naam die je later herkent.",
     "rename_hint": "De nieuwe naam verschijnt overal in Siegu.",
@@ -1024,6 +1027,8 @@
     "scanning_folders_one": "1 map scannen…",
     "scanning_folders_many": "{count} mappen scannen…",
     "setting_tier": "Niveau",
-    "setting_last_scan_short": "Laatste scan"
+    "setting_last_scan_short": "Laatste scan",
+    "library_reset": "Geïndexeerde bibliotheekgegevens gewist. Je originele bestanden zijn niet aangeraakt.",
+    "library_reset_failed": "Kan de geïndexeerde bibliotheekgegevens niet wissen."
   }
 }

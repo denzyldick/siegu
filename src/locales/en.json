@@ -522,6 +522,9 @@
     "manage_people": "Manage",
     "empty_trash": "Empty trash",
     "trash_empty": "Trash is empty",
+    "trash_empty_hint": "Photos you remove stay here until you empty the trash.",
+    "restore_item": "Restore",
+    "delete_forever": "Delete forever",
     "summary": "{count} collections",
     "create_hint": "Give this collection a name you'll recognize later.",
     "rename_hint": "The new name appears everywhere in Siegu.",
@@ -1024,6 +1027,8 @@
     "scanning_folders_one": "Scanning 1 folder…",
     "scanning_folders_many": "Scanning {count} folders…",
     "setting_tier": "Tier",
-    "setting_last_scan_short": "Last scan"
+    "setting_last_scan_short": "Last scan",
+    "library_reset": "Indexed library data cleared. Your original files were not touched.",
+    "library_reset_failed": "Could not clear the indexed library data."
   }
 }

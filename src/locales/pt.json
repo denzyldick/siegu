@@ -858,6 +858,9 @@
     "view_map": "Ver no mapa",
     "empty_trash": "Esvaziar lixeira",
     "trash_empty": "A lixeira está vazia",
+    "trash_empty_hint": "As fotos removidas ficam aqui até você esvaziar a lixeira.",
+    "restore_item": "Restaurar",
+    "delete_forever": "Excluir permanentemente",
     "summary": "{count} coleções",
     "create_hint": "Dê um nome que você reconheça depois.",
     "rename_hint": "O novo nome aparecerá em todo o Siegu.",
@@ -1024,6 +1027,8 @@
     "scanning_folders_one": "A digitalizar 1 pasta…",
     "scanning_folders_many": "A digitalizar {count} pastas…",
     "setting_tier": "Nível",
-    "setting_last_scan_short": "Última digitalização"
+    "setting_last_scan_short": "Última digitalização",
+    "library_reset": "Dados indexados da biblioteca apagados. Seus arquivos originais não foram alterados.",
+    "library_reset_failed": "Não foi possível apagar os dados indexados da biblioteca."
   }
 }

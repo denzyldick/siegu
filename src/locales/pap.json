@@ -858,6 +858,9 @@
     "view_map": "View on map",
     "empty_trash": "Empty trash",
     "trash_empty": "Trash is empty",
+    "trash_empty_hint": "Foto ku ta remové ta keda aki te ku bo basha e trash.",
+    "restore_item": "Restaurá",
+    "delete_forever": "Eliminá permanentemente",
     "summary": "{count} koleksyon",
     "create_hint": "Dá un nome que tu vai reconhecer mais tarde.",
     "rename_hint": "O nome novo vai aparecer em todo Siegu.",
@@ -1024,6 +1027,8 @@
     "scanning_folders_one": "Skanendo 1 karpeta…",
     "scanning_folders_many": "Skanendo {count} karpetanan…",
     "setting_tier": "Nivel",
-    "setting_last_scan_short": "Último skan"
+    "setting_last_scan_short": "Último skan",
+    "library_reset": "Dados indexá di biblioteka a ser bashá. Bo archivonan original no a ser tocá.",
+    "library_reset_failed": "No por basha e datos indexá di biblioteka."
   }
 }

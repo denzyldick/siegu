@@ -858,6 +858,9 @@
     "view_map": "Ver en el mapa",
     "empty_trash": "Vaciar papelera",
     "trash_empty": "La papelera está vacía",
+    "trash_empty_hint": "Las fotos eliminadas permanecen aquí hasta que vacíes la papelera.",
+    "restore_item": "Restaurar",
+    "delete_forever": "Eliminar permanentemente",
     "summary": "{count} colecciones",
     "create_hint": "Ponle un nombre que reconozcas después.",
     "rename_hint": "El nuevo nombre aparecerá en todo Siegu.",
@@ -1024,6 +1027,8 @@
     "scanning_folders_one": "Escaneando 1 carpeta…",
     "scanning_folders_many": "Escaneando {count} carpetas…",
     "setting_tier": "Nivel",
-    "setting_last_scan_short": "Último escaneo"
+    "setting_last_scan_short": "Último escaneo",
+    "library_reset": "Datos indexados de la biblioteca borrados. Tus archivos originales no se han tocado.",
+    "library_reset_failed": "No se pudieron borrar los datos indexados de la biblioteca."
   }
 }
