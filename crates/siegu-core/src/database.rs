@@ -1727,15 +1727,20 @@ impl Database {
         })
     }
 
-    /// Clear any saved session.
+    /// Clear any saved session. `set_state` merges keys, so removal has to be
+    /// explicit or a stale session would keep auto-reconnecting after sign-out.
     pub fn clear_session(&self) {
-        let mut state = self.get_state();
-        state.remove("session_room_id");
-        state.remove("session_signaling_url");
-        state.remove("session_port");
-        state.remove("session_is_initiator");
-        state.remove("session_encrypted_passphrase");
-        self.set_state(state);
+        for key in [
+            "session_room_id",
+            "session_signaling_url",
+            "session_port",
+            "session_is_initiator",
+            "session_encrypted_passphrase",
+        ] {
+            let _ = self
+                .connection
+                .execute("DELETE FROM config WHERE key = ?1", [key]);
+        }
     }
 
     /// Search for object tags, location names, people, and month suggestions matching the query.

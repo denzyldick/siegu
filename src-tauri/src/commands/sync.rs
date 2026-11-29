@@ -1,10 +1,11 @@
-use crate::common::get_config_path;
+use crate::common::{debug_log, get_config_path};
 use crate::database;
 use crate::transport;
 
 use crate::common::emit_log;
 use rand::RngCore;
-use siegu_core::{PeerDevice, SavedSession};
+use siegu_core::SavedSession;
+use siegu_runtime::Services;
 use std::sync::Arc;
 use tauri::{Emitter, Manager};
 
@@ -29,33 +30,12 @@ fn get_local_ip() -> Option<String> {
     Some(addr.ip().to_string())
 }
 
-/// Pure business logic — inserts or updates a peer device.
-pub fn do_join_network(db: &database::Database, ip: &str, name: &str) {
-    let device_id = uuid::Uuid::new_v4().to_string();
-    db.upsert_peer_device(&PeerDevice {
-        device_id,
-        name: name.to_string(),
-        ip: ip.to_string(),
-        port: 0,
-        device_type: String::new(),
-        os: String::new(),
-        models_enabled: vec![],
-        protocol_version: 1,
-        storage_used: 0,
-        storage_capacity: 0,
-        last_seen: String::new(),
-        photo_count: 0,
-        video_count: 0,
-        remote_photo_count: 0,
-        remote_video_count: 0,
-    });
-}
-
 // Pure device helpers live in `siegu-core` so the Tauri shell and GPUI shell
-// share the same local behavior.
+// share the same local behavior. The Tauri tests still call them through the
+// legacy `do_*` names.
 pub use siegu_core::devices::{
-    list_devices as do_list_devices, remove_device as do_remove_device,
-    rename_device as do_rename_device,
+    join_network as do_join_network, list_devices as do_list_devices,
+    remove_device as do_remove_device, rename_device as do_rename_device,
 };
 
 #[tauri::command]
@@ -658,33 +638,50 @@ pub async fn stop_webrtc_session(
     }
     let config_path = get_config_path(&app);
     if !config_path.is_empty() {
-        let db = database::Database::new(&config_path);
-        db.clear_session();
+        let services = Services::with_config_dir(config_path);
+        match tauri::async_runtime::spawn_blocking(move || services.devices().clear_session()).await
+        {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => debug_log(format!("stop_webrtc_session clear_session: {error}")),
+            Err(error) => debug_log(format!("stop_webrtc_session clear_session task: {error}")),
+        }
     }
     Ok(())
 }
 
 #[tauri::command]
 pub async fn join_network(app: tauri::AppHandle, ip: String, name: String) {
-    use crate::database;
     emit_log(&app, format!("Adding new device: {name} at {ip}"));
     let path = get_config_path(&app);
     if path.is_empty() {
         return;
     }
-    let db = database::Database::new(&path);
-    do_join_network(&db, &ip, &name);
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.devices().join(&ip, &name)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => debug_log(format!("join_network: {error}")),
+        Err(error) => debug_log(format!("join_network task: {error}")),
+    }
 }
 
 #[tauri::command]
 pub async fn remove_device(app: tauri::AppHandle, id: String) -> Result<(), String> {
-    use crate::database;
     let path = get_config_path(&app);
     if path.is_empty() {
         return Err("Config error".to_string());
     }
-    let db = database::Database::new(&path);
-    do_remove_device(&db, &id)
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.devices().remove(&id)).await {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => {
+            debug_log(format!("remove_device: {error}"));
+            Err(error.to_string())
+        }
+        Err(error) => {
+            debug_log(format!("remove_device task: {error}"));
+            Err(error.to_string())
+        }
+    }
 }
 
 #[tauri::command]
@@ -693,25 +690,44 @@ pub async fn rename_device(
     id: String,
     new_name: String,
 ) -> Result<(), String> {
-    use crate::database;
     let path = get_config_path(&app);
     if path.is_empty() {
         return Err("Config error".to_string());
     }
-    let db = database::Database::new(&path);
-    do_rename_device(&db, &id, &new_name)
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.devices().rename(&id, &new_name))
+        .await
+    {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => {
+            debug_log(format!("rename_device: {error}"));
+            Err(error.to_string())
+        }
+        Err(error) => {
+            debug_log(format!("rename_device task: {error}"));
+            Err(error.to_string())
+        }
+    }
 }
 
 #[tauri::command]
 pub async fn list_devices(app: tauri::AppHandle) -> String {
-    use crate::database;
     let path = get_config_path(&app);
     if path.is_empty() {
         return "[]".to_string();
     }
-    let db = database::Database::new(&path);
-    let devices = do_list_devices(&db, &path);
-    serde_json::to_string(&devices).unwrap_or("[]".to_string())
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.devices().list()).await {
+        Ok(Ok(devices)) => serde_json::to_string(&devices).unwrap_or_else(|_| "[]".to_string()),
+        Ok(Err(error)) => {
+            debug_log(format!("list_devices: {error}"));
+            "[]".to_string()
+        }
+        Err(error) => {
+            debug_log(format!("list_devices task: {error}"));
+            "[]".to_string()
+        }
+    }
 }
 
 #[tauri::command]
@@ -971,9 +987,18 @@ pub async fn clear_saved_session(app: tauri::AppHandle) -> Result<(), String> {
     if config_path.is_empty() {
         return Err("Config error".to_string());
     }
-    let db = database::Database::new(&config_path);
-    db.clear_session();
-    Ok(())
+    let services = Services::with_config_dir(config_path);
+    match tauri::async_runtime::spawn_blocking(move || services.devices().clear_session()).await {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => {
+            debug_log(format!("clear_saved_session: {error}"));
+            Err(error.to_string())
+        }
+        Err(error) => {
+            debug_log(format!("clear_saved_session task: {error}"));
+            Err(error.to_string())
+        }
+    }
 }
 
 #[tauri::command]
@@ -982,9 +1007,18 @@ pub async fn list_peer_devices(app: tauri::AppHandle) -> String {
     if path.is_empty() {
         return "[]".to_string();
     }
-    let db = database::Database::new(&path);
-    let peers = db.list_peer_devices();
-    serde_json::to_string(&peers).unwrap_or("[]".to_string())
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.devices().list_peers()).await {
+        Ok(Ok(peers)) => serde_json::to_string(&peers).unwrap_or_else(|_| "[]".to_string()),
+        Ok(Err(error)) => {
+            debug_log(format!("list_peer_devices: {error}"));
+            "[]".to_string()
+        }
+        Err(error) => {
+            debug_log(format!("list_peer_devices task: {error}"));
+            "[]".to_string()
+        }
+    }
 }
 
 #[cfg(test)]

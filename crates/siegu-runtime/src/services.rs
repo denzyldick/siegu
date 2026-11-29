@@ -15,9 +15,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use siegu_core::database::{
-    Album, AlbumKind, AlbumSection, DayCount, Face, FaceWithPerson, MapPoint, PersonWithFace,
-    Photo, PhotoDateGroup, PhotoFilter, SearchSuggestion, StoryCard,
+    Album, AlbumKind, AlbumSection, DayCount, DeviceInfo, Face, FaceWithPerson, MapPoint,
+    PeerDevice, PersonWithFace, Photo, PhotoDateGroup, PhotoFilter, SearchSuggestion, StoryCard,
 };
+use siegu_core::devices::{self as devices};
 use siegu_core::duplicates::{self, DuplicateGroupView, DuplicateStats, LibraryOverview};
 use siegu_core::library::{
     do_delete_face, do_get_heatmap_data, do_get_location_names, do_get_photo_by_id,
@@ -67,6 +68,10 @@ impl Services {
 
     pub fn storage(&self) -> StorageService {
         StorageService::new(Arc::clone(&self.factory))
+    }
+
+    pub fn devices(&self) -> DeviceService {
+        DeviceService::new(Arc::clone(&self.factory))
     }
 
     pub fn directories(&self) -> DirectoryService {
@@ -467,6 +472,49 @@ impl StorageService {
     }
 }
 
+/// Local device inventory and saved session bookkeeping. Network transports
+/// stay in the host app; these are the SQLite reads/writes behind the device
+/// commands and the UI's peer list.
+#[derive(Clone)]
+pub struct DeviceService {
+    factory: Arc<dyn DatabaseFactory>,
+}
+
+impl DeviceService {
+    pub fn new(factory: Arc<dyn DatabaseFactory>) -> Self {
+        Self { factory }
+    }
+
+    pub fn join(&self, ip: &str, name: &str) -> RuntimeResult<()> {
+        devices::join_network(&self.factory.open()?, ip, name);
+        Ok(())
+    }
+
+    /// Peers plus the synthetic host card, with storage/media counts filled in.
+    pub fn list(&self) -> RuntimeResult<Vec<DeviceInfo>> {
+        let db = self.factory.open()?;
+        let config_path = self.factory.config_path().to_string_lossy().into_owned();
+        Ok(devices::list_devices(&db, &config_path))
+    }
+
+    pub fn list_peers(&self) -> RuntimeResult<Vec<PeerDevice>> {
+        Ok(self.factory.open()?.list_peer_devices())
+    }
+
+    pub fn rename(&self, id: &str, name: &str) -> RuntimeResult<()> {
+        devices::rename_device(&self.factory.open()?, id, name).map_err(RuntimeError::other)
+    }
+
+    pub fn remove(&self, id: &str) -> RuntimeResult<()> {
+        devices::remove_device(&self.factory.open()?, id).map_err(RuntimeError::other)
+    }
+
+    pub fn clear_session(&self) -> RuntimeResult<()> {
+        self.factory.open()?.clear_session();
+        Ok(())
+    }
+}
+
 /// Watched-folder and onboarding state. Tauri and GPUI both need the same
 /// semantics: removing a folder keeps its photos, while `remove_full` deletes
 /// them as well.
@@ -622,7 +670,7 @@ impl MaintenanceService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use siegu_core::Database;
+    use siegu_core::{Database, SavedSession};
 
     fn test_services(tag: &str) -> (Services, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!(
@@ -876,6 +924,45 @@ mod tests {
             0
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn device_service_keeps_legacy_inventory_and_session_writes() {
+        let (services, dir) = test_services("devices");
+        let factory: Arc<dyn DatabaseFactory> = Arc::new(FileDatabaseFactory::new(&dir));
+        let devices = services.devices();
+
+        devices.join("192.168.1.10", "Phone").unwrap();
+        assert_eq!(devices.list_peers().unwrap().len(), 1);
+        let listed = devices.list().unwrap();
+        assert_eq!(listed.len(), 2);
+        assert!(listed[0].host);
+        let phone = listed
+            .iter()
+            .find(|device| device.title == "Phone")
+            .expect("phone listed");
+        assert_eq!(phone.id, devices.list_peers().unwrap()[0].device_id);
+
+        let id = devices.list_peers().unwrap()[0].device_id.clone();
+        devices.rename(&id, "Galaxy").unwrap();
+        assert_eq!(devices.list_peers().unwrap()[0].name, "Galaxy");
+        devices.rename("host", "Living Room PC").unwrap();
+        assert_eq!(devices.list().unwrap()[0].title, "Living Room PC");
+        assert!(devices.rename("host", "   ").is_err());
+
+        devices.remove(&id).unwrap();
+        assert!(devices.list_peers().unwrap().is_empty());
+
+        factory.open().unwrap().save_session(&SavedSession {
+            room_id: "room-1".to_string(),
+            signaling_url: "https://signal.example".to_string(),
+            port: 0,
+            is_initiator: true,
+            passphrase: "secret".to_string(),
+        });
+        assert!(factory.open().unwrap().load_session().is_some());
+        devices.clear_session().unwrap();
+        assert!(factory.open().unwrap().load_session().is_none());
     }
 
     #[test]

@@ -21,7 +21,7 @@ application lifecycle.
 | `ScanEvent` / `ScanEventSink` | Typed scan progress; `tauri_events()` yields the exact legacy Vue payloads. |
 | `MediaWatcher` / `WatchSink` | `notify` backend, 60-second rescan debounce and live watched-folder set. |
 | `RescanDebounce` / `folder_diff` / `is_media_change` | Pure helpers behind the watcher, covered by unit tests. |
-| `Services` / `LibraryService` / `AlbumService` / `DuplicatesService` / `SuggestionService` / `SearchService` / `ModelService` / `MaintenanceService` / … | Typed library/album/people/search/model/maintenance reads and duplicate/folder/onboarding operations returning `RuntimeResult`, with no JSON strings. |
+| `Services` / `LibraryService` / `AlbumService` / `DuplicatesService` / `SuggestionService` / `SearchService` / `ModelService` / `MaintenanceService` / `DeviceService` / … | Typed library/album/people/search/model/maintenance/device reads and duplicate/folder/onboarding operations returning `RuntimeResult`, with no JSON strings. |
 | `MediaServer` | Loopback `/media`, `/thumb`, `/remote` server with allowlisted roots and byte ranges. |
 | `SyncBridge` | Shared WebRTC state/log/progress event names and throttle; adapters supply a bus. |
 | `RuntimeError` / `RuntimeResult` | Recoverable startup and shutdown failures. |
@@ -84,7 +84,11 @@ model timings, heatmap points and the trash lifecycle; the Tauri photo commands
 are blocking delegates with their old `null` / `[]` / scalar fallbacks.
 License verification, model feasibility and scan preflight now read config and
 watched folders through `ConfigService` / `StorageService` instead of opening
-SQLite in the Tauri adapters.
+SQLite in the Tauri adapters. `DeviceService` owns the peer inventory and saved
+session writes; the Tauri sync commands keep their log lines, `Config error`
+and `[]` fallbacks around the blocking delegate. `Database::clear_session`
+now deletes session keys explicitly, because `set_state` merges rather than
+replaces the config map.
 - `MediaServer` owns the HTTP thread, the canonicalized directory allowlist
   (monitored folders plus the resolved sync target) and stable thumbnail ETags.
   `/media` supports single byte ranges for video seeking. Tauri now keeps only
@@ -109,11 +113,12 @@ SQLite in the Tauri adapters.
   follow-ups continue under #76.
 - #78 typed services and fallible database open (partial: `Database::open`, a
   `DatabaseFactory` and typed library/album/people/duplicates/config/storage/
-  directory/suggestion/search/model services are in place; GPUI uses the
+  device/directory/suggestion/search/model services are in place; GPUI uses the
   library service for browse and stories. Remaining Tauri command surfaces still
   use the legacy JSON wrappers).
 - #79 Tauri commands become thin delegates and the E2E suite stays green
   (partial: config, directory, `list_objects`, search, album, people/faces,
-  duplicate, photo/trash, ML/indexing, license/model/scan config reads and
-  maintenance commands delegate to runtime services; CLIP backfill and the
-  shell E2E scripts remain client-specific or unavailable here).
+  duplicate, photo/trash, ML/indexing, license/model/scan config reads, device
+  inventory and maintenance commands delegate to runtime services; WebRTC
+  session setup, CLIP backfill and the shell E2E scripts remain client-specific
+  or unavailable here).

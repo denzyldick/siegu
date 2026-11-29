@@ -5,7 +5,7 @@
 //! and the host card can be built without any of it.
 
 use crate::{
-    database::{Database, DeviceInfo},
+    database::{Database, DeviceInfo, PeerDevice},
     mesh::MeshManager,
 };
 
@@ -91,6 +91,29 @@ pub fn rename_device(db: &Database, id: &str, new_name: &str) -> Result<(), Stri
     }
     db.rename_peer_device(id, name);
     Ok(())
+}
+
+/// Insert or update a peer reached by IP. New peers get a fresh device id;
+/// the same call is used by manual "add device" and mDNS discovery.
+pub fn join_network(db: &Database, ip: &str, name: &str) {
+    let device_id = uuid::Uuid::new_v4().to_string();
+    db.upsert_peer_device(&PeerDevice {
+        device_id,
+        name: name.to_string(),
+        ip: ip.to_string(),
+        port: 0,
+        device_type: String::new(),
+        os: String::new(),
+        models_enabled: vec![],
+        protocol_version: 1,
+        storage_used: 0,
+        storage_capacity: 0,
+        last_seen: String::new(),
+        photo_count: 0,
+        video_count: 0,
+        remote_photo_count: 0,
+        remote_video_count: 0,
+    });
 }
 
 /// Forget a paired device. The host card is synthetic, so removing it is a
