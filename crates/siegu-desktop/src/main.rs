@@ -1777,8 +1777,9 @@ impl Siegu {
                     &[("count", &files_found.to_string())],
                 )
                 .to_string();
-                let title = i18n::text(cx, "gpu.scan_complete_notification", &[]);
-                notify_scan(&title, &message, cx);
+                // The in-app banner is enough for a user-started scan. The
+                // Vue client likewise shows completion inline instead of
+                // firing an OS notification, so don't duplicate it here.
                 self.scan_status = ScanStatus {
                     phase: ScanPhase::Complete,
                     message,
