@@ -196,6 +196,10 @@ pub struct ScanRequest {
     pub guard: Arc<ScanGuard>,
     pub abort: Arc<AtomicBool>,
     pub paused: Arc<AtomicBool>,
+    /// Test-only escape hatch: unit tests exercise scan orchestration on hosts
+    /// that may be under real memory pressure (e.g. while another library job
+    /// is running). Production callers keep the guard enabled.
+    pub skip_headroom_guard: bool,
 }
 
 impl ScanRequest {
@@ -210,6 +214,7 @@ impl ScanRequest {
             guard,
             abort: Arc::new(AtomicBool::new(false)),
             paused: Arc::new(AtomicBool::new(false)),
+            skip_headroom_guard: false,
         }
     }
 
@@ -220,6 +225,13 @@ impl ScanRequest {
 
     pub fn with_paused(mut self, flag: Arc<AtomicBool>) -> Self {
         self.paused = flag;
+        self
+    }
+
+    /// Bypass the host-memory guard. Intended for deterministic unit tests only.
+    #[cfg(test)]
+    pub fn with_skip_headroom_guard(mut self) -> Self {
+        self.skip_headroom_guard = true;
         self
     }
 }
@@ -349,16 +361,18 @@ fn generate_thumbnails(config_path: &Path, photos: &[siegu_core::Photo]) -> usiz
 /// Returns [`RuntimeError::ScanAlreadyRunning`] (after emitting a log line)
 /// when another scan holds the shared guard.
 pub fn scan_library(request: ScanRequest, sink: &dyn ScanEventSink) -> RuntimeResult<ScanSummary> {
-    if let Some(reason) = siegu_core::memory_pressure::headroom_block_reason() {
-        sink.emit(ScanEvent::Log {
-            message: format!("Aborting scan: system memory too low ({reason})"),
-        });
-        sink.emit(ScanEvent::Notification {
-            critical: true,
-            message: reason.clone(),
-        });
-        sink.emit(ScanEvent::MemoryBlocked { message: reason });
-        return Ok(ScanSummary::default());
+    if !request.skip_headroom_guard {
+        if let Some(reason) = siegu_core::memory_pressure::headroom_block_reason() {
+            sink.emit(ScanEvent::Log {
+                message: format!("Aborting scan: system memory too low ({reason})"),
+            });
+            sink.emit(ScanEvent::Notification {
+                critical: true,
+                message: reason.clone(),
+            });
+            sink.emit(ScanEvent::MemoryBlocked { message: reason });
+            return Ok(ScanSummary::default());
+        }
     }
 
     let session = request.guard.try_start().ok_or_else(|| {
@@ -679,7 +693,8 @@ mod tests {
     fn scan_with_no_folders_is_a_no_op() {
         let dir = temp_library("empty");
         let sink = CollectingScanSink::default();
-        let request = ScanRequest::new(&dir, Vec::<String>::new(), Arc::new(ScanGuard::new()));
+        let request = ScanRequest::new(&dir, Vec::<String>::new(), Arc::new(ScanGuard::new()))
+            .with_skip_headroom_guard();
 
         let summary = scan_library(request, &sink).expect("empty scan succeeds");
 
@@ -697,7 +712,8 @@ mod tests {
         let guard = Arc::new(ScanGuard::new());
         let _session = guard.try_start().expect("first session starts");
         let sink = CollectingScanSink::default();
-        let request = ScanRequest::new(&dir, Vec::<String>::new(), Arc::clone(&guard));
+        let request = ScanRequest::new(&dir, Vec::<String>::new(), Arc::clone(&guard))
+            .with_skip_headroom_guard();
 
         let result = scan_library(request, &sink);
 
@@ -723,7 +739,8 @@ mod tests {
             &dir,
             vec![photos_dir.to_string_lossy().to_string()],
             Arc::new(ScanGuard::new()),
-        );
+        )
+        .with_skip_headroom_guard();
 
         let summary = scan_library(request, &sink).expect("scan succeeds");
 
@@ -757,7 +774,8 @@ mod tests {
             vec![dir.to_string_lossy().to_string()],
             Arc::new(ScanGuard::new()),
         )
-        .with_abort(Arc::clone(&abort));
+        .with_abort(Arc::clone(&abort))
+        .with_skip_headroom_guard();
 
         let summary = scan_library(request, &sink).expect("aborted scan succeeds");
 
