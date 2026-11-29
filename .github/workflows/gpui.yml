@@ -45,8 +45,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y pkg-config
 
-      - name: Build WASM spike
-        run: cargo +nightly build -p siegu-web --target wasm32-unknown-unknown --release
+      # wasm-bindgen's CLI version must match the crate in Cargo.lock.
+      - name: Install wasm-bindgen CLI
+        run: |
+          version="$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | grep -m1 '^version' | cut -d'"' -f2)"
+          cargo install wasm-bindgen-cli --version "$version" --locked
+
+      - name: Build and bundle WASM spike
+        run: ./scripts/build-web-spike.sh
 
   # ── Native GPUI desktop spike: checks + release binary artifact ────────
   desktop:

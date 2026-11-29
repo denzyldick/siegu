@@ -215,8 +215,27 @@ spike.
 
 ```bash
 rustup toolchain install nightly --profile minimal --target wasm32-unknown-unknown
-cargo +nightly build -p siegu-web --target wasm32-unknown-unknown --release
+cargo install wasm-bindgen-cli --version "$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | grep -m1 '^version' | cut -d'"' -f2)" --locked
+./scripts/build-web-spike.sh
 ```
+
+The script writes a servable bundle to `crates/siegu-web/pkg/` (gitignored).
+It contains `index.html`, the `wasm-bindgen` JS glue and the `.wasm` binary.
+
+Serve it with cross-origin isolation headers — GPUI's WASM dispatcher uses
+`SharedArrayBuffer`, which browsers only expose in a cross-origin-isolated
+page:
+
+```bash
+python3 scripts/serve-web-spike.py 8080
+# open http://127.0.0.1:8080
+```
+
+`Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp` are set by the helper. If the
+browser has no WebGPU adapter, GPUI falls back to WebGL2 automatically; this
+is expected in headless Chromium. Ely registers its fonts from embedded
+assets, so no system font lookup or extra asset hosting is required.
 
 ## Neovim Debugging
 

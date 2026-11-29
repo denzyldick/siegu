@@ -43,3 +43,6 @@ workers/pro-license/worker-configuration.d.ts
 
 # Bundled desktop installer artifacts
 *.AppImage
+
+# Generated GPUI WASM bundle (rebuild with scripts/build-web-spike.sh)
+crates/siegu-web/pkg/

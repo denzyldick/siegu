@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Siegu web spike</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #14161a;
+        color: #e6e8eb;
+        font-family: system-ui, sans-serif;
+      }
+      #status {
+        display: grid;
+        place-items: center;
+        height: 100%;
+        font-size: 14px;
+        opacity: 0.7;
+      }
+      #error {
+        max-width: 42rem;
+        margin: 2rem auto;
+        color: #ff9b9b;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="status">Loading GPUI + Ely…</div>
+    <script type="module">
+      import init from './siegu-web.js';
+
+      try {
+        await init();
+        document.getElementById('status')?.remove();
+      } catch (error) {
+        const status = document.getElementById('status');
+        if (status) status.remove();
+        const pre = document.createElement('pre');
+        pre.id = 'error';
+        pre.textContent = `Failed to start the web spike:\n${error}`;
+        document.body.appendChild(pre);
+      }
+    </script>
+  </body>
+</html>
