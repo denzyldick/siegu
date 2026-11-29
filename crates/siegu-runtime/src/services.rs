@@ -1,0 +1,413 @@
+//! Typed, UI-agnostic services over `siegu-core`.
+//!
+//! Tauri commands, the GPUI desktop and future clients all read the same
+//! library. These wrappers give them Rust values and recoverable
+//! [`RuntimeError`]s instead of JSON strings and panicking `Database::new`
+//! calls. Every method opens the library through a [`DatabaseFactory`], so a
+//! corrupt database is reported to the caller rather than taking down a UI
+//! thread.
+//!
+//! The wire format used by `rpc::dispatch` is untouched: these services are
+//! new callers, not a replacement for the legacy JSON command surface.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use siegu_core::database::{
+    Album, AlbumKind, AlbumSection, PersonWithFace, Photo, PhotoDateGroup, PhotoFilter, StoryCard,
+};
+use siegu_core::duplicates::{self, DuplicateGroupView, DuplicateStats, LibraryOverview};
+use siegu_core::Database;
+
+use crate::database::{DatabaseFactory, FileDatabaseFactory};
+use crate::error::RuntimeResult;
+
+/// One shared factory; cloning an aggregator never clones a SQLite handle.
+#[derive(Clone)]
+pub struct Services {
+    factory: Arc<dyn DatabaseFactory>,
+}
+
+impl Services {
+    pub fn new(factory: Arc<dyn DatabaseFactory>) -> Self {
+        Self { factory }
+    }
+
+    /// Convenience constructor for a library under `config_dir`.
+    pub fn with_config_dir(config_dir: impl Into<PathBuf>) -> Self {
+        Self::new(Arc::new(FileDatabaseFactory::new(config_dir)))
+    }
+
+    pub fn library(&self) -> LibraryService {
+        LibraryService::new(Arc::clone(&self.factory))
+    }
+
+    pub fn albums(&self) -> AlbumService {
+        AlbumService::new(Arc::clone(&self.factory))
+    }
+
+    pub fn people(&self) -> PeopleService {
+        PeopleService::new(Arc::clone(&self.factory))
+    }
+
+    pub fn duplicates(&self) -> DuplicatesService {
+        DuplicatesService::new(Arc::clone(&self.factory))
+    }
+
+    pub fn config(&self) -> ConfigService {
+        ConfigService::new(Arc::clone(&self.factory))
+    }
+
+    pub fn storage(&self) -> StorageService {
+        StorageService::new(Arc::clone(&self.factory))
+    }
+}
+
+/// Metadata for one page of the date-grouped library grid: the bucket list is
+/// bounded by day count, not by the number of photos in the library.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct LibraryBrowse {
+    pub total: usize,
+    pub groups: Vec<PhotoDateGroup>,
+}
+
+#[derive(Clone)]
+pub struct LibraryService {
+    factory: Arc<dyn DatabaseFactory>,
+}
+
+impl LibraryService {
+    pub fn new(factory: Arc<dyn DatabaseFactory>) -> Self {
+        Self { factory }
+    }
+
+    /// Count and date buckets for the current filter. Used by the virtualised
+    /// grid so it can build headers before any thumbnail row is loaded.
+    pub fn browse(
+        &self,
+        query: &str,
+        favorites_only: bool,
+        videos_only: bool,
+        filter: &PhotoFilter,
+    ) -> RuntimeResult<LibraryBrowse> {
+        let db = self.factory.open()?;
+        Ok(LibraryBrowse {
+            total: db
+                .count_photos_filtered(query, favorites_only, videos_only, filter)
+                .max(0) as usize,
+            groups: db.list_photo_date_groups(query, favorites_only, videos_only, filter),
+        })
+    }
+
+    pub fn photos(
+        &self,
+        query: &str,
+        offset: usize,
+        limit: usize,
+        favorites_only: bool,
+        videos_only: bool,
+        filter: &PhotoFilter,
+    ) -> RuntimeResult<Vec<Photo>> {
+        let db = self.factory.open()?;
+        Ok(db.list_photos_filtered(
+            query,
+            offset,
+            limit,
+            favorites_only,
+            videos_only,
+            filter,
+            false,
+        ))
+    }
+
+    pub fn photo(&self, id: &str) -> RuntimeResult<Option<Photo>> {
+        let db = self.factory.open()?;
+        Ok(db.get_photo_by_id(id))
+    }
+
+    pub fn stories(&self, query: &str, limit: usize) -> RuntimeResult<Vec<StoryCard>> {
+        let db = self.factory.open()?;
+        Ok(db.find_stories(query, limit))
+    }
+}
+
+#[derive(Clone)]
+pub struct AlbumService {
+    factory: Arc<dyn DatabaseFactory>,
+}
+
+impl AlbumService {
+    pub fn new(factory: Arc<dyn DatabaseFactory>) -> Self {
+        Self { factory }
+    }
+
+    pub fn list(&self) -> RuntimeResult<Vec<Album>> {
+        Ok(self.factory.open()?.list_albums())
+    }
+
+    pub fn by_kind(&self, kind: AlbumKind) -> RuntimeResult<Vec<Album>> {
+        Ok(self.factory.open()?.list_albums_by_kind(kind))
+    }
+
+    pub fn sections(&self) -> RuntimeResult<Vec<AlbumSection>> {
+        Ok(self.factory.open()?.get_album_sections())
+    }
+
+    pub fn contents(&self, id: &str, offset: usize, limit: usize) -> RuntimeResult<Vec<Photo>> {
+        Ok(self.factory.open()?.get_album_contents(id, offset, limit))
+    }
+}
+
+#[derive(Clone)]
+pub struct PeopleService {
+    factory: Arc<dyn DatabaseFactory>,
+}
+
+impl PeopleService {
+    pub fn new(factory: Arc<dyn DatabaseFactory>) -> Self {
+        Self { factory }
+    }
+
+    pub fn list(&self) -> RuntimeResult<Vec<PersonWithFace>> {
+        Ok(self.factory.open()?.get_people())
+    }
+
+    pub fn photos(&self, id: &str, offset: usize, limit: usize) -> RuntimeResult<Vec<Photo>> {
+        Ok(self
+            .factory
+            .open()?
+            .get_photos_for_person(id, offset, limit))
+    }
+
+    pub fn best_of(&self, id: &str, limit: usize) -> RuntimeResult<Vec<Photo>> {
+        Ok(self.factory.open()?.get_best_of_person(id, limit))
+    }
+}
+
+#[derive(Clone)]
+pub struct DuplicatesService {
+    factory: Arc<dyn DatabaseFactory>,
+}
+
+impl DuplicatesService {
+    pub fn new(factory: Arc<dyn DatabaseFactory>) -> Self {
+        Self { factory }
+    }
+
+    pub fn overview(&self) -> RuntimeResult<LibraryOverview> {
+        Ok(duplicates::library_overview(&self.factory.open()?))
+    }
+
+    pub fn groups(
+        &self,
+        include_clip: bool,
+        include_videos: bool,
+    ) -> RuntimeResult<Vec<DuplicateGroupView>> {
+        Ok(duplicates::detect_all_view(
+            &self.factory.open()?,
+            include_clip,
+            include_videos,
+        ))
+    }
+
+    pub fn stats(&self, include_clip: bool, include_videos: bool) -> RuntimeResult<DuplicateStats> {
+        Ok(duplicates::duplicate_stats(
+            &self.factory.open()?,
+            include_clip,
+            include_videos,
+        ))
+    }
+}
+
+#[derive(Clone)]
+pub struct ConfigService {
+    factory: Arc<dyn DatabaseFactory>,
+}
+
+impl ConfigService {
+    pub fn new(factory: Arc<dyn DatabaseFactory>) -> Self {
+        Self { factory }
+    }
+
+    pub fn get(&self, key: &str) -> RuntimeResult<Option<String>> {
+        Ok(self.factory.open()?.get_state().get(key).cloned())
+    }
+
+    pub fn set(&self, key: &str, value: &str) -> RuntimeResult<()> {
+        self.factory.open()?.set_state_value(key, value);
+        Ok(())
+    }
+}
+
+#[derive(Clone)]
+pub struct StorageService {
+    factory: Arc<dyn DatabaseFactory>,
+}
+
+impl StorageService {
+    pub fn new(factory: Arc<dyn DatabaseFactory>) -> Self {
+        Self { factory }
+    }
+
+    pub fn folders(&self) -> RuntimeResult<Vec<String>> {
+        Ok(self.factory.open()?.list_directories())
+    }
+
+    pub fn overview(&self) -> RuntimeResult<LibraryOverview> {
+        Ok(duplicates::library_overview(&self.factory.open()?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_services(tag: &str) -> (Services, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "siegu-services-{}-{tag}-{}",
+            std::process::id(),
+            line!()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let services = Services::with_config_dir(&dir);
+        // Force the library to exist before the first query.
+        services.config().get("missing").unwrap();
+        (services, dir)
+    }
+
+    fn seed_photos(factory: &Arc<dyn DatabaseFactory>, count: usize) {
+        let db: Database = factory.open().unwrap();
+        for i in 0..count {
+            db.connection
+                .execute(
+                    "INSERT INTO photo (id, location, created, encoded) VALUES (?1, ?2, ?3, '')",
+                    (
+                        format!("p{i}"),
+                        format!("/p{i}.jpg"),
+                        format!("2026-05-{:02} 10:00:00", i + 1),
+                    ),
+                )
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn library_service_returns_typed_browse_metadata() {
+        let (services, dir) = test_services("browse");
+        let factory: Arc<dyn DatabaseFactory> = Arc::new(FileDatabaseFactory::new(&dir));
+        seed_photos(&factory, 3);
+
+        let browse = services
+            .library()
+            .browse("", false, false, &PhotoFilter::default())
+            .unwrap();
+        assert_eq!(browse.total, 3);
+        assert_eq!(browse.groups.len(), 3);
+        assert_eq!(browse.groups[0].key, "2026-05-03");
+    }
+
+    #[test]
+    fn library_service_returns_photos_and_single_photo() {
+        let (services, dir) = test_services("photos");
+        let factory: Arc<dyn DatabaseFactory> = Arc::new(FileDatabaseFactory::new(&dir));
+        seed_photos(&factory, 2);
+
+        let photos = services
+            .library()
+            .photos("", 0, 10, false, false, &PhotoFilter::default())
+            .unwrap();
+        assert_eq!(photos.len(), 2);
+        assert_eq!(services.library().photo("p1").unwrap().unwrap().id, "p1");
+        assert!(services.library().photo("missing").unwrap().is_none());
+        assert!(services.library().stories("", 5).unwrap().is_empty());
+    }
+
+    #[test]
+    fn album_and_people_services_are_typed() {
+        let (services, dir) = test_services("albums");
+        let factory: Arc<dyn DatabaseFactory> = Arc::new(FileDatabaseFactory::new(&dir));
+        seed_photos(&factory, 1);
+        let db = factory.open().unwrap();
+        let album = db.create_album("Trip").unwrap();
+        db.add_album_items(&album.id, &["p0".to_string()]).unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO people (id, name) VALUES ('person-1', 'Alice')",
+                (),
+            )
+            .unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO faces (photo_id, face_id, person_id) VALUES ('p0', 'f1', 'person-1')",
+                (),
+            )
+            .unwrap();
+
+        assert_eq!(services.albums().list().unwrap().len(), 1);
+        assert_eq!(
+            services.albums().by_kind(AlbumKind::Manual).unwrap().len(),
+            1
+        );
+        assert_eq!(
+            services.albums().contents(&album.id, 0, 10).unwrap().len(),
+            1
+        );
+        assert!(!services.albums().sections().unwrap().is_empty());
+        assert_eq!(services.people().list().unwrap().len(), 1);
+        assert_eq!(
+            services.people().photos("person-1", 0, 10).unwrap().len(),
+            1
+        );
+        assert_eq!(services.people().best_of("person-1", 10).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn config_storage_and_duplicates_services_are_typed() {
+        let (services, dir) = test_services("config");
+        let factory: Arc<dyn DatabaseFactory> = Arc::new(FileDatabaseFactory::new(&dir));
+        seed_photos(&factory, 1);
+        let db = factory.open().unwrap();
+        db.add_directory("/photos");
+
+        assert!(services.config().get("absent").unwrap().is_none());
+        services.config().set("theme", "dark").unwrap();
+        assert_eq!(
+            services.config().get("theme").unwrap().as_deref(),
+            Some("dark")
+        );
+        assert_eq!(services.storage().folders().unwrap(), vec!["/photos"]);
+        assert_eq!(services.storage().overview().unwrap().photo_count, 1);
+        assert_eq!(services.duplicates().overview().unwrap().video_count, 0);
+        assert!(services
+            .duplicates()
+            .groups(false, false)
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            services
+                .duplicates()
+                .stats(false, false)
+                .unwrap()
+                .group_count,
+            0
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unopenable_library_is_a_recoverable_error() {
+        let dir = std::env::temp_dir().join(format!(
+            "siegu-services-invalid-{}-{}",
+            std::process::id(),
+            line!()
+        ));
+        let _ = std::fs::write(&dir, b"not a directory");
+        let services = Services::with_config_dir(&dir);
+        assert!(services
+            .library()
+            .browse("", false, false, &PhotoFilter::default())
+            .is_err());
+        assert!(services.config().get("theme").is_err());
+        let _ = std::fs::remove_file(&dir);
+    }
+}

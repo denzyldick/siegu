@@ -30,7 +30,7 @@ use siegu_core::{
     scanner::{extract_photo_metadata, photo_from_metadata, ScanGuard},
     Database, PersonWithFace, Photo, StoryCard,
 };
-use siegu_runtime::{scan_library, ScanEvent, ScanEventSink, ScanRequest};
+use siegu_runtime::{scan_library, ScanEvent, ScanEventSink, ScanRequest, Services};
 use siegu_ui::{
     ely::{
         self,
@@ -1504,22 +1504,28 @@ impl Siegu {
             self.data.date_groups.clear();
             self.data.stories.clear();
         } else {
-            let db = Database::new(&dir.display().to_string());
+            // The typed runtime service opens the library fallibly, so a
+            // corrupt database leaves an empty grid instead of panicking the
+            // UI thread.
             let filter = self.current_photo_filter();
-            self.data.total_photos = db
-                .count_photos_filtered(
+            match Services::with_config_dir(default_config_dir())
+                .library()
+                .browse(
                     &self.search_query,
                     self.favorites_only,
                     self.videos_only,
                     &filter,
-                )
-                .max(0) as usize;
-            self.data.date_groups = db.list_photo_date_groups(
-                &self.search_query,
-                self.favorites_only,
-                self.videos_only,
-                &filter,
-            );
+                ) {
+                Ok(browse) => {
+                    self.data.total_photos = browse.total;
+                    self.data.date_groups = browse.groups;
+                }
+                Err(error) => {
+                    eprintln!("failed to load library metadata: {error}");
+                    self.data.total_photos = 0;
+                    self.data.date_groups.clear();
+                }
+            }
         }
         self.reload_stories(cx);
         self.reset_library_grid();
@@ -1543,14 +1549,17 @@ impl Siegu {
             if !dir.join("siegu.db").exists() {
                 return Vec::new();
             }
-            let db = Database::new(&dir.display().to_string());
-            db.find_stories(&query, 12)
+            let services = Services::with_config_dir(dir);
+            let Ok(cards) = services.library().stories(&query, 12) else {
+                return Vec::new();
+            };
+            cards
                 .into_iter()
                 .map(|card| {
                     let thumbnail = card
                         .cover_photo_id
                         .as_deref()
-                        .and_then(|id| db.get_photo_by_id(id))
+                        .and_then(|id| services.library().photo(id).ok().flatten())
                         .and_then(|photo| resolve_stored_thumbnail(&photo));
                     (card, thumbnail)
                 })

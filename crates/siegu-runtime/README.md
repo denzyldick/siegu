@@ -21,6 +21,7 @@ application lifecycle.
 | `ScanEvent` / `ScanEventSink` | Typed scan progress; `tauri_events()` yields the exact legacy Vue payloads. |
 | `MediaWatcher` / `WatchSink` | `notify` backend, 60-second rescan debounce and live watched-folder set. |
 | `RescanDebounce` / `folder_diff` / `is_media_change` | Pure helpers behind the watcher, covered by unit tests. |
+| `Services` / `LibraryService` / `AlbumService` / … | Typed library reads returning `RuntimeResult`, with no JSON strings. |
 | `RuntimeError` / `RuntimeResult` | Recoverable startup and shutdown failures. |
 
 `Runtime` exposes `database()`, `ml()`, `events()`, `tokio_handle()` and
@@ -51,6 +52,11 @@ without reaching into framework-specific globals.
   and scan trigger. `refresh_folders()` re-reads configured folders after an
   add/remove, so the Tauri watcher no longer watches only the startup snapshot.
   Tests cover debounce, clock jumps, removal diffs and live watch refresh.
+- `Services` opens the library through a `DatabaseFactory` for every call. The
+  GPUI grid and story search consume `LibraryService`, so a corrupt library
+  produces a recoverable error and an empty view instead of a panic. Methods
+  return Rust types (`LibraryBrowse`, `Photo`, `Album`, `StoryCard`, …); the
+  Tauri `rpc::dispatch` JSON format is deliberately unchanged.
 - `Database::open` returns errors for a corrupt library or failed migration;
   the factory and watcher propagate them as `RuntimeError`. `Database::new`
   remains the panicking convenience wrapper for legacy call sites.
@@ -63,6 +69,8 @@ without reaching into framework-specific globals.
 - #77 ML bridge (done): the typed `RuntimeEvents` adapters remain for GPUI; the
   Tauri shell now uses `MlEventBridge` with a thin platform sink. Sync bridge
   follow-ups continue under #76.
-- #78 typed services and fallible database open (partial: `Database::open` is
-  in place; typed service wrappers remain).
+- #78 typed services and fallible database open (partial: `Database::open`, a
+  `DatabaseFactory` and typed library/album/people/duplicates/config/storage
+  services are in place; GPUI uses the library service for browse and stories.
+  Remaining Tauri command surfaces still use the legacy JSON wrappers).
 - #79 Tauri commands become thin delegates and the E2E suite stays green.

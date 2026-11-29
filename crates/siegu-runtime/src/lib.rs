@@ -25,6 +25,7 @@ pub mod events;
 pub mod ml_bridge;
 pub mod runtime;
 pub mod scan;
+pub mod services;
 pub mod watch;
 
 pub use config::RuntimeConfig;
@@ -35,6 +36,10 @@ pub use ml_bridge::{MetadataUpdate, MlBridgeHooks, MlEventBridge, MlEventSink};
 pub use runtime::Runtime;
 pub use scan::{
     scan_library, CollectingScanSink, ScanEvent, ScanEventSink, ScanRequest, ScanSummary,
+};
+pub use services::{
+    AlbumService, ConfigService, DuplicatesService, LibraryBrowse, LibraryService, PeopleService,
+    Services, StorageService,
 };
 pub use watch::{
     folder_diff, is_media_change, MediaWatcher, RescanDebounce, WatchSink,
