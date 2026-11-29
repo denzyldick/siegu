@@ -292,6 +292,10 @@ impl AlbumService {
         Ok(self.factory.open()?.sync_trips())
     }
 
+    pub fn share_view(&self, id: &str) -> RuntimeResult<i64> {
+        Ok(self.factory.open()?.increment_album_share_count(id))
+    }
+
     pub fn add_items(&self, id: &str, photo_ids: &[String]) -> RuntimeResult<()> {
         self.factory
             .open()?
@@ -524,6 +528,49 @@ impl DeviceService {
 
     pub fn load_session(&self) -> RuntimeResult<Option<SavedSession>> {
         Ok(self.factory.open()?.load_session())
+    }
+
+    /// Register a peer announced by the signalling plane. The caller supplies
+    /// the device payload because only the transport knows its OS/models.
+    pub fn register_peer(&self, device: &PeerDevice) -> RuntimeResult<()> {
+        self.factory.open()?.upsert_peer_device(device);
+        Ok(())
+    }
+
+    pub fn increment_peer_media(
+        &self,
+        peer_id: &str,
+        photos: i64,
+        videos: i64,
+    ) -> RuntimeResult<()> {
+        self.factory
+            .open()?
+            .increment_peer_device_counts(peer_id, photos, videos);
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_peer_library_stats(
+        &self,
+        peer_id: &str,
+        photo_count: i64,
+        video_count: i64,
+        storage_used: u64,
+        storage_capacity: u64,
+    ) -> RuntimeResult<()> {
+        let db = self.factory.open()?;
+        db.set_peer_remote_counts(peer_id, photo_count, video_count);
+        db.update_peer_device_storage(peer_id, storage_used as i64, storage_capacity as i64);
+        Ok(())
+    }
+
+    pub fn mark_peer_seen(&self, peer_id: &str) -> RuntimeResult<()> {
+        self.factory.open()?.update_peer_device_seen(peer_id);
+        Ok(())
+    }
+
+    pub fn pending_sync_counts(&self) -> RuntimeResult<(i64, i64)> {
+        Ok(self.factory.open()?.get_pending_sync_counts())
     }
 }
 
@@ -854,6 +901,7 @@ mod tests {
 
         assert_eq!(albums.clear_dismissed_trips().unwrap(), 0);
         assert_eq!(albums.sync_trips().unwrap(), 0);
+        assert_eq!(albums.share_view(&album.id).unwrap(), 1);
 
         albums.delete(&album.id).unwrap();
         assert!(albums.by_id(&album.id).unwrap().is_none());
@@ -955,6 +1003,23 @@ mod tests {
         assert_eq!(phone.id, devices.list_peers().unwrap()[0].device_id);
 
         let id = devices.list_peers().unwrap()[0].device_id.clone();
+        let peer = devices.list_peers().unwrap().remove(0);
+        devices.register_peer(&peer).unwrap();
+        devices.increment_peer_media(&id, 2, 1).unwrap();
+        devices
+            .set_peer_library_stats(&id, 10, 3, 100, 200)
+            .unwrap();
+        devices.mark_peer_seen(&id).unwrap();
+        let updated = devices.list_peers().unwrap().remove(0);
+        assert_eq!(updated.photo_count, 2);
+        assert_eq!(updated.video_count, 1);
+        assert_eq!(updated.remote_photo_count, 10);
+        assert_eq!(updated.remote_video_count, 3);
+        assert_eq!(updated.storage_used, 100);
+        assert_eq!(updated.storage_capacity, 200);
+        assert!(!updated.last_seen.is_empty());
+        let _ = devices.pending_sync_counts().unwrap();
+
         devices.rename(&id, "Galaxy").unwrap();
         assert_eq!(devices.list_peers().unwrap()[0].name, "Galaxy");
         devices.rename("host", "Living Room PC").unwrap();

@@ -107,9 +107,12 @@ merges rather than replaces the config map.
 
 - #74 scan orchestration (done): both clients now call `scan_library`.
 - #75 watcher (done): Tauri keeps only a `WatchSink` adapter and a state handle.
-- #76 media server and sync bridge (partial): both now live in the runtime; the
-  remaining sync callbacks (`photo-received`, peer bookkeeping, RPC replies)
-  still live in `tauri_sync_event.rs` and need UI-specific side effects.
+- #76 media server and sync bridge (partial): both now live in the runtime. The
+  Tauri sync callbacks still emit the legacy Vue events and own RPC reply
+  bookkeeping, but their SQLite writes (peer counts, registration, library
+  stats, last-seen, album share views, sync path/folders and pending counts)
+  now go through `DeviceService`, `AlbumService`, `ConfigService` and
+  `StorageService`.
 - #77 ML bridge (done): the typed `RuntimeEvents` adapters remain for GPUI; the
   Tauri shell now uses `MlEventBridge` with a thin platform sink. Sync bridge
   follow-ups continue under #76.
@@ -121,6 +124,6 @@ merges rather than replaces the config map.
 - #79 Tauri commands become thin delegates and the E2E suite stays green
   (partial: config, directory, `list_objects`, search, album, people/faces,
   duplicate, photo/trash, ML/indexing, license/model/scan config reads, device
-  inventory, session state, sync setup and maintenance commands delegate to
-  runtime services; the `tauri_sync_event.rs` callbacks, CLIP backfill and the
-  shell E2E scripts remain client-specific or unavailable here).
+  inventory, session state, sync setup, sync callback writes and maintenance
+  commands delegate to runtime services; only the Vue event/RPC glue, CLIP
+  backfill and the shell E2E scripts remain client-specific or unavailable here).

@@ -5,7 +5,11 @@ use tauri::Emitter;
 
 use siegu_core::event_bus::{ArcEventBus, EventBus, Level};
 use siegu_core::{Database, PeerDevice, SyncEvent, SyncMessage, SyncProgress};
-use siegu_runtime::SyncBridge;
+use siegu_runtime::{Services, SyncBridge};
+
+fn log_service_error(context: &str, error: impl std::fmt::Display) {
+    crate::common::debug_log(format!("{context}: {error}"));
+}
 
 /// Reply to an outbound RPC (`CommandRequest`) from a peer's `CommandResponse`.
 /// `(ok, result, error)`.
@@ -79,11 +83,14 @@ impl SyncEvent for TauriSyncEvent {
         let is_video = crate::database::is_video_path(&path);
         if let Ok(peer) = self.active_peer.try_lock() {
             if let Some(peer_id) = peer.as_ref() {
-                let db = Database::new(&self.config_path);
-                if is_video {
-                    db.increment_peer_device_counts(peer_id, 0, 1);
+                let devices = Services::with_config_dir(&self.config_path).devices();
+                let result = if is_video {
+                    devices.increment_peer_media(peer_id, 0, 1)
                 } else {
-                    db.increment_peer_device_counts(peer_id, 1, 0);
+                    devices.increment_peer_media(peer_id, 1, 0)
+                };
+                if let Err(error) = result {
+                    log_service_error("photo-received peer count", error);
                 }
             }
         }
@@ -127,7 +134,6 @@ impl SyncEvent for TauriSyncEvent {
         models_enabled: Vec<String>,
         protocol_version: u8,
     ) {
-        let db = Database::new(&self.config_path);
         let device = PeerDevice {
             device_id: device_id.clone(),
             name: device_name,
@@ -145,7 +151,12 @@ impl SyncEvent for TauriSyncEvent {
             remote_photo_count: 0,
             remote_video_count: 0,
         };
-        db.upsert_peer_device(&device);
+        if let Err(error) = Services::with_config_dir(&self.config_path)
+            .devices()
+            .register_peer(&device)
+        {
+            log_service_error("peer-connected register", error);
+        }
         if let Ok(mut peer) = self.active_peer.try_lock() {
             *peer = Some(device_id.clone());
         }
@@ -191,9 +202,16 @@ impl SyncEvent for TauriSyncEvent {
     ) {
         let peer_id = self.active_peer.try_lock().ok().and_then(|p| p.clone());
         if let Some(peer_id) = peer_id {
-            let db = Database::new(&self.config_path);
-            db.set_peer_remote_counts(&peer_id, photo_count, video_count);
-            db.update_peer_device_storage(&peer_id, storage_used as i64, storage_capacity as i64);
+            let devices = Services::with_config_dir(&self.config_path).devices();
+            if let Err(error) = devices.set_peer_library_stats(
+                &peer_id,
+                photo_count,
+                video_count,
+                storage_used,
+                storage_capacity,
+            ) {
+                log_service_error("peer-library stats", error);
+            }
             self.on_log(&format!(
                 "Peer library: {photo_count} photos, {video_count} videos, \
                  {storage_used}/{storage_capacity} B used"
@@ -235,16 +253,28 @@ impl SyncEvent for TauriSyncEvent {
     }
 
     fn on_peer_disconnected(&self, peer_id: String) {
-        let db = Database::new(&self.config_path);
-        db.update_peer_device_seen(&peer_id);
+        if let Err(error) = Services::with_config_dir(&self.config_path)
+            .devices()
+            .mark_peer_seen(&peer_id)
+        {
+            log_service_error("peer-disconnected seen", error);
+        }
         self.on_log(&format!("Peer disconnected: {peer_id}"));
         let _ = self.app.emit("webrtc-state", "Peer Disconnected");
         let _ = self.app.emit("peer-disconnected", &peer_id);
     }
 
     fn on_album_viewed(&self, album_id: &str, album_name: &str) {
-        let db = Database::new(&self.config_path);
-        let count = db.increment_album_share_count(album_id);
+        let count = match Services::with_config_dir(&self.config_path)
+            .albums()
+            .share_view(album_id)
+        {
+            Ok(count) => count,
+            Err(error) => {
+                log_service_error("album-share viewed", error);
+                0
+            }
+        };
         self.on_log(&format!(
             "Album share viewed: '{album_name}' ({count} total view{})",
             if count == 1 { "" } else { "s" }
@@ -270,13 +300,29 @@ impl SyncEvent for TauriSyncEvent {
     }
 
     fn get_sync_path(&self) -> Option<String> {
-        let db = Database::new(&self.config_path);
-        db.get_state().get("sync_path").cloned()
+        match Services::with_config_dir(&self.config_path)
+            .config()
+            .get("sync_path")
+        {
+            Ok(path) => path,
+            Err(error) => {
+                log_service_error("sync path", error);
+                None
+            }
+        }
     }
 
     fn get_directories(&self) -> Vec<String> {
-        let db = Database::new(&self.config_path);
-        db.list_directories()
+        match Services::with_config_dir(&self.config_path)
+            .storage()
+            .folders()
+        {
+            Ok(folders) => folders,
+            Err(error) => {
+                log_service_error("sync directories", error);
+                Vec::new()
+            }
+        }
     }
 
     fn on_metadata_updated(
@@ -303,7 +349,16 @@ pub const SYNC_PAUSED_NOTIFICATION_ID: i32 = 4201;
 pub const SYNC_PAUSED_CHANNEL_ID: &str = "sync_paused";
 
 pub fn notify_sync_paused(app: &tauri::AppHandle, config_path: &str) {
-    let (pending_photos, pending_videos) = Database::new(config_path).get_pending_sync_counts();
+    let (pending_photos, pending_videos) = match Services::with_config_dir(config_path)
+        .devices()
+        .pending_sync_counts()
+    {
+        Ok(counts) => counts,
+        Err(error) => {
+            log_service_error("sync paused counts", error);
+            (0, 0)
+        }
+    };
     let mut parts = Vec::new();
     if pending_photos > 0 {
         parts.push(format!("{pending_photos} photo(s)"));
