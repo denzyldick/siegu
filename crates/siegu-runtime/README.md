@@ -55,9 +55,11 @@ without reaching into framework-specific globals.
   add/remove, so the Tauri watcher no longer watches only the startup snapshot.
   Tests cover debounce, clock jumps, removal diffs and live watch refresh.
 - `Services` opens the library through a `DatabaseFactory` for every call. The
-  GPUI grid and story search consume `LibraryService`, so a corrupt library
-  produces a recoverable error and an empty view instead of a panic. Methods
-  return Rust types (`LibraryBrowse`, `Photo`, `Album`, `StoryCard`, …); the
+  GPUI shell now consumes library, people, album, directory, duplicates, config
+  and model services for viewer metadata, drill-downs, folder/onboarding state,
+  favorites, duplicate trashing, settings and startup reads, so a corrupt
+  library produces a recoverable error and an empty view instead of a panic.
+  Methods return Rust types (`LibraryBrowse`, `Photo`, `Album`, `StoryCard`, …); the
   Tauri `rpc::dispatch` JSON format is deliberately unchanged. `DirectoryService`
 centralizes watched-folder and onboarding state; the Tauri directory commands
 now call it on `tauri::async_runtime::spawn_blocking` and keep their legacy
@@ -121,9 +123,12 @@ merges rather than replaces the config map.
   follow-ups continue under #76.
 - #78 typed services and fallible database open (partial: `Database::open`, a
   `DatabaseFactory` and typed library/album/people/duplicates/config/storage/
-  device/directory/suggestion/search/model services are in place; GPUI uses the
-  library service for browse and stories. Remaining Tauri command surfaces still
-  use the legacy JSON wrappers).
+  device/directory/suggestion/search/model services are in place. GPUI no
+  longer constructs `Database` directly outside the ignored benchmark fixture;
+  viewer metadata, drill-downs, folders/onboarding, favorites, duplicate
+  trashing, settings and startup reads all go through services. Remaining
+  non-command Tauri glue in `transport.rs`, `startup.rs` and `ml.rs` is the
+  next delegation surface; the legacy JSON command wrappers stay unchanged).
 - #79 Tauri commands become thin delegates and the E2E suite stays green
   (partial: config, directory, `list_objects`, search, album, people/faces,
   duplicate, photo/trash, ML/indexing, license/model/scan config reads, device

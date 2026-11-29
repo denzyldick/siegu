@@ -15,7 +15,7 @@ use siegu_core::database::{
     Album, AlbumKind, DeviceInfo, PersonMatch, PhotoDateGroup, PhotoFilter,
 };
 use siegu_core::devices::{is_storage_over_quota, storage_percent};
-use siegu_core::duplicates::{self, DuplicateGroupView, DuplicateStats};
+use siegu_core::duplicates::{DuplicateGroupView, DuplicateStats};
 use siegu_core::map::{
     build_heat_points, build_trip_routes, cluster_hue, cluster_map_points, frame_coordinates,
     frame_map_points, MapCluster, MapFraming, MapHeatPoint, MapRoute,
@@ -27,11 +27,11 @@ use siegu_core::{
     config::default_config_dir,
     memory_pressure,
     scanner::{extract_photo_metadata, photo_from_metadata, ScanGuard},
-    Database, PersonWithFace, Photo, StoryCard,
+    PersonWithFace, Photo, StoryCard,
 };
 use siegu_runtime::{
-    model_download, scan_library, services::ModelCatalogEntry, ScanEvent, ScanEventSink,
-    ScanRequest, Services,
+    model_download, scan_library, services::ModelCatalogEntry, RuntimeResult, ScanEvent,
+    ScanEventSink, ScanRequest, Services,
 };
 use siegu_ui::{
     ely::{
@@ -1097,9 +1097,8 @@ impl Siegu {
             if let Some(entity) = weak_similar.upgrade() {
                 let id = id.to_string();
                 entity.update(cx, |state, cx| {
-                    let dir = default_config_dir();
-                    let db = Database::new(&dir.display().to_string());
-                    if let Some(photo) = db.get_photo_by_id(&id) {
+                    let services = Services::with_config_dir(default_config_dir());
+                    if let Some(photo) = services.library().photo(&id).unwrap_or(None) {
                         let thumbnail = resolve_image_source(
                             Some(photo.encoded.as_str()),
                             Some(photo.location.as_str()),
@@ -1230,9 +1229,11 @@ impl Siegu {
         if !dir.join("siegu.db").exists() {
             return;
         }
-        let db = Database::new(&dir.display().to_string());
-        let photos = db
-            .get_photos_by_ids(&cluster.photo_ids)
+        let services = Services::with_config_dir(dir);
+        let photos = services
+            .library()
+            .by_ids(&cluster.photo_ids)
+            .unwrap_or_default()
             .into_iter()
             .map(|photo| {
                 let thumbnail = resolve_thumbnail(&photo);
@@ -1272,25 +1273,27 @@ impl Siegu {
             return self.viewer_metadata.as_ref().unwrap().1.clone();
         }
 
-        let dir = default_config_dir();
-        let db = Database::new(&dir.display().to_string());
+        let services = Services::with_config_dir(default_config_dir());
+        let library = services.library();
         let is_video = is_video_path(&photo.location);
         let recognized_text = if is_video {
             String::new()
         } else {
-            db.get_photo_ocr(&photo.id)
+            library.ocr(&photo.id).unwrap_or_default()
         };
         let transcript = photo
             .properties
             .get("transcript")
             .filter(|text| !text.trim().is_empty())
             .cloned()
-            .unwrap_or_else(|| db.get_photo_transcript(&photo.id));
+            .unwrap_or_else(|| library.transcript(&photo.id).unwrap_or_default());
 
         let unnamed = i18n::text(cx, "media_viewer.unnamed", &[]).to_string();
         let mut seen = HashSet::new();
-        let people = db
-            .get_faces_for_photo(&photo.id)
+        let people = services
+            .people()
+            .faces_for_photo(&photo.id)
+            .unwrap_or_default()
             .into_iter()
             .filter_map(|face| {
                 let key = face
@@ -1324,20 +1327,18 @@ impl Siegu {
             .collect::<Vec<_>>();
         insights.sort_by(|a, b| b.percent.cmp(&a.percent).then_with(|| a.name.cmp(&b.name)));
 
-        let similar = db
-            .find_similar_photos(&photo.id, 8)
+        let similar = library
+            .similar(&photo.id, 8)
+            .unwrap_or_default()
             .into_iter()
-            .filter_map(|candidate| {
-                let found = db.get_photo_by_id(&candidate.id)?;
-                Some(ViewerSimilarPhoto {
-                    id: candidate.id,
-                    title: display_name(&found),
-                    thumbnail: resolve_image_source(
-                        Some(found.encoded.as_str()),
-                        Some(found.location.as_str()),
-                    ),
-                    score: candidate.score,
-                })
+            .map(|(found, score)| ViewerSimilarPhoto {
+                id: found.id.clone(),
+                title: display_name(&found),
+                thumbnail: resolve_image_source(
+                    Some(found.encoded.as_str()),
+                    Some(found.location.as_str()),
+                ),
+                score,
             })
             .collect();
 
@@ -1470,18 +1471,19 @@ impl Siegu {
         if end <= start {
             return;
         }
-        let db = Database::new(&dir.display().to_string());
-        let mut photos = db.list_photos_filtered(
-            &self.search_query,
-            start,
-            end - start,
-            self.favorites_only,
-            self.videos_only,
-            &filter,
-            false,
-        );
+        let library = Services::with_config_dir(dir).library();
+        let mut photos = library
+            .photos(
+                &self.search_query,
+                start,
+                end - start,
+                self.favorites_only,
+                self.videos_only,
+                &filter,
+            )
+            .unwrap_or_default();
         let ids: Vec<String> = photos.iter().map(|photo| photo.id.clone()).collect();
-        let encoded = db.get_photo_encoded_batch(&ids);
+        let encoded = library.encoded_batch(&ids).unwrap_or_default();
         for photo in &mut photos {
             if let Some(value) = encoded.get(&photo.id) {
                 photo.encoded = value.clone();
@@ -1636,19 +1638,18 @@ impl Siegu {
         complete_onboarding: bool,
         cx: &mut Context<Self>,
     ) {
-        let dir = default_config_dir();
-        let db = Database::new(&dir.display().to_string());
+        let directories = Services::with_config_dir(default_config_dir()).directories();
         let mut added = Vec::new();
         for path in paths {
             let canonical = canonical_folder(&path);
-            if !db.list_directories().contains(&canonical) {
-                db.add_directory(&canonical);
+            if !directories.list().unwrap_or_default().contains(&canonical) {
+                let _ = directories.add(&canonical);
                 added.push(canonical);
             }
         }
-        self.folders = db.list_directories();
+        self.folders = directories.list().unwrap_or_default();
         if complete_onboarding {
-            db.set_onboarding_complete();
+            let _ = directories.mark_onboarding_complete();
             self.onboarding = false;
             self.start_scan(cx);
         } else if !added.is_empty() {
@@ -1689,8 +1690,10 @@ impl Siegu {
         }
 
         let config_dir = default_config_dir();
-        let db = Database::new(&config_dir.display().to_string());
-        let folders = db.list_directories();
+        let folders = Services::with_config_dir(config_dir.clone())
+            .directories()
+            .list()
+            .unwrap_or_default();
         if folders.is_empty() {
             self.scan_status = ScanStatus {
                 phase: ScanPhase::Failed,
@@ -1933,8 +1936,10 @@ impl Siegu {
         if !dir.join("siegu.db").exists() {
             return;
         }
-        let db = Database::new(&dir.display().to_string());
-        let trashed = duplicates::trash_group_non_best(&db, &group);
+        let trashed = Services::with_config_dir(dir)
+            .duplicates()
+            .trash_group(&group)
+            .unwrap_or(0);
         if trashed == 0 {
             return;
         }
@@ -1948,8 +1953,10 @@ impl Siegu {
         if !dir.join("siegu.db").exists() {
             return;
         }
-        let db = Database::new(&dir.display().to_string());
-        let new_fav = db.toggle_favorite(photo_id);
+        let new_fav = Services::with_config_dir(dir)
+            .library()
+            .toggle_favorite(photo_id)
+            .unwrap_or(false);
         for entry in &mut self.library_window.photos {
             if entry.photo.id == photo_id {
                 entry.photo.favorite = new_fav;
@@ -1971,7 +1978,7 @@ impl Siegu {
         &mut self,
         title: String,
         subtitle: String,
-        query: impl FnOnce(&Database) -> Vec<Photo> + Send + 'static,
+        query: impl FnOnce(&Services) -> RuntimeResult<Vec<Photo>> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
         // Paint the header, back button, and skeletons on this frame. The
@@ -1992,8 +1999,9 @@ impl Siegu {
         let task = cx.background_executor().spawn(async move {
             let dir = default_config_dir();
             if dir.join("siegu.db").exists() {
-                let db = Database::new(&dir.display().to_string());
-                query(&db)
+                let services = Services::with_config_dir(dir);
+                query(&services)
+                    .unwrap_or_default()
                     .into_iter()
                     .map(|photo| {
                         let thumbnail = resolve_stored_thumbnail(&photo);
@@ -2095,9 +2103,9 @@ impl Siegu {
         Dialog::new("onboarding", title, move |_, app| {
             if let Some(entity) = weak_close.upgrade() {
                 entity.update(app, |state, cx| {
-                    let dir = default_config_dir();
-                    let db = Database::new(&dir.display().to_string());
-                    db.set_onboarding_complete();
+                    let _ = Services::with_config_dir(default_config_dir())
+                        .directories()
+                        .mark_onboarding_complete();
                     state.onboarding = false;
                     cx.notify();
                 });
@@ -2594,7 +2602,7 @@ impl Siegu {
                             state.open_drill_down(
                                 title,
                                 subtitle,
-                                move |db| db.get_photos_by_ids(&ids),
+                                move |services| services.library().by_ids(&ids),
                                 cx,
                             );
                         });
@@ -3199,7 +3207,7 @@ impl Siegu {
                             state.open_drill_down(
                                 title,
                                 subtitle.to_string(),
-                                move |db| db.get_photos_for_person(&id, 0, 60),
+                                move |services| services.people().photos(&id, 0, 60),
                                 cx,
                             );
                         });
@@ -3265,7 +3273,7 @@ impl Siegu {
                         state.open_drill_down(
                             title,
                             subtitle.to_string(),
-                            move |db| db.get_best_of_person(&id, 60),
+                            move |services| services.people().best_of(&id, 60),
                             cx,
                         );
                     });
@@ -3291,7 +3299,7 @@ impl Siegu {
                         state.open_drill_down(
                             title,
                             subtitle.to_string(),
-                            move |db| db.get_solo_photos_for_person(&id, 0, 60),
+                            move |services| services.people().solo(&id, 0, 60),
                             cx,
                         );
                     });
@@ -3494,7 +3502,7 @@ impl Siegu {
                                 state.open_drill_down(
                                     title,
                                     subtitle,
-                                    move |db| db.get_album_contents(&id, 0, 60),
+                                    move |services| services.albums().contents(&id, 0, 60),
                                     cx,
                                 );
                             });
@@ -3707,8 +3715,13 @@ impl Siegu {
                             state.open_drill_down(
                                 title,
                                 subtitle,
-                                move |db| {
-                                    ids.iter().filter_map(|id| db.get_photo_by_id(id)).collect()
+                                move |services| {
+                                    Ok(ids
+                                        .iter()
+                                        .filter_map(|id| {
+                                            services.library().photo(id).unwrap_or(None)
+                                        })
+                                        .collect())
                                 },
                                 cx,
                             );
@@ -3944,10 +3957,11 @@ impl Siegu {
                                 if let Some(entity) = weak.upgrade() {
                                     let path = path.clone();
                                     entity.update(app, move |state, cx| {
-                                        let dir = default_config_dir();
-                                        let db = Database::new(&dir.display().to_string());
-                                        db.remove_directory(path.clone());
-                                        state.folders = db.list_directories();
+                                        let directories =
+                                            Services::with_config_dir(default_config_dir())
+                                                .directories();
+                                        let _ = directories.remove(&path);
+                                        state.folders = directories.list().unwrap_or_default();
                                         let message = i18n::text(
                                             cx,
                                             "gpu.folder_removed",
@@ -5514,9 +5528,12 @@ fn photo_entry_from_path(path: &Path) -> Option<PhotoEntry> {
     let location = path.to_string_lossy().into_owned();
     let dir = default_config_dir();
     let indexed = dir.join("siegu.db").exists().then(|| {
-        let db = Database::new(&dir.display().to_string());
-        db.find_photo_id_by_location(&location)
-            .and_then(|id| db.get_photo_by_id(&id))
+        let library = Services::with_config_dir(dir.clone()).library();
+        library
+            .photo_id_by_location(&location)
+            .ok()
+            .flatten()
+            .and_then(|id| library.photo(&id).ok().flatten())
     });
     let photo = indexed.flatten().unwrap_or_else(|| {
         let metadata = extract_photo_metadata(path);
@@ -5710,8 +5727,10 @@ fn is_initialized() -> bool {
     if !dir.join("siegu.db").exists() {
         return false;
     }
-    let db = Database::new(&dir.display().to_string());
-    !db.list_directories().is_empty() || db.is_onboarding_complete() || db.has_any_photos()
+    Services::with_config_dir(dir)
+        .directories()
+        .is_initialized()
+        .unwrap_or(false)
 }
 
 fn prompt_for_folders(weak: WeakEntity<Siegu>, app: &mut App, complete_onboarding: bool) {
@@ -5916,22 +5935,20 @@ fn run_duplicate_scan(
     tx: UnboundedSender<DuplicateMessage>,
     failed_message: String,
 ) {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let db = Database::new(&config_dir.display().to_string());
-        let groups = duplicates::detect_all_view_progress(&db, false, true, &mut |done, total| {
+    let result = Services::with_config_dir(config_dir).duplicates().scan_all(
+        false,
+        true,
+        &mut |_, done, total| {
             if done % 100 == 0 || done == total {
                 let _ = tx.send(DuplicateMessage::Progress { done, total });
             }
-        });
-        let stats = duplicates::duplicate_stats_from_views(&groups);
-        let library_bytes = duplicates::library_overview(&db).library_bytes;
-        (groups, stats, library_bytes)
-    }));
+        },
+    );
     let message = match result {
-        Ok((groups, stats, library_bytes)) => DuplicateMessage::Complete(DuplicateData {
-            groups,
-            stats,
-            library_bytes,
+        Ok(outcome) => DuplicateMessage::Complete(DuplicateData {
+            groups: outcome.views,
+            stats: outcome.stats,
+            library_bytes: outcome.overview.library_bytes,
         }),
         Err(_) => DuplicateMessage::Failed(failed_message),
     };
@@ -6176,8 +6193,9 @@ fn language_from_state(state: &HashMap<String, String>) -> String {
 fn persist_setting(key: &str, value: &str) {
     let dir = default_config_dir();
     if dir.join("siegu.db").exists() {
-        let db = Database::new(&dir.display().to_string());
-        db.set_state_value(key, value);
+        // These are UI-owned keys; some predate the Tauri config allow-list,
+        // so keep the legacy unvalidated write behind the runtime service.
+        let _ = Services::with_config_dir(dir).config().set(key, value);
     }
 }
 
@@ -6852,7 +6870,10 @@ fn main() {
             let folders = {
                 let dir = default_config_dir();
                 if dir.join("siegu.db").exists() {
-                    Database::new(&dir.display().to_string()).list_directories()
+                    Services::with_config_dir(dir)
+                        .directories()
+                        .list()
+                        .unwrap_or_default()
                 } else {
                     Vec::new()
                 }
@@ -7131,6 +7152,8 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use siegu_core::Database;
+    use siegu_runtime::{DatabaseFactory, FileDatabaseFactory};
     use std::time::Instant;
 
     #[test]
@@ -7177,7 +7200,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("siegu-bench-100k-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let db = Database::new(&dir.display().to_string());
+        let db: Database = FileDatabaseFactory::new(&dir).open().unwrap();
 
         let setup = Instant::now();
         db.connection.execute_batch("BEGIN").unwrap();

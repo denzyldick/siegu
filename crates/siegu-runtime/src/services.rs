@@ -216,6 +216,25 @@ impl LibraryService {
         Ok(do_get_photo_by_id(&self.factory.open()?, id))
     }
 
+    /// Resolve a file path opened from the OS back to its indexed photo row.
+    pub fn photo_id_by_location(&self, location: &str) -> RuntimeResult<Option<String>> {
+        Ok(self.factory.open()?.find_photo_id_by_location(location))
+    }
+
+    /// Visually similar photos paired with their CLIP score. Candidates whose
+    /// row has disappeared are skipped exactly like the legacy viewer did.
+    pub fn similar(&self, id: &str, limit: usize) -> RuntimeResult<Vec<(Photo, f32)>> {
+        let db = self.factory.open()?;
+        Ok(db
+            .find_similar_photos(id, limit)
+            .into_iter()
+            .filter_map(|candidate| {
+                let photo = do_get_photo_by_id(&db, &candidate.id)?;
+                Some((photo, candidate.score))
+            })
+            .collect())
+    }
+
     pub fn stories(&self, query: &str, limit: usize) -> RuntimeResult<Vec<StoryCard>> {
         let db = self.factory.open()?;
         Ok(db.find_stories(query, limit))
@@ -406,6 +425,13 @@ impl PeopleService {
         Ok(self.factory.open()?.get_best_of_person(id, limit))
     }
 
+    pub fn solo(&self, id: &str, offset: usize, limit: usize) -> RuntimeResult<Vec<Photo>> {
+        Ok(self
+            .factory
+            .open()?
+            .get_solo_photos_for_person(id, offset, limit))
+    }
+
     pub fn unnamed(&self) -> RuntimeResult<Vec<PersonWithFace>> {
         Ok(self.factory.open()?.get_anonymous_people_groups())
     }
@@ -556,6 +582,14 @@ impl DuplicatesService {
             &model,
             include_videos,
             &mut |_, _, _| {},
+        ))
+    }
+
+    /// Trash every non-best member of one duplicate group and report the count.
+    pub fn trash_group(&self, group: &DuplicateGroupView) -> RuntimeResult<usize> {
+        Ok(duplicates::trash_group_non_best(
+            &self.factory.open()?,
+            group,
         ))
     }
 
@@ -975,6 +1009,11 @@ mod tests {
         assert_eq!(library.set_favorites(&ids, true).unwrap(), 1);
         assert_eq!(library.by_ids(&ids).unwrap().len(), 2);
         assert_eq!(library.encoded_batch(&ids).unwrap().len(), 2);
+        assert_eq!(
+            library.photo_id_by_location("/p0.jpg").unwrap().as_deref(),
+            Some("p0")
+        );
+        assert!(library.similar("p0", 8).unwrap().is_empty());
         assert!(library.ocr("p0").unwrap().is_empty());
         assert!(library.transcript("p0").unwrap().is_empty());
         assert!(library.model_timings("p0").unwrap().is_empty());
@@ -1079,6 +1118,7 @@ mod tests {
         assert_eq!(people.faces_for_photo("p0").unwrap().len(), 1);
         assert_eq!(people.photos("p1", 0, 10).unwrap().len(), 1);
         assert_eq!(people.best_of("p1", 10).unwrap().len(), 1);
+        assert_eq!(people.solo("p1", 0, 10).unwrap().len(), 1);
         assert_eq!(people.top_tags().unwrap()[0].title, "beach");
 
         // Assigning to an existing person reassigns the face and removes the
