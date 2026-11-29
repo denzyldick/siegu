@@ -882,7 +882,12 @@ impl ModelService {
     /// All nine user-facing models with download and feasibility state.
     pub fn catalog(&self) -> RuntimeResult<Vec<ModelCatalogEntry>> {
         let dir = self.factory.config_path().join("models");
-        let config = ConfigService::new(Arc::clone(&self.factory)).all()?;
+        // A missing library must not erase the model manager. Model files live
+        // on disk independently of the database; treat absent config as the
+        // defaults (every model enabled) instead of returning no catalog at all.
+        let config = ConfigService::new(Arc::clone(&self.factory))
+            .all()
+            .unwrap_or_default();
         let downloaded = check_models_downloaded(&dir);
         let verdicts = model_feasibility(&dir, &config, &|_| {});
 
@@ -1471,6 +1476,24 @@ mod tests {
                 .as_deref(),
             Some("false")
         );
+    }
+
+    #[test]
+    fn model_catalog_survives_a_missing_library() {
+        let dir = std::env::temp_dir().join(format!(
+            "siegu-services-no-db-model-catalog-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("models")).unwrap();
+
+        let services = Services::with_config_dir(&dir);
+        assert!(!dir.join("siegu.db").exists());
+        let catalog = services.models().catalog().unwrap();
+        assert_eq!(catalog.len(), FEASIBILITY_MODELS.len());
+        assert!(catalog
+            .iter()
+            .all(|model| model.enabled && !model.downloaded));
     }
 
     #[test]

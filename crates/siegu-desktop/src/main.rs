@@ -3835,14 +3835,12 @@ impl Siegu {
             return;
         }
         let dir = default_config_dir();
-        if !dir.join("siegu.db").exists() {
-            return;
-        }
-        let Ok(config) = Services::with_config_dir(dir.clone()).config().all() else {
-            self.model_notice = Some(i18n::text(cx, "settings.download_failed", &[]).to_string());
-            cx.notify();
-            return;
-        };
+        // Models live on disk independently of the library, so a fresh config
+        // without siegu.db can still download them with default settings.
+        let config = Services::with_config_dir(dir.clone())
+            .config()
+            .all()
+            .unwrap_or_default();
 
         let (tx, mut rx) = mpsc::unbounded_channel::<ModelDownloadMessage>();
         self.model_download = Some(ModelDownloadState::Running {
