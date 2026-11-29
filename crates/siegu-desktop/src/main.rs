@@ -396,6 +396,7 @@ struct LibraryLoad {
     map_heat: Vec<MapHeatPoint>,
     map_routes: Vec<MapRoute>,
     albums: Vec<(Album, Option<StoredImage>)>,
+    trash_count: usize,
 }
 
 /// Facet values offered by the library filter panel. They come from the local
@@ -587,6 +588,7 @@ struct LibraryData {
     map_tile_url: String,
     map_tile_key: String,
     albums: Vec<AlbumEntry>,
+    trash_count: usize,
     settings: Vec<(String, String)>,
     models: Vec<ModelCatalogEntry>,
     theme_preference: ThemePreference,
@@ -764,6 +766,10 @@ enum AlbumDialog {
     Create {
         field: Entity<TextInput>,
     },
+    CreateSmart {
+        field: Entity<TextInput>,
+        rule: PhotoFilter,
+    },
     Rename {
         id: String,
         field: Entity<TextInput>,
@@ -800,6 +806,7 @@ struct Siegu {
     camera_input: Entity<TextInput>,
     map_tile_url_input: Entity<TextInput>,
     map_tile_key_input: Entity<TextInput>,
+    storage_cap_input: Entity<TextInput>,
     favorites_only: bool,
     videos_only: bool,
     search_filters: SearchFilterState,
@@ -832,6 +839,9 @@ struct Siegu {
     scan_abort: Option<Arc<AtomicBool>>,
     duplicates: Option<DuplicateData>,
     duplicate_status: DuplicateStatus,
+    /// Per-group "keep" selection keyed by sorted member ids. Empty means the
+    /// detected best member (or the first member) stays, matching the Vue app.
+    duplicate_keep: HashMap<String, String>,
     /// Devices are read from SQLite on demand; no networking is involved.
     devices: Vec<DeviceInfo>,
     device_dialog: Option<DeviceDialog>,
@@ -840,6 +850,14 @@ struct Siegu {
     album_dialog: Option<AlbumDialog>,
     album_error: Option<String>,
     album_notice: Option<String>,
+    /// `None` is closed; `Some(false)` is the first confirmation step and
+    /// `Some(true)` is the final destructive step.
+    maintenance_confirm: Option<bool>,
+    /// Trash is a temporary drill-down opened from the Collections toolbar.
+    trash_open: bool,
+    trash_loading: bool,
+    trash_photos: Vec<PhotoEntry>,
+    trash_error: Option<String>,
     model_download: Option<ModelDownloadState>,
     model_notice: Option<String>,
     data: LibraryData,
@@ -868,6 +886,18 @@ impl Siegu {
 
     fn current_photo_filter(&self) -> PhotoFilter {
         self.search_filters.to_photo_filter()
+    }
+
+    /// The full rule used by "Save search as album". The live query uses the
+    /// text box separately, so fold it and the toolbar switches back into the
+    /// `PhotoFilter` before persisting a smart album.
+    fn current_smart_album_rule(&self) -> PhotoFilter {
+        let mut rule = self.current_photo_filter();
+        let query = self.search_query.trim();
+        rule.query = (!query.is_empty()).then(|| query.to_string());
+        rule.videos = self.videos_only.then_some(true);
+        rule.favorite = self.favorites_only;
+        rule
     }
 
     fn filter_signature(&self) -> String {
@@ -1881,6 +1911,8 @@ impl Siegu {
             running: true,
             ..Default::default()
         };
+        // A fresh scan produces fresh group keys, so discard stale picks.
+        self.duplicate_keep.clear();
         let failed_message = i18n::text(cx, "gpu.duplicates_failed", &[]).to_string();
         let _ = std::thread::Builder::new()
             .name("siegu-duplicates".to_string())
@@ -1929,9 +1961,39 @@ impl Siegu {
         cx.notify();
     }
 
-    /// Trashes every non-best member of one group, then refreshes the library
-    /// and recomputes the remaining groups in the background.
-    fn trash_duplicate_group(&mut self, idx: usize, cx: &mut Context<Self>) {
+    /// Stable key for a group's transient keep selection. Member ids are sorted
+    /// so a reordered hash/burst group still maps to the same user choice.
+    fn duplicate_group_key(group: &DuplicateGroupView) -> String {
+        let mut ids: Vec<&str> = group.members.iter().map(|m| m.id.as_str()).collect();
+        ids.sort_unstable();
+        ids.join("|")
+    }
+
+    /// The member the UI currently marks as Keep. Falls back to the detected
+    /// best member, then to the first member, matching the Vue store.
+    fn effective_duplicate_keep(&self, group: &DuplicateGroupView) -> Option<String> {
+        let key = Self::duplicate_group_key(group);
+        self.duplicate_keep
+            .get(&key)
+            .cloned()
+            .or_else(|| group.best_id.clone())
+            .or_else(|| group.members.first().map(|member| member.id.clone()))
+    }
+
+    fn select_duplicate_keep(
+        &mut self,
+        group: &DuplicateGroupView,
+        id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let key = Self::duplicate_group_key(group);
+        self.duplicate_keep.insert(key, id);
+        cx.notify();
+    }
+
+    /// Trashes every member of one group except the one the user kept, then
+    /// refreshes the library and recomputes the remaining groups in background.
+    fn trash_duplicate_group(&mut self, idx: usize, keep_id: &str, cx: &mut Context<Self>) {
         let Some(group) = self
             .duplicates
             .as_ref()
@@ -1944,13 +2006,24 @@ impl Siegu {
         if !dir.join("siegu.db").exists() {
             return;
         }
-        let trashed = Services::with_config_dir(dir)
-            .duplicates()
-            .trash_group(&group)
-            .unwrap_or(0);
-        if trashed == 0 {
+        let ids: Vec<String> = group
+            .members
+            .iter()
+            .filter(|member| member.id != keep_id)
+            .map(|member| member.id.clone())
+            .collect();
+        if ids.is_empty() {
             return;
         }
+        let trashed = Services::with_config_dir(dir)
+            .duplicates()
+            .trash_members(&ids)
+            .unwrap_or_default();
+        if trashed.is_empty() {
+            return;
+        }
+        self.duplicate_keep
+            .remove(&Self::duplicate_group_key(&group));
         self.duplicates = None;
         self.refresh_data();
         self.start_duplicates_scan(cx);
@@ -2044,6 +2117,103 @@ impl Siegu {
             });
         })
         .detach();
+    }
+
+    /// Open the trash drill-down. Like album contents, the SQLite query and
+    /// thumbnail paths run off the UI thread so a full trash cannot stall paint.
+    fn open_trash(&mut self, cx: &mut Context<Self>) {
+        self.trash_open = true;
+        self.trash_loading = true;
+        self.trash_error = None;
+        self.trash_photos.clear();
+        self.selected_photo = None;
+        self.viewer_override = None;
+        cx.notify();
+
+        let task = cx.background_executor().spawn(async move {
+            let dir = default_config_dir();
+            if !dir.join("siegu.db").exists() {
+                return Vec::new();
+            }
+            let services = Services::with_config_dir(dir);
+            services
+                .library()
+                .trash_list(200)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|photo| {
+                    let thumbnail = resolve_stored_thumbnail(&photo);
+                    (photo, thumbnail)
+                })
+                .collect::<Vec<_>>()
+        });
+        cx.spawn(async move |weak, cx| {
+            let photos = task.await;
+            let _ = cx.update(|cx| {
+                if let Some(entity) = weak.upgrade() {
+                    entity.update(cx, |state, cx| {
+                        state.trash_photos = photos
+                            .into_iter()
+                            .map(|(photo, thumbnail)| PhotoEntry {
+                                photo,
+                                thumbnail: thumbnail.map(StoredImage::into_source),
+                            })
+                            .collect();
+                        state.trash_loading = false;
+                        cx.notify();
+                    });
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn close_trash(&mut self, cx: &mut Context<Self>) {
+        self.trash_open = false;
+        self.trash_loading = false;
+        self.trash_photos.clear();
+        self.trash_error = None;
+        cx.notify();
+    }
+
+    /// Shared post-mutation work for restore / delete-forever / empty-trash.
+    fn trash_changed(&mut self, cx: &mut Context<Self>) {
+        self.refresh_data();
+        cx.notify();
+    }
+
+    fn restore_trash_photo(&mut self, id: &str, cx: &mut Context<Self>) {
+        let services = Services::with_config_dir(default_config_dir());
+        if let Err(error) = services.library().restore(id) {
+            self.trash_error = Some(error.to_string());
+            cx.notify();
+            return;
+        }
+        self.trash_photos.retain(|entry| entry.photo.id != id);
+        self.trash_changed(cx);
+    }
+
+    fn delete_trash_photo_forever(&mut self, id: &str, cx: &mut Context<Self>) {
+        let services = Services::with_config_dir(default_config_dir());
+        if let Err(error) = services.library().delete_permanently(id) {
+            self.trash_error = Some(error.to_string());
+            cx.notify();
+            return;
+        }
+        self.trash_photos.retain(|entry| entry.photo.id != id);
+        self.trash_changed(cx);
+    }
+
+    fn empty_trash(&mut self, cx: &mut Context<Self>) {
+        let services = Services::with_config_dir(default_config_dir());
+        if let Err(error) = services.library().empty_trash() {
+            self.trash_error = Some(error.to_string());
+            cx.notify();
+            return;
+        }
+        self.trash_photos.clear();
+        self.close_trash(cx);
+        self.trash_changed(cx);
     }
 
     fn status_view(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -2691,6 +2861,7 @@ impl Siegu {
         let weak_add = cx.entity().downgrade();
         let weak_scan = cx.entity().downgrade();
         let weak_filters = cx.entity().downgrade();
+        let weak_save_album = cx.entity().downgrade();
 
         let has_filters = !self.search_query.is_empty()
             || self.favorites_only
@@ -2739,6 +2910,33 @@ impl Siegu {
                     }
                 }),
             )
+            .children(has_filters.then(|| {
+                let rule = self.current_smart_album_rule();
+                Button::new(
+                    "library-save-album",
+                    i18n::text(cx, "search.save_as_album", &[]),
+                )
+                .icon(IconName::FolderPlus)
+                .on_click(move |_, window, app| {
+                    if let Some(entity) = weak_save_album.upgrade() {
+                        let rule = rule.clone();
+                        entity.update(app, |state, cx| {
+                            let field = cx.new(|cx| {
+                                TextInput::new(window, cx).placeholder(i18n::text(
+                                    cx,
+                                    "search.save_as_album_placeholder",
+                                    &[],
+                                ))
+                            });
+                            state.album_error = None;
+                            state.album_notice = None;
+                            state.album_dialog = Some(AlbumDialog::CreateSmart { field, rule });
+                            cx.notify();
+                        });
+                    }
+                })
+                .into_any_element()
+            }))
             .child(
                 Button::new(
                     "library-add-folder",
@@ -3330,6 +3528,129 @@ impl Siegu {
         grid.into_any_element()
     }
 
+    /// Trash lives inside Collections, like the Vue app: a chip opens this
+    /// temporary drill-down with restore / delete-forever actions per photo.
+    fn trash_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme();
+        let weak_back = cx.entity().downgrade();
+        let header = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .child(
+                div().flex().items_center().gap_3().child(
+                    Button::new("trash-back", i18n::text(cx, "albums.back", &[]))
+                        .icon(IconName::ArrowLeft)
+                        .variant(ButtonVariant::Subtle)
+                        .on_click(move |_, _, app| {
+                            if let Some(entity) = weak_back.upgrade() {
+                                entity.update(app, |state, cx| state.close_trash(cx));
+                            }
+                        }),
+                ),
+            )
+            .child(
+                div().flex().flex_col().gap_1().child(
+                    Paragraph::new(i18n::text(
+                        cx,
+                        "albums.items_count",
+                        &[("count", &self.trash_photos.len().to_string())],
+                    ))
+                    .text_size(theme.text_size(TextSize::Sm))
+                    .text_color(theme.colors.fg_muted),
+                ),
+            )
+            .child({
+                let weak_empty = cx.entity().downgrade();
+                Button::new("trash-empty", i18n::text(cx, "albums.empty_trash", &[]))
+                    .icon(IconName::Trash2)
+                    .variant(ButtonVariant::Danger)
+                    .disabled(self.trash_photos.is_empty())
+                    .on_click(move |_, _, app| {
+                        if let Some(entity) = weak_empty.upgrade() {
+                            entity.update(app, |state, cx| state.empty_trash(cx));
+                        }
+                    })
+            });
+
+        let error = self.trash_error.as_ref().map(|message| {
+            Banner::new("trash-error", Severity::Danger, message.clone()).into_any_element()
+        });
+
+        let body = if self.trash_loading {
+            let mut grid = PhotoGrid::new().gap(px(8.0));
+            for index in 0usize..8 {
+                grid = grid.child(
+                    Skeleton::new(("trash-loading", index))
+                        .w_full()
+                        .h(px(184.0))
+                        .rounded(px(12.0)),
+                );
+            }
+            grid.into_any_element()
+        } else if self.trash_photos.is_empty() {
+            empty_state(
+                &i18n::text(cx, "albums.trash_empty", &[]),
+                &i18n::text(cx, "albums.trash_empty_hint", &[]),
+            )
+        } else {
+            let mut grid = PhotoGrid::new().gap(px(8.0));
+            for (idx, entry) in self.trash_photos.iter().enumerate() {
+                let photo_id = entry.photo.id.clone();
+                let weak_restore = cx.entity().downgrade();
+                let restore_id = photo_id.clone();
+                let restore = Button::new(
+                    ("trash-restore", idx),
+                    i18n::text(cx, "albums.restore_item", &[]),
+                )
+                .variant(ButtonVariant::Primary)
+                .on_click(move |_, _, app| {
+                    if let Some(entity) = weak_restore.upgrade() {
+                        let id = restore_id.clone();
+                        entity.update(app, |state, cx| state.restore_trash_photo(&id, cx));
+                    }
+                });
+                let weak_delete = cx.entity().downgrade();
+                let delete_id = photo_id.clone();
+                let delete = Button::new(
+                    ("trash-delete", idx),
+                    i18n::text(cx, "albums.delete_forever", &[]),
+                )
+                .variant(ButtonVariant::Danger)
+                .on_click(move |_, _, app| {
+                    if let Some(entity) = weak_delete.upgrade() {
+                        let id = delete_id.clone();
+                        entity.update(app, |state, cx| state.delete_trash_photo_forever(&id, cx));
+                    }
+                });
+                let card = photo_card(idx, entry, |_, _| {});
+                grid = grid.child(
+                    div()
+                        .id(("trash-photo", idx))
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(card)
+                        .child(div().flex().gap_2().child(restore).child(delete)),
+                );
+            }
+            grid.into_any_element()
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .min_h_0()
+            .gap_3()
+            .child(header)
+            .children(error)
+            .child(body)
+            .into_any_element()
+    }
+
     fn collections_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let create_label = i18n::text(cx, "albums.new_album", &[]);
@@ -3353,6 +3674,24 @@ impl Siegu {
             }
         };
 
+        let weak_trash = cx.entity().downgrade();
+        let trash_button = (self.data.trash_count > 0).then(|| {
+            let label = SharedString::from(format!(
+                "{} ({})",
+                i18n::text(cx, "albums.section_trash", &[]),
+                self.data.trash_count
+            ));
+            Button::new("collections-trash", label)
+                .icon(IconName::Trash2)
+                .variant(ButtonVariant::Subtle)
+                .on_click(move |_, _, app| {
+                    if let Some(entity) = weak_trash.upgrade() {
+                        entity.update(app, |state, cx| state.open_trash(cx));
+                    }
+                })
+                .into_any_element()
+        });
+
         let toolbar = div()
             .flex()
             .flex_wrap()
@@ -3370,6 +3709,7 @@ impl Siegu {
                     .text_color(theme.colors.fg_muted),
                 ),
             )
+            .children(trash_button)
             .child(
                 Button::new("album-create", create_label.clone())
                     .icon(IconName::FolderPlus)
@@ -3404,7 +3744,9 @@ impl Siegu {
                     .into_any_element()
             });
 
-        let body = if self.data_loading {
+        let body = if self.trash_open {
+            self.trash_view(cx)
+        } else if self.data_loading {
             let mut grid = PhotoGrid::new().gap(px(8.0));
             for index in 0usize..8 {
                 grid = grid.child(
@@ -3570,6 +3912,7 @@ impl Siegu {
 
     fn duplicates_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
         self.ensure_duplicates(cx);
+        let theme = cx.theme();
 
         let weak_scan = cx.entity().downgrade();
         let toolbar = div().flex().flex_wrap().items_center().gap_3().child(
@@ -3680,26 +4023,89 @@ impl Siegu {
                 let kind = duplicate_kind_label(cx, &group.kind);
                 let count = plural(group.members.len(), "photo");
                 let reclaimable = human_bytes(group.reclaimable_bytes);
-                let thumb = group
-                    .members
-                    .iter()
-                    .find(|member| member.is_best)
-                    .or_else(|| group.members.first())
-                    .and_then(|member| resolve_image_source(None, Some(member.location.as_str())));
-                let leading = match thumb {
-                    Some(source) => ElyImage::new(("duplicate-thumb", idx), source)
-                        .w(px(44.0))
-                        .h(px(44.0))
-                        .flex_none()
+                let keep_id = self.effective_duplicate_keep(group).unwrap_or_default();
+
+                let mut member_strip = div().flex().flex_wrap().gap_2();
+                for (member_idx, member) in group.members.iter().enumerate() {
+                    let is_keep = member.id == keep_id;
+                    let weak_member = cx.entity().downgrade();
+                    let member_group = group.clone();
+                    let member_id = member.id.clone();
+                    let tile = div()
+                        .id(("duplicate-member", idx * 64 + member_idx))
+                        .w(px(76.0))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap_1()
                         .rounded(px(8.0))
-                        .into_any_element(),
-                    None => div()
-                        .w(px(44.0))
-                        .h(px(44.0))
-                        .flex_none()
-                        .child(Icon::new(IconName::Copy))
-                        .into_any_element(),
-                };
+                        .border_1()
+                        .border_color(if is_keep {
+                            theme.colors.fg
+                        } else {
+                            theme.colors.border
+                        })
+                        .bg(if is_keep {
+                            theme.colors.hover
+                        } else {
+                            theme.colors.surface
+                        })
+                        .on_click(move |_, _, app| {
+                            let Some(entity) = weak_member.upgrade() else {
+                                return;
+                            };
+                            let group = member_group.clone();
+                            let id = member_id.clone();
+                            entity.update(app, |state, cx| {
+                                state.select_duplicate_keep(&group, id, cx);
+                            });
+                        });
+                    let tile = match resolve_image_source(None, Some(member.location.as_str())) {
+                        Some(source) => tile.child(
+                            ElyImage::new(
+                                ("duplicate-member-image", idx * 64 + member_idx),
+                                source,
+                            )
+                            .w(px(72.0))
+                            .h(px(72.0))
+                            .rounded(px(6.0)),
+                        ),
+                        None => tile.child(
+                            div()
+                                .w(px(72.0))
+                                .h(px(72.0))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(Icon::new(IconName::Copy)),
+                        ),
+                    };
+                    let label = if is_keep {
+                        i18n::text(cx, "duplicates.keep", &[])
+                    } else if let Some(aesthetics) = member.aesthetics {
+                        SharedString::from(format!("{aesthetics:.1}"))
+                    } else {
+                        SharedString::from(
+                            Path::new(&member.location)
+                                .file_name()
+                                .map(|name| {
+                                    name.to_string_lossy().chars().take(12).collect::<String>()
+                                })
+                                .unwrap_or_default(),
+                        )
+                    };
+                    member_strip = member_strip.child(
+                        tile.child(
+                            Paragraph::new(label)
+                                .text_size(theme.text_size(TextSize::Sm))
+                                .text_color(if is_keep {
+                                    theme.colors.fg
+                                } else {
+                                    theme.colors.fg_muted
+                                }),
+                        ),
+                    );
+                }
 
                 let ids: Vec<String> = group
                     .members
@@ -3738,6 +4144,7 @@ impl Siegu {
                 });
 
                 let remove_count = group.members.len().saturating_sub(1);
+                let keep_for_trash = keep_id.clone();
                 let weak_trash = cx.entity().downgrade();
                 let trash_button = Button::new(
                     ("duplicate-trash", idx),
@@ -3751,7 +4158,8 @@ impl Siegu {
                 .icon(IconName::Trash2)
                 .on_click(move |_, _, app| {
                     if let Some(entity) = weak_trash.upgrade() {
-                        entity.update(app, |state, cx| state.trash_duplicate_group(idx, cx));
+                        let keep = keep_for_trash.clone();
+                        entity.update(app, |state, cx| state.trash_duplicate_group(idx, &keep, cx));
                     }
                 });
 
@@ -3763,17 +4171,27 @@ impl Siegu {
                         .flex_col()
                         .gap_3()
                         .p_3()
-                        .child(
-                            div().flex().items_center().gap_3().child(leading).child(
+                        .child({
+                            let mut header = div().flex().flex_col().gap_1();
+                            header = header.child(
                                 div()
                                     .flex()
-                                    .flex_col()
-                                    .gap_1()
+                                    .items_center()
+                                    .gap_2()
                                     .child(Paragraph::new(kind))
-                                    .child(Paragraph::new(count))
-                                    .child(Paragraph::new(reclaimable)),
-                            ),
-                        )
+                                    .child(Paragraph::new(count)),
+                            );
+                            header = header.child(Paragraph::new(reclaimable));
+                            if group.unknown_best {
+                                header = header.child(
+                                    Paragraph::new(i18n::text(cx, "duplicates.unknown_best", &[]))
+                                        .text_size(theme.text_size(TextSize::Sm))
+                                        .text_color(theme.colors.fg_muted),
+                                );
+                            }
+                            header
+                        })
+                        .child(member_strip)
                         .child(div().flex().gap_2().child(view_button).child(trash_button)),
                 );
             }
@@ -3930,7 +4348,7 @@ impl Siegu {
         cx.notify();
     }
 
-    fn settings_view(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn settings_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let weak_theme = cx.entity().downgrade();
         let weak_scan = cx.entity().downgrade();
         let weak_sync = cx.entity().downgrade();
@@ -3938,6 +4356,7 @@ impl Siegu {
         let weak_add_folder = cx.entity().downgrade();
         let weak_language = cx.entity().downgrade();
         let weak_map = cx.entity().downgrade();
+        let weak_maintenance = cx.entity().downgrade();
         let weak_map_url_input = self.map_tile_url_input.downgrade();
 
         let mut folder_rows = div().flex().flex_col().gap_2();
@@ -4321,6 +4740,110 @@ impl Siegu {
             );
         }
 
+        let host_storage = self.devices.iter().find(|device| device.host);
+        let cap_value = self.storage_cap_input.read(cx).text().trim().to_string();
+        let cap_valid = cap_value.parse::<u64>().map(|v| v > 0).unwrap_or(false);
+        let weak_save_cap = cx.entity().downgrade();
+        let storage_section = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(Heading::h3(i18n::text(cx, "settings.storage", &[])))
+            .child(
+                Paragraph::new(i18n::text(cx, "settings.storage_cap_desc", &[]))
+                    .text_size(theme.text_size(TextSize::Sm))
+                    .text_color(theme.colors.fg_muted),
+            )
+            .child(self.storage_cap_input.clone())
+            .children(host_storage.map(|device| {
+                let fraction = if device.storage_capacity > 0 {
+                    (device.storage_used as f64 / device.storage_capacity as f64).clamp(0.0, 1.0)
+                        as f32
+                } else {
+                    0.0
+                };
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .flex()
+                            .justify_between()
+                            .child(Paragraph::new(i18n::text(cx, "settings.storage_used", &[])))
+                            .child(Paragraph::new(format!(
+                                "{} / {}",
+                                human_bytes(device.storage_used),
+                                human_bytes(device.storage_capacity),
+                            ))),
+                    )
+                    .child(ProgressBar::new("settings-storage-used", fraction))
+                    .into_any_element()
+            }))
+            .child(
+                Button::new(
+                    "settings-save-storage-cap",
+                    i18n::text(cx, "common.save", &[]),
+                )
+                .icon(IconName::Check)
+                .disabled(!cap_valid)
+                .on_click(move |_, _, app| {
+                    persist_setting("max_storage_mb", &cap_value);
+                    if let Some(entity) = weak_save_cap.upgrade() {
+                        entity.update(app, |state, cx| {
+                            state.refresh_data();
+                            cx.notify();
+                        });
+                    }
+                }),
+            );
+
+        let maintenance_section = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(Heading::h3(i18n::text(cx, "settings.maintenance", &[])))
+            .child(
+                Paragraph::new(i18n::text(cx, "settings.cleanup_db_desc", &[]))
+                    .text_size(theme.text_size(TextSize::Sm))
+                    .text_color(theme.colors.fg_muted),
+            )
+            .child(
+                Button::new(
+                    "settings-clear-library",
+                    i18n::text(cx, "settings.clear", &[]),
+                )
+                .icon(IconName::Trash2)
+                .variant(ButtonVariant::Danger)
+                .on_click(move |_, _, app| {
+                    if let Some(entity) = weak_maintenance.upgrade() {
+                        entity.update(app, |state, cx| {
+                            state.maintenance_confirm = Some(false);
+                            cx.notify();
+                        });
+                    }
+                }),
+            );
+
+        let about_section = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(Heading::h3(i18n::text(
+                cx,
+                "settings_tour.about_title",
+                &[],
+            )))
+            .child(
+                Paragraph::new(i18n::text(cx, "settings_tour.about_desc", &[]))
+                    .text_size(theme.text_size(TextSize::Sm))
+                    .text_color(theme.colors.fg_muted),
+            )
+            .child(Paragraph::new(format!(
+                "Siegu {}",
+                env!("CARGO_PKG_VERSION")
+            )));
+
         let mut grid = PhotoGrid::new();
         for (idx, (label_key, value)) in self.data.settings.iter().enumerate() {
             grid = grid.child(
@@ -4343,8 +4866,87 @@ impl Siegu {
             .child(map_section)
             .child(language_section)
             .child(model_section)
+            .child(storage_section)
+            .child(maintenance_section)
+            .child(about_section)
             .children((!self.data.settings.is_empty()).then_some(grid))
             .into_any_element()
+    }
+
+    /// Wipe only indexed data. Original media files are never touched. The
+    /// Vue app gates this behind a two-step confirmation, so the GPUI shell
+    /// mirrors that flow instead of offering a one-click reset.
+    fn clear_library_data(&mut self, cx: &mut Context<Self>) {
+        let cleared = Services::with_config_dir(default_config_dir())
+            .maintenance()
+            .cleanup_database(true)
+            .unwrap_or(false);
+        self.maintenance_confirm = None;
+        let message = if cleared {
+            i18n::text(cx, "gpu.library_reset", &[]).to_string()
+        } else {
+            i18n::text(cx, "gpu.library_reset_failed", &[]).to_string()
+        };
+        self.refresh_data();
+        self.scan_status = ScanStatus {
+            phase: if cleared {
+                ScanPhase::Complete
+            } else {
+                ScanPhase::Failed
+            },
+            message,
+            current: 0,
+            total: 0,
+            files_found: 0,
+        };
+        cx.notify();
+    }
+
+    fn maintenance_dialogs(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let Some(confirming) = self.maintenance_confirm else {
+            return Vec::new();
+        };
+        let weak_close = cx.entity().downgrade();
+        let close = move |_: &mut Window, cx: &mut App| {
+            if let Some(entity) = weak_close.upgrade() {
+                entity.update(cx, |state, cx| {
+                    state.maintenance_confirm = None;
+                    cx.notify();
+                });
+            }
+        };
+        let weak_confirm = cx.entity().downgrade();
+        let key = if confirming {
+            "settings.clear_db_confirm"
+        } else {
+            "settings.clear_db_desc"
+        };
+        let action = if confirming {
+            i18n::text(cx, "settings.clear_db_are_you_sure", &[])
+        } else {
+            i18n::text(cx, "settings.clear", &[])
+        };
+        vec![ConfirmDialog::new(
+            "maintenance-clear-library",
+            i18n::text(cx, "settings.clear_db_title", &[]),
+            i18n::text(cx, key, &[]),
+            close,
+        )
+        .confirm(action)
+        .destructive()
+        .on_confirm(move |_, app| {
+            if let Some(entity) = weak_confirm.upgrade() {
+                entity.update(app, |state, cx| {
+                    if confirming {
+                        state.clear_library_data(cx);
+                    } else {
+                        state.maintenance_confirm = Some(true);
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .into_any_element()]
     }
 
     fn reload_devices(&mut self, cx: &mut Context<Self>) {
@@ -4462,6 +5064,23 @@ impl Siegu {
         let result = Services::with_config_dir(dir)
             .albums()
             .create(name)
+            .map(|_| ())
+            .map_err(|error| error.to_string());
+        let notice = Some(i18n::text(cx, "albums.created", &[]).to_string());
+        self.apply_album_result(result, notice, cx, true, true);
+    }
+
+    /// Persist the current search as a smart album. The rule is captured when
+    /// the dialog opens, so changing filters while typing does not silently
+    /// change what will be saved.
+    fn save_smart_album(&mut self, name: &str, rule: &PhotoFilter, cx: &mut Context<Self>) {
+        let dir = default_config_dir();
+        if !dir.join("siegu.db").exists() {
+            return;
+        }
+        let result = Services::with_config_dir(dir)
+            .albums()
+            .create_smart(name, rule, "smart")
             .map(|_| ())
             .map_err(|error| error.to_string());
         let notice = Some(i18n::text(cx, "albums.created", &[]).to_string());
@@ -5030,6 +5649,33 @@ impl Siegu {
                     if let Some(entity) = weak_submit.upgrade() {
                         let name = text.trim().to_string();
                         entity.update(app, |state, cx| state.create_album(&name, cx));
+                    }
+                })
+                .into_any_element()]
+            }
+            AlbumDialog::CreateSmart { field, rule } => {
+                let weak_submit = cx.entity().downgrade();
+                let name_required = i18n::text(cx, "albums.name_required", &[]);
+                vec![PromptDialog::new(
+                    "album-smart-create",
+                    i18n::text(cx, "search.save_as_album", &[]),
+                    &field,
+                    close,
+                )
+                .label(i18n::text(cx, "search.save_as_album_hint", &[]))
+                .submit(i18n::text(cx, "common.create", &[]))
+                .check(move |text| {
+                    if text.trim().is_empty() {
+                        Err(name_required.clone())
+                    } else {
+                        Ok(())
+                    }
+                })
+                .on_submit(move |text, _, app| {
+                    if let Some(entity) = weak_submit.upgrade() {
+                        let name = text.trim().to_string();
+                        let rule = rule.clone();
+                        entity.update(app, |state, cx| state.save_smart_album(&name, &rule, cx));
                     }
                 })
                 .into_any_element()]
@@ -6161,6 +6807,7 @@ fn load_library_rows() -> LibraryLoad {
             (album, thumbnail)
         })
         .collect();
+    let trash_count = services.library().trash_count().unwrap_or(0).max(0) as usize;
     LibraryLoad {
         total_photos: browse.total,
         date_groups: browse.groups,
@@ -6173,6 +6820,7 @@ fn load_library_rows() -> LibraryLoad {
         map_heat,
         map_routes,
         albums,
+        trash_count,
     }
 }
 
@@ -6218,6 +6866,7 @@ fn merge_library_load(data: &mut LibraryData, load: LibraryLoad) {
             thumbnail: thumbnail.map(StoredImage::into_source),
         })
         .collect();
+    data.trash_count = load.trash_count;
 }
 
 /// Synchronous reload used after a scan mutates the library.
@@ -6788,6 +7437,7 @@ impl Render for Siegu {
         } else {
             Vec::new()
         };
+        let maintenance_dialogs = self.maintenance_dialogs(cx);
 
         FocusScope::new(&self.focus)
             .root()
@@ -6861,6 +7511,7 @@ impl Render for Siegu {
             .children(device_dialogs)
             .children(person_dialogs)
             .children(album_dialogs)
+            .children(maintenance_dialogs)
     }
 }
 
@@ -7033,6 +7684,23 @@ fn main() {
                     })
                     .detach();
 
+                    let storage_cap_value = data
+                        .settings
+                        .iter()
+                        .find(|(key, _)| key == "max_storage_mb")
+                        .map(|(_, value)| value.clone())
+                        .filter(|value| value.parse::<u64>().unwrap_or(0) > 0)
+                        .unwrap_or_else(|| "10240".to_string());
+                    let storage_cap_input = cx.new(|cx| {
+                        let mut input = TextInput::new(window, cx)
+                            .label(i18n::text(cx, "settings.storage_cap_mb", &[]))
+                            .placeholder("10240");
+                        input.set_text(storage_cap_value, cx);
+                        input
+                    });
+                    cx.subscribe(&storage_cap_input, |_: &mut Siegu, _, _, cx| cx.notify())
+                        .detach();
+
                     let map_tile_url_input = cx.new(|cx| {
                         let mut input = TextInput::new(window, cx)
                             .label(i18n::text(cx, "settings.map_tile_url", &[]))
@@ -7093,6 +7761,7 @@ fn main() {
                         camera_input,
                         map_tile_url_input,
                         map_tile_key_input,
+                        storage_cap_input,
                         favorites_only: false,
                         videos_only: false,
                         search_filters: SearchFilterState::default(),
@@ -7119,6 +7788,7 @@ fn main() {
                         scan_abort: None,
                         duplicates: None,
                         duplicate_status: DuplicateStatus::default(),
+                        duplicate_keep: HashMap::new(),
                         devices: Vec::new(),
                         device_dialog: None,
                         device_error: None,
@@ -7126,6 +7796,11 @@ fn main() {
                         album_dialog: None,
                         album_error: None,
                         album_notice: None,
+                        maintenance_confirm: None,
+                        trash_open: false,
+                        trash_loading: false,
+                        trash_photos: Vec::new(),
+                        trash_error: None,
                         model_download: None,
                         model_notice: None,
                         data,

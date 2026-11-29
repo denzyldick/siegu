@@ -294,6 +294,12 @@ impl LibraryService {
         Ok(self.factory.open()?.restore_photo(id).is_ok())
     }
 
+    /// Permanently removes one trashed photo, matching `delete_photo_permanently`
+    /// in the legacy RPC surface.
+    pub fn delete_permanently(&self, id: &str) -> RuntimeResult<bool> {
+        Ok(self.factory.open()?.purge_photo(id).is_ok())
+    }
+
     pub fn empty_trash(&self) -> RuntimeResult<i64> {
         Ok(self.factory.open()?.empty_trash())
     }
@@ -1057,6 +1063,9 @@ mod tests {
         assert_eq!(library.trash_list(10).unwrap().len(), 1);
         assert!(library.restore("p0").unwrap());
         assert_eq!(library.trash_count().unwrap(), 0);
+        assert!(library.trash("p1").unwrap());
+        assert!(library.delete_permanently("p1").unwrap());
+        assert!(library.photo("p1").unwrap().is_none());
         assert_eq!(library.empty_trash().unwrap(), 0);
     }
 
