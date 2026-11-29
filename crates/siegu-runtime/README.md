@@ -129,5 +129,6 @@ merges rather than replaces the config map.
   duplicate, photo/trash, ML/indexing, license/model/scan config reads, device
   inventory, session state, sync setup, sync callback writes, CLIP backfill and
   maintenance commands delegate to runtime services; `src-tauri/src/commands`
-  no longer opens SQLite directly. Only the Vue event/RPC glue and the shell E2E
-  scripts remain client-specific or unavailable here).
+  no longer opens SQLite directly. Only the Vue event/RPC glue remains
+  client-specific. The face-grouping, sync and view-only shell E2E scripts all
+  pass locally against the release CLI).

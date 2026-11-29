@@ -47,9 +47,14 @@ whole rewrite.
   `docs/performance.md`. Measured: 171 ms for count + date-group query, <1 ms
   for virtual items and first thumbnail, 57,768 KiB RSS. The Vue/Tauri FPS
   baseline is not measured, so #69 stays open.
-- **Runtime seam** (#74–#79): scan, watch, typed services, config commands and
-  the media server/sync bridge now live in `siegu-runtime`; both clients keep
-  their existing event payloads and command surface.
+- **Runtime seam** (#74–#79): scan, watch, typed services, config commands, the
+  media server/sync bridge and CLIP duplicate backfill now live in
+  `siegu-runtime`; both clients keep their existing event payloads and command
+  surface. `src-tauri/src/commands` no longer opens SQLite directly.
+- **Shell E2E** (#79): all three scripts pass locally against the release CLI
+  with cached models — face grouping (one person for the portrait fixtures),
+  sync (byte-for-byte SHA-256 match over WebRTC) and view-only/RPC (manifest,
+  sync guard, restore pull, ro/rw share modes, album links).
 - **Validation:** `cargo fmt --all -- --check`, `cargo check --workspace`,
   core/runtime/ui/desktop/Tauri tests, translation parity, Prettier, TypeScript,
   ESLint and Vitest are all green on the local branch.
