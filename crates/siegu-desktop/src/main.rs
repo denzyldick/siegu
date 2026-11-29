@@ -4825,15 +4825,34 @@ impl Siegu {
                 }),
             );
 
+        let mut license_rows = div().flex().flex_col().gap_1();
+        for (name, license) in [
+            ("Vue.js", "MIT"),
+            ("Vuetify", "MIT"),
+            ("Vite", "MIT"),
+            ("TypeScript", "Apache-2.0"),
+            ("Tauri", "MIT OR Apache-2.0"),
+            ("ONNX Runtime", "MIT"),
+            ("Rust", "MIT OR Apache-2.0"),
+            ("FFmpeg", "LGPL-2.1+"),
+        ] {
+            license_rows = license_rows.child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .child(Paragraph::new(name))
+                    .child(
+                        Paragraph::new(license)
+                            .text_size(theme.text_size(TextSize::Sm))
+                            .text_color(theme.colors.fg_muted),
+                    ),
+            );
+        }
         let about_section = div()
             .flex()
             .flex_col()
             .gap_1()
-            .child(Heading::h3(i18n::text(
-                cx,
-                "settings_tour.about_title",
-                &[],
-            )))
+            .child(Heading::h3(i18n::text(cx, "about_title", &[])))
             .child(
                 Paragraph::new(i18n::text(cx, "settings_tour.about_desc", &[]))
                     .text_size(theme.text_size(TextSize::Sm))
@@ -4842,7 +4861,18 @@ impl Siegu {
             .child(Paragraph::new(format!(
                 "Siegu {}",
                 env!("CARGO_PKG_VERSION")
-            )));
+            )))
+            .child(Heading::h4(i18n::text(
+                cx,
+                "about_open_source_licenses",
+                &[],
+            )))
+            .child(
+                Paragraph::new(i18n::text(cx, "about_licenses_intro", &[]))
+                    .text_size(theme.text_size(TextSize::Sm))
+                    .text_color(theme.colors.fg_muted),
+            )
+            .child(license_rows);
 
         let mut grid = PhotoGrid::new();
         for (idx, (label_key, value)) in self.data.settings.iter().enumerate() {
