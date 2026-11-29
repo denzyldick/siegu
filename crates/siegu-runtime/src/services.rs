@@ -14,10 +14,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use siegu_core::database::{
-    Album, AlbumKind, AlbumSection, PersonWithFace, Photo, PhotoDateGroup, PhotoFilter,
+    Album, AlbumKind, AlbumSection, DayCount, PersonWithFace, Photo, PhotoDateGroup, PhotoFilter,
     SearchSuggestion, StoryCard,
 };
 use siegu_core::duplicates::{self, DuplicateGroupView, DuplicateStats, LibraryOverview};
+use siegu_core::library::{do_get_search_facets, SearchFacets};
 
 use crate::database::{DatabaseFactory, FileDatabaseFactory};
 use crate::error::RuntimeResult;
@@ -68,6 +69,10 @@ impl Services {
 
     pub fn suggestions(&self) -> SuggestionService {
         SuggestionService::new(Arc::clone(&self.factory))
+    }
+
+    pub fn search(&self) -> SearchService {
+        SearchService::new(Arc::clone(&self.factory))
     }
 }
 
@@ -342,6 +347,32 @@ impl SuggestionService {
     }
 }
 
+/// Search-page reads. `find_stories` and facets are also exposed through
+/// `LibraryService`; this service groups the whole search surface so Tauri and
+/// GPUI can share one implementation without returning JSON strings.
+#[derive(Clone)]
+pub struct SearchService {
+    factory: Arc<dyn DatabaseFactory>,
+}
+
+impl SearchService {
+    pub fn new(factory: Arc<dyn DatabaseFactory>) -> Self {
+        Self { factory }
+    }
+
+    pub fn stories(&self, query: &str, limit: usize) -> RuntimeResult<Vec<StoryCard>> {
+        Ok(self.factory.open()?.find_stories(query, limit))
+    }
+
+    pub fn facets(&self) -> RuntimeResult<SearchFacets> {
+        Ok(do_get_search_facets(&self.factory.open()?))
+    }
+
+    pub fn day_counts(&self, from: &str, to: &str) -> RuntimeResult<Vec<DayCount>> {
+        Ok(self.factory.open()?.get_day_counts(from, to))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -484,6 +515,21 @@ mod tests {
             0
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn search_service_returns_typed_stories_facets_and_day_counts() {
+        let (services, dir) = test_services("search");
+        let factory: Arc<dyn DatabaseFactory> = Arc::new(FileDatabaseFactory::new(&dir));
+        seed_photos(&factory, 2);
+
+        let search = services.search();
+        assert!(search.stories("", 5).unwrap().is_empty());
+        let facets = search.facets().unwrap();
+        assert_eq!(facets.stats.photos, 2);
+        let counts = search.day_counts("2026-05-01", "2026-05-31").unwrap();
+        assert_eq!(counts.len(), 2);
+        assert_eq!(counts[0].photos, 1);
     }
 
     #[test]

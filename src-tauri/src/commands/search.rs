@@ -1,5 +1,6 @@
-use crate::common::get_config_path;
-use crate::database;
+use crate::common::{debug_log, get_config_path};
+use crate::database::DayCount;
+use siegu_runtime::Services;
 
 // Business logic lives in siegu-core so CLI hosts and RPC guests run
 // the exact same functions as this app.
@@ -20,11 +21,21 @@ pub async fn find_stories(
     if path.is_empty() {
         return Ok("[]".to_string());
     }
-    let db = database::Database::new(&path);
-    Ok(
-        serde_json::to_string(&db.find_stories(&query, limit.unwrap_or(12)))
-            .unwrap_or_else(|_| "[]".to_string()),
-    )
+    let limit = limit.unwrap_or(12);
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.search().stories(&query, limit))
+        .await
+    {
+        Ok(Ok(stories)) => Ok(serde_json::to_string(&stories).unwrap_or_else(|_| "[]".to_string())),
+        Ok(Err(error)) => {
+            debug_log(format!("find_stories: {error}"));
+            Ok("[]".to_string())
+        }
+        Err(error) => {
+            debug_log(format!("find_stories task: {error}"));
+            Ok("[]".to_string())
+        }
+    }
 }
 
 #[tauri::command]
@@ -33,8 +44,18 @@ pub async fn search_facets(app: tauri::AppHandle) -> Result<String, String> {
     if path.is_empty() {
         return Ok("{}".to_string());
     }
-    let db = database::Database::new(&path);
-    Ok(serde_json::to_string(&do_get_search_facets(&db)).unwrap_or_else(|_| "{}".to_string()))
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.search().facets()).await {
+        Ok(Ok(facets)) => Ok(serde_json::to_string(&facets).unwrap_or_else(|_| "{}".to_string())),
+        Ok(Err(error)) => {
+            debug_log(format!("search_facets: {error}"));
+            Ok("{}".to_string())
+        }
+        Err(error) => {
+            debug_log(format!("search_facets task: {error}"));
+            Ok("{}".to_string())
+        }
+    }
 }
 
 /// Photo/video counts per calendar day inside a `YYYY-MM-DD` range, for the
@@ -44,13 +65,25 @@ pub async fn day_counts(
     app: tauri::AppHandle,
     from: String,
     to: String,
-) -> Result<Vec<database::DayCount>, String> {
+) -> Result<Vec<DayCount>, String> {
     let path = get_config_path(&app);
     if path.is_empty() {
         return Ok(Vec::new());
     }
-    let db = database::Database::new(&path);
-    Ok(db.get_day_counts(&from, &to))
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.search().day_counts(&from, &to))
+        .await
+    {
+        Ok(Ok(counts)) => Ok(counts),
+        Ok(Err(error)) => {
+            debug_log(format!("day_counts: {error}"));
+            Ok(Vec::new())
+        }
+        Err(error) => {
+            debug_log(format!("day_counts task: {error}"));
+            Ok(Vec::new())
+        }
+    }
 }
 
 #[cfg(test)]
