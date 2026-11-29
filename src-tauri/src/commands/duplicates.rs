@@ -2,8 +2,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 use tauri::Emitter;
 
-use crate::common::get_config_path;
+use crate::common::{debug_log, get_config_path};
 use crate::database;
+use siegu_runtime::Services;
 
 use siegu_core::duplicates::{
     detect_clip_with_backfill, duplicate_stats_from_views, library_overview, DuplicateGroupView,
@@ -148,17 +149,36 @@ pub async fn find_duplicates(
     if path.is_empty() {
         return Vec::new();
     }
-    let database = database::Database::new(&path);
     let include_clip = include_clip.unwrap_or(false);
+    if !include_clip {
+        let services = Services::with_config_dir(path);
+        return match tauri::async_runtime::spawn_blocking(move || {
+            services.duplicates().groups(false, false)
+        })
+        .await
+        {
+            Ok(Ok(views)) => views,
+            Ok(Err(error)) => {
+                debug_log(format!("find_duplicates: {error}"));
+                Vec::new()
+            }
+            Err(error) => {
+                debug_log(format!("find_duplicates task: {error}"));
+                Vec::new()
+            }
+        };
+    }
+
+    // CLIP backfill needs the model and config from this exact config path;
+    // the runtime service covers the exact/perceptual pass above.
+    let database = database::Database::new(&path);
     let include_videos = include_videos.unwrap_or(false);
     let mut views = siegu_core::duplicates::detect_all_view(&database, false, false);
-    if include_clip {
-        let config = database.get_state();
-        if let Some(model) = siegu_core::ml_engine::models::load_clip_visual_only(&path, &config) {
-            let (clip_views, _) =
-                detect_clip_with_backfill(&database, &model, include_videos, &mut |_, _, _| {});
-            views.extend(clip_views);
-        }
+    let config = database.get_state();
+    if let Some(model) = siegu_core::ml_engine::models::load_clip_visual_only(&path, &config) {
+        let (clip_views, _) =
+            detect_clip_with_backfill(&database, &model, include_videos, &mut |_, _, _| {});
+        views.extend(clip_views);
     }
     views
 }
@@ -173,12 +193,24 @@ pub async fn duplicate_stats(
     if path.is_empty() {
         return Default::default();
     }
-    let database = database::Database::new(&path);
-    siegu_core::duplicates::duplicate_stats(
-        &database,
-        include_clip.unwrap_or(false),
-        include_videos.unwrap_or(false),
-    )
+    let include_clip = include_clip.unwrap_or(false);
+    let include_videos = include_videos.unwrap_or(false);
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || {
+        services.duplicates().stats(include_clip, include_videos)
+    })
+    .await
+    {
+        Ok(Ok(stats)) => stats,
+        Ok(Err(error)) => {
+            debug_log(format!("duplicate_stats: {error}"));
+            Default::default()
+        }
+        Err(error) => {
+            debug_log(format!("duplicate_stats task: {error}"));
+            Default::default()
+        }
+    }
 }
 
 #[tauri::command]
@@ -187,12 +219,18 @@ pub async fn trash_duplicate_members(app: tauri::AppHandle, ids: Vec<String>) ->
     if path.is_empty() {
         return Vec::new();
     }
-    let database = database::Database::new(&path);
-    let mut trashed = Vec::new();
-    for id in &ids {
-        if database.trash_photo(id).is_ok() {
-            trashed.push(id.clone());
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.duplicates().trash_members(&ids))
+        .await
+    {
+        Ok(Ok(trashed)) => trashed,
+        Ok(Err(error)) => {
+            debug_log(format!("trash_duplicate_members: {error}"));
+            Vec::new()
+        }
+        Err(error) => {
+            debug_log(format!("trash_duplicate_members task: {error}"));
+            Vec::new()
         }
     }
-    trashed
 }

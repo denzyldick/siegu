@@ -241,6 +241,16 @@ impl DuplicatesService {
             include_videos,
         ))
     }
+
+    /// Trash explicitly selected photo ids and report which ones succeeded.
+    pub fn trash_members(&self, ids: &[String]) -> RuntimeResult<Vec<String>> {
+        let db = self.factory.open()?;
+        Ok(ids
+            .iter()
+            .filter(|id| db.trash_photo(id).is_ok())
+            .cloned()
+            .collect())
+    }
 }
 
 #[derive(Clone)]
@@ -590,6 +600,39 @@ mod tests {
             0
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn duplicates_service_keeps_legacy_trash_result() {
+        let (services, dir) = test_services("dup-trash");
+        let factory: Arc<dyn DatabaseFactory> = Arc::new(FileDatabaseFactory::new(&dir));
+        seed_photos(&factory, 2);
+
+        let trashed = services
+            .duplicates()
+            .trash_members(&["p0".to_string(), "missing".to_string()])
+            .unwrap();
+        // `trash_photo` treats a missing id as success; keep that legacy shape.
+        assert_eq!(trashed, vec!["p0", "missing"]);
+        let db = factory.open().unwrap();
+        let trashed_p0: bool = db
+            .connection
+            .query_row(
+                "SELECT deleted_at IS NOT NULL FROM photo WHERE id = 'p0'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let trashed_p1: bool = db
+            .connection
+            .query_row(
+                "SELECT deleted_at IS NOT NULL FROM photo WHERE id = 'p1'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(trashed_p0);
+        assert!(!trashed_p1);
     }
 
     #[test]
