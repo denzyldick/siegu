@@ -340,6 +340,40 @@ pub fn do_get_location_names(db: &Database) -> Vec<String> {
     names
 }
 
+/// Fill `place_id` for photos that already have coordinates. Returns the
+/// number of photos resolved, matching the Tauri command's progress message.
+#[allow(dead_code)]
+pub fn do_resolve_photo_locations(db: &Database) -> usize {
+    let sql = "SELECT id, latitude, longitude FROM photo WHERE (latitude != 0.0 OR longitude != 0.0) AND place_id IS NULL";
+    let mut resolved = 0usize;
+    if let Ok(mut stmt) = db.connection.prepare(sql) {
+        if let Ok(rows) = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, f64>(1).unwrap_or(0.0),
+                row.get::<_, f64>(2).unwrap_or(0.0),
+            ))
+        }) {
+            for row in rows.flatten() {
+                let (id, lat, lon) = row;
+                if let Some((city, country)) = crate::geocode::find_nearest_city(lat, lon) {
+                    let location_name = format!("{}, {}", city, country);
+                    let _ = db.connection.execute(
+                        "INSERT INTO place (name) VALUES (?1) ON CONFLICT(name) DO NOTHING",
+                        rusqlite::params![location_name],
+                    );
+                    let _ = db.connection.execute(
+                        "UPDATE photo SET place_id = (SELECT id FROM place WHERE name = ?2) WHERE id = ?1",
+                        rusqlite::params![id, location_name],
+                    );
+                    resolved += 1;
+                }
+            }
+        }
+    }
+    resolved
+}
+
 /// Delete a single face row by id. Silent on a nonexistent id (matches the
 /// desktop behavior; the caller is expected to have looked the face up first).
 pub fn do_delete_face(db: &Database, face_id: &str) {

@@ -3911,26 +3911,35 @@ impl Database {
             let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
             rows.flatten().collect()
         };
-        // Single atomic transaction: concurrent writers either land before
-        // this begins (and are wiped with everything else) or wait until it
-        // commits. VACUUM cannot run inside a transaction, so it follows.
-        self.connection.execute_batch("BEGIN IMMEDIATE")?;
+        // Tables are deleted in schema order, which is not dependency order
+        // (photos reference places, faces reference people, and so on). The
+        // scan guard already serializes writers, so suspend FK enforcement for
+        // this one wipe and restore it before returning.
+        self.connection.pragma_update(None, "foreign_keys", "OFF")?;
         let result = (|| {
-            for table in &tables {
-                self.connection
-                    .execute(&format!("DELETE FROM \"{table}\""), [])?;
+            // Single atomic transaction: concurrent writers either land before
+            // this begins (and are wiped with everything else) or wait until it
+            // commits. VACUUM cannot run inside a transaction, so it follows.
+            self.connection.execute_batch("BEGIN IMMEDIATE")?;
+            let deletes = (|| {
+                for table in &tables {
+                    self.connection
+                        .execute(&format!("DELETE FROM \"{table}\""), [])?;
+                }
+                Ok(())
+            })();
+            match deletes {
+                Ok(()) => self.connection.execute_batch("COMMIT")?,
+                Err(e) => {
+                    let _ = self.connection.execute_batch("ROLLBACK");
+                    return Err(e);
+                }
             }
+            self.connection.execute("VACUUM", [])?;
             Ok(())
         })();
-        match result {
-            Ok(()) => self.connection.execute_batch("COMMIT")?,
-            Err(e) => {
-                let _ = self.connection.execute_batch("ROLLBACK");
-                return Err(e);
-            }
-        }
-        self.connection.execute("VACUUM", [])?;
-        Ok(())
+        let restored = self.connection.pragma_update(None, "foreign_keys", "ON");
+        result.and(restored)
     }
 
     /// Merge all faces from `from_id` into `to_id`, then delete the source person.
@@ -6539,6 +6548,25 @@ mod tests {
         let (photos, videos) = db.get_media_counts();
         assert!(photos >= 0);
         assert!(videos >= 0);
+    }
+
+    #[test]
+    fn wipe_all_data_succeeds_with_foreign_key_references() {
+        let db = test_db();
+        insert_trip_photo(
+            &db,
+            "p1",
+            "2026-01-01",
+            Some("Paris, France"),
+            Some((48.8566, 2.3522)),
+            0.5,
+        );
+        assert!(db.has_any_photos());
+
+        db.wipe_all_data().unwrap();
+
+        assert!(!db.has_any_photos());
+        assert!(db.list_directories().is_empty());
     }
 
     #[test]

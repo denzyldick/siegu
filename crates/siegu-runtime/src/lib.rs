@@ -45,8 +45,8 @@ pub use scan::{
 };
 pub use services::{
     AlbumService, ConfigService, DirectoryService, DuplicatesService, LibraryBrowse,
-    LibraryService, ModelService, PeopleService, SearchService, Services, StorageService,
-    SuggestionService,
+    LibraryService, MaintenanceService, ModelService, PeopleService, SearchService, Services,
+    StorageService, SuggestionService,
 };
 pub use sync_bridge::SyncBridge;
 pub use watch::{

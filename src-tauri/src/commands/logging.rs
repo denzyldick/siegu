@@ -1,7 +1,8 @@
-use crate::common::{emit_log, get_config_path};
-use crate::database;
+use crate::common::{debug_log, emit_log, get_config_path};
+#[cfg(test)]
 use crate::database::Database;
 use crate::log::{self, LogEntry};
+use siegu_runtime::Services;
 use tauri::Manager;
 
 /// Pure business logic — testable without Tauri.
@@ -14,12 +15,14 @@ pub fn do_clear_logs() {
     log::clear_logs();
 }
 
-/// Pure business logic — testable without Tauri.
+/// Legacy pure helpers, retained for the command tests. Production reads and
+/// writes go through `MaintenanceService`, so the logic lives in the runtime.
+#[cfg(test)]
 pub fn do_get_last_scan_time(db: &Database) -> String {
     db.get_last_scan_time().unwrap_or("Never".to_string())
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_cleanup_database(db: &Database, confirm: bool) -> bool {
     if !confirm {
         return false;
@@ -41,39 +44,7 @@ fn hold_scan_guard(app: &tauri::AppHandle) -> Option<siegu_core::scanner::ScanSe
     None
 }
 
-/// Pure business logic — testable without Tauri.
-pub fn do_resolve_photo_locations(db: &Database) -> usize {
-    let sql = "SELECT id, latitude, longitude FROM photo WHERE (latitude != 0.0 OR longitude != 0.0) AND place_id IS NULL";
-    let mut resolved = 0usize;
-    if let Ok(mut stmt) = db.connection.prepare(sql) {
-        if let Ok(rows) = stmt.query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, f64>(1).unwrap_or(0.0),
-                row.get::<_, f64>(2).unwrap_or(0.0),
-            ))
-        }) {
-            for row in rows.flatten() {
-                let (id, lat, lon) = row;
-                if let Some((city, country)) = siegu_core::geocode::find_nearest_city(lat, lon) {
-                    let location_name = format!("{}, {}", city, country);
-                    let _ = db.connection.execute(
-                        "INSERT INTO place (name) VALUES (?1) ON CONFLICT(name) DO NOTHING",
-                        rusqlite::params![location_name],
-                    );
-                    let _ = db.connection.execute(
-                        "UPDATE photo SET place_id = (SELECT id FROM place WHERE name = ?2) WHERE id = ?1",
-                        rusqlite::params![id, location_name],
-                    );
-                    resolved += 1;
-                }
-            }
-        }
-    }
-    resolved
-}
-
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_get_location_names(db: &Database) -> Vec<String> {
     siegu_core::library::do_get_location_names(db)
 }
@@ -84,8 +55,16 @@ pub async fn get_last_scan_time(app: tauri::AppHandle) -> String {
     if path.is_empty() {
         return "Never".to_string();
     }
-    let database = database::Database::new(&path);
-    do_get_last_scan_time(&database)
+    match Services::with_config_dir(path)
+        .maintenance()
+        .last_scan_time()
+    {
+        Ok(timestamp) => timestamp,
+        Err(error) => {
+            debug_log(format!("get_last_scan_time: {error}"));
+            "Never".to_string()
+        }
+    }
 }
 
 #[tauri::command]
@@ -102,8 +81,13 @@ pub async fn cleanup_database(app: tauri::AppHandle, confirm: bool) {
         );
         return;
     };
-    let database = database::Database::new(&path);
-    do_cleanup_database(&database, confirm);
+    match Services::with_config_dir(path)
+        .maintenance()
+        .cleanup_database(confirm)
+    {
+        Ok(_) => {}
+        Err(error) => debug_log(format!("cleanup_database: {error}")),
+    }
 }
 
 #[tauri::command]
@@ -122,12 +106,12 @@ pub async fn resolve_photo_locations(app: tauri::AppHandle) -> Result<(), String
     if path.is_empty() {
         return Err("Config path empty".to_string());
     }
-    let resolved = tauri::async_runtime::spawn_blocking(move || {
-        let db = database::Database::new(&path);
-        do_resolve_photo_locations(&db)
-    })
-    .await
-    .map_err(|e| e.to_string())?;
+    let maintenance = Services::with_config_dir(path).maintenance();
+    let resolved =
+        tauri::async_runtime::spawn_blocking(move || maintenance.resolve_photo_locations())
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
     emit_log(&app, format!("Found places for {resolved} photos."));
     Ok(())
 }
@@ -138,8 +122,16 @@ pub async fn get_location_names(app: tauri::AppHandle) -> Vec<String> {
     if path.is_empty() {
         return Vec::new();
     }
-    let db = database::Database::new(&path);
-    do_get_location_names(&db)
+    match Services::with_config_dir(path)
+        .maintenance()
+        .location_names()
+    {
+        Ok(names) => names,
+        Err(error) => {
+            debug_log(format!("get_location_names: {error}"));
+            Vec::new()
+        }
+    }
 }
 
 #[cfg(test)]

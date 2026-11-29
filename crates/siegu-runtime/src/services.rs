@@ -18,7 +18,10 @@ use siegu_core::database::{
     SearchSuggestion, StoryCard,
 };
 use siegu_core::duplicates::{self, DuplicateGroupView, DuplicateStats, LibraryOverview};
-use siegu_core::library::{do_get_search_facets, do_get_unindexed_count, SearchFacets};
+use siegu_core::library::{
+    do_get_location_names, do_get_search_facets, do_get_unindexed_count,
+    do_resolve_photo_locations, SearchFacets,
+};
 
 use crate::database::{DatabaseFactory, FileDatabaseFactory};
 use crate::error::RuntimeResult;
@@ -77,6 +80,10 @@ impl Services {
 
     pub fn models(&self) -> ModelService {
         ModelService::new(Arc::clone(&self.factory))
+    }
+
+    pub fn maintenance(&self) -> MaintenanceService {
+        MaintenanceService::new(Arc::clone(&self.factory))
     }
 }
 
@@ -405,6 +412,42 @@ impl ModelService {
     }
 }
 
+/// Library maintenance helpers that used to be Tauri-only. UI concerns such as
+/// the scan guard and user-facing log lines stay in the client.
+#[derive(Clone)]
+pub struct MaintenanceService {
+    factory: Arc<dyn DatabaseFactory>,
+}
+
+impl MaintenanceService {
+    pub fn new(factory: Arc<dyn DatabaseFactory>) -> Self {
+        Self { factory }
+    }
+
+    pub fn last_scan_time(&self) -> RuntimeResult<String> {
+        Ok(self
+            .factory
+            .open()?
+            .get_last_scan_time()
+            .unwrap_or_else(|| "Never".to_string()))
+    }
+
+    pub fn cleanup_database(&self, confirm: bool) -> RuntimeResult<bool> {
+        if !confirm {
+            return Ok(false);
+        }
+        Ok(self.factory.open()?.wipe_all_data().is_ok())
+    }
+
+    pub fn location_names(&self) -> RuntimeResult<Vec<String>> {
+        Ok(do_get_location_names(&self.factory.open()?))
+    }
+
+    pub fn resolve_photo_locations(&self) -> RuntimeResult<usize> {
+        Ok(do_resolve_photo_locations(&self.factory.open()?))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -547,6 +590,32 @@ mod tests {
             0
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn maintenance_service_resolves_places_and_cleans_up() {
+        let (services, dir) = test_services("maintenance");
+        let factory: Arc<dyn DatabaseFactory> = Arc::new(FileDatabaseFactory::new(&dir));
+        let db = factory.open().unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO photo (id, location, created, encoded, latitude, longitude) \
+                 VALUES ('geo', '/geo.jpg', '2026-01-01', '', 40.7128, -74.0060)",
+                (),
+            )
+            .unwrap();
+        drop(db);
+
+        let maintenance = services.maintenance();
+        assert_eq!(maintenance.last_scan_time().unwrap(), "Never");
+        assert!(!maintenance.cleanup_database(false).unwrap());
+        assert_eq!(maintenance.resolve_photo_locations().unwrap(), 1);
+        let names = maintenance.location_names().unwrap();
+        assert_eq!(names.len(), 1);
+        assert!(names[0].contains("New York"));
+
+        assert!(maintenance.cleanup_database(true).unwrap());
+        assert!(maintenance.location_names().unwrap().is_empty());
     }
 
     #[test]
