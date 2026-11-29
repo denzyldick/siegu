@@ -715,6 +715,13 @@ enum ModelDownloadState {
     },
 }
 
+/// Only an in-flight download occupies the single download slot. A finished or
+/// failed attempt keeps its status/notice visible but must not block the next
+/// model from being downloaded.
+fn model_download_busy(state: &Option<ModelDownloadState>) -> bool {
+    matches!(state, Some(ModelDownloadState::Running { .. }))
+}
+
 #[derive(Debug)]
 enum ModelDownloadMessage {
     Progress { done: u64, total: u64 },
@@ -3824,7 +3831,7 @@ impl Siegu {
     }
 
     fn start_model_download(&mut self, model: String, cx: &mut Context<Self>) {
-        if self.model_download.is_some() {
+        if model_download_busy(&self.model_download) {
             return;
         }
         let dir = default_config_dir();
@@ -4213,7 +4220,7 @@ impl Siegu {
                     i18n::text(cx, "settings.download", &[]),
                 )
                 .icon(IconName::Sparkles)
-                .disabled(blocked || self.model_download.is_some())
+                .disabled(blocked || model_download_busy(&self.model_download))
                 .on_click(move |_, _, cx| {
                     if let Some(entity) = weak_download.upgrade() {
                         let id = id.clone();
@@ -7673,6 +7680,27 @@ mod tests {
             }
             other => panic!("expected a failure, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn finished_or_failed_model_download_does_not_block_the_next_one() {
+        let running = Some(ModelDownloadState::Running {
+            model: "clip".to_string(),
+            done: 1,
+            total: 2,
+        });
+        let finished = Some(ModelDownloadState::Finished {
+            model: "clip".to_string(),
+        });
+        let failed = Some(ModelDownloadState::Failed {
+            model: "clip".to_string(),
+            message: "boom".to_string(),
+        });
+
+        assert!(model_download_busy(&running));
+        assert!(!model_download_busy(&finished));
+        assert!(!model_download_busy(&failed));
+        assert!(!model_download_busy(&None));
     }
 
     #[test]
