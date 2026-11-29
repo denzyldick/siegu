@@ -24,7 +24,7 @@ use siegu_core::library::{
 };
 
 use crate::database::{DatabaseFactory, FileDatabaseFactory};
-use crate::error::RuntimeResult;
+use crate::error::{RuntimeError, RuntimeResult};
 
 /// One shared factory; cloning an aggregator never clones a SQLite handle.
 #[derive(Clone)]
@@ -173,12 +173,80 @@ impl AlbumService {
         Ok(self.factory.open()?.list_albums_by_kind(kind))
     }
 
+    pub fn by_id(&self, id: &str) -> RuntimeResult<Option<Album>> {
+        Ok(self.factory.open()?.get_album(id))
+    }
+
     pub fn sections(&self) -> RuntimeResult<Vec<AlbumSection>> {
         Ok(self.factory.open()?.get_album_sections())
     }
 
     pub fn contents(&self, id: &str, offset: usize, limit: usize) -> RuntimeResult<Vec<Photo>> {
         Ok(self.factory.open()?.get_album_contents(id, offset, limit))
+    }
+
+    pub fn create(&self, name: &str) -> RuntimeResult<Album> {
+        self.factory
+            .open()?
+            .create_album(name)
+            .map_err(RuntimeError::other)
+    }
+
+    pub fn create_smart(&self, name: &str, rule: &PhotoFilter, kind: &str) -> RuntimeResult<Album> {
+        self.factory
+            .open()?
+            .create_smart_album(name, rule, AlbumKind::parse(kind))
+            .map_err(RuntimeError::other)
+    }
+
+    pub fn update_rule(&self, id: &str, rule: &PhotoFilter) -> RuntimeResult<()> {
+        self.factory
+            .open()?
+            .update_smart_album_rule(id, rule)
+            .map_err(RuntimeError::other)
+    }
+
+    pub fn rename(&self, id: &str, name: &str) -> RuntimeResult<()> {
+        self.factory
+            .open()?
+            .rename_album(id, name)
+            .map_err(RuntimeError::other)
+    }
+
+    pub fn delete(&self, id: &str) -> RuntimeResult<()> {
+        self.factory
+            .open()?
+            .delete_album(id)
+            .map_err(RuntimeError::other)
+    }
+
+    pub fn clear_dismissed_trips(&self) -> RuntimeResult<i64> {
+        Ok(self.factory.open()?.clear_dismissed_trips())
+    }
+
+    pub fn sync_trips(&self) -> RuntimeResult<i64> {
+        Ok(self.factory.open()?.sync_trips())
+    }
+
+    pub fn add_items(&self, id: &str, photo_ids: &[String]) -> RuntimeResult<()> {
+        self.factory
+            .open()?
+            .add_album_items(id, photo_ids)
+            .map_err(RuntimeError::other)
+    }
+
+    pub fn remove_items(&self, id: &str, photo_ids: &[String]) -> RuntimeResult<()> {
+        self.factory
+            .open()?
+            .remove_album_items(id, photo_ids)
+            .map_err(RuntimeError::other)
+    }
+
+    pub fn reorder(&self, id: &str, ordered_ids: &[String]) -> RuntimeResult<()> {
+        self.factory
+            .open()?
+            .reorder_album(id, ordered_ids)
+            .map_err(RuntimeError::other)
     }
 }
 
@@ -521,6 +589,43 @@ mod tests {
         assert_eq!(services.library().photo("p1").unwrap().unwrap().id, "p1");
         assert!(services.library().photo("missing").unwrap().is_none());
         assert!(services.library().stories("", 5).unwrap().is_empty());
+    }
+
+    #[test]
+    fn album_service_keeps_write_and_trip_semantics() {
+        let (services, dir) = test_services("album-writes");
+        let factory: Arc<dyn DatabaseFactory> = Arc::new(FileDatabaseFactory::new(&dir));
+        seed_photos(&factory, 2);
+
+        let albums = services.albums();
+        let album = albums.create("Manual").unwrap();
+        assert_eq!(albums.by_id(&album.id).unwrap().unwrap().name, "Manual");
+
+        let ids = vec!["p0".to_string(), "p1".to_string()];
+        albums.add_items(&album.id, &ids).unwrap();
+        assert_eq!(albums.contents(&album.id, 0, 10).unwrap().len(), 2);
+        albums
+            .reorder(&album.id, &["p1".to_string(), "p0".to_string()])
+            .unwrap();
+        albums.remove_items(&album.id, &["p1".to_string()]).unwrap();
+        assert_eq!(albums.contents(&album.id, 0, 10).unwrap().len(), 1);
+
+        albums.rename(&album.id, "Renamed").unwrap();
+        assert_eq!(albums.by_id(&album.id).unwrap().unwrap().name, "Renamed");
+
+        let smart = albums
+            .create_smart("Smart", &PhotoFilter::default(), "smart")
+            .unwrap();
+        assert_eq!(smart.kind, AlbumKind::Smart);
+        albums
+            .update_rule(&smart.id, &PhotoFilter::default())
+            .unwrap();
+
+        assert_eq!(albums.clear_dismissed_trips().unwrap(), 0);
+        assert_eq!(albums.sync_trips().unwrap(), 0);
+
+        albums.delete(&album.id).unwrap();
+        assert!(albums.by_id(&album.id).unwrap().is_none());
     }
 
     #[test]

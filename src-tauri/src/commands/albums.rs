@@ -1,13 +1,16 @@
-use crate::common::get_config_path;
+use crate::common::{debug_log, get_config_path};
 use crate::database;
-use crate::database::{Album, AlbumKind, Database, Photo, PhotoFilter};
+use crate::database::PhotoFilter;
+#[cfg(test)]
+use crate::database::{Album, AlbumKind, Database, Photo};
+use siegu_runtime::Services;
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_create_album(db: &Database, name: &str) -> Result<Album, String> {
     db.create_album(name)
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_create_smart_album(
     db: &Database,
     name: &str,
@@ -17,7 +20,7 @@ pub fn do_create_smart_album(
     db.create_smart_album(name, rule, AlbumKind::parse(kind))
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_update_smart_album_rule(
     db: &Database,
     album_id: &str,
@@ -26,37 +29,37 @@ pub fn do_update_smart_album_rule(
     db.update_smart_album_rule(album_id, rule)
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_get_album_sections(db: &Database) -> Vec<database::AlbumSection> {
     db.get_album_sections()
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_rename_album(db: &Database, album_id: &str, name: &str) -> Result<(), String> {
     db.rename_album(album_id, name)
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_delete_album(db: &Database, album_id: &str) -> Result<(), String> {
     db.delete_album(album_id)
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_clear_dismissed_trips(db: &Database) -> i64 {
     db.clear_dismissed_trips()
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_list_albums(db: &Database) -> Vec<Album> {
     db.list_albums()
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_get_album(db: &Database, album_id: &str) -> Option<Album> {
     db.get_album(album_id)
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_add_album_items(
     db: &Database,
     album_id: &str,
@@ -65,7 +68,7 @@ pub fn do_add_album_items(
     db.add_album_items(album_id, photo_ids)
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_remove_album_items(
     db: &Database,
     album_id: &str,
@@ -74,7 +77,7 @@ pub fn do_remove_album_items(
     db.remove_album_items(album_id, photo_ids)
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_reorder_album(
     db: &Database,
     album_id: &str,
@@ -83,7 +86,7 @@ pub fn do_reorder_album(
     db.reorder_album(album_id, ordered_ids)
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_get_album_contents(
     db: &Database,
     album_id: &str,
@@ -99,9 +102,12 @@ pub async fn create_album(app: tauri::AppHandle, name: String) -> Result<String,
     if path.is_empty() {
         return Err("No config path".to_string());
     }
-    let db = database::Database::new(&path);
-    let album = do_create_album(&db, &name)?;
-    serde_json::to_string(&album).map_err(|e| e.to_string())
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.albums().create(&name)).await {
+        Ok(Ok(album)) => serde_json::to_string(&album).map_err(|e| e.to_string()),
+        Ok(Err(error)) => Err(error.to_string()),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 #[tauri::command]
@@ -116,9 +122,16 @@ pub async fn create_smart_album(
         return Err("No config path".to_string());
     }
     let rule = serde_json::from_str::<PhotoFilter>(&rule).map_err(|e| e.to_string())?;
-    let db = database::Database::new(&path);
-    let album = do_create_smart_album(&db, &name, &rule, &kind)?;
-    serde_json::to_string(&album).map_err(|e| e.to_string())
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || {
+        services.albums().create_smart(&name, &rule, &kind)
+    })
+    .await
+    {
+        Ok(Ok(album)) => serde_json::to_string(&album).map_err(|e| e.to_string()),
+        Ok(Err(error)) => Err(error.to_string()),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 #[tauri::command]
@@ -132,8 +145,16 @@ pub async fn update_smart_album_rule(
         return Err("No config path".to_string());
     }
     let rule = serde_json::from_str::<PhotoFilter>(&rule).map_err(|e| e.to_string())?;
-    let db = database::Database::new(&path);
-    do_update_smart_album_rule(&db, &album_id, &rule)
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || {
+        services.albums().update_rule(&album_id, &rule)
+    })
+    .await
+    {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => Err(error.to_string()),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 #[tauri::command]
@@ -142,8 +163,18 @@ pub async fn get_album_sections(app: tauri::AppHandle) -> String {
     if path.is_empty() {
         return "[]".to_string();
     }
-    let db = database::Database::new(&path);
-    serde_json::to_string(&do_get_album_sections(&db)).unwrap_or("[]".to_string())
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.albums().sections()).await {
+        Ok(Ok(sections)) => serde_json::to_string(&sections).unwrap_or_else(|_| "[]".to_string()),
+        Ok(Err(error)) => {
+            debug_log(format!("get_album_sections: {error}"));
+            "[]".to_string()
+        }
+        Err(error) => {
+            debug_log(format!("get_album_sections task: {error}"));
+            "[]".to_string()
+        }
+    }
 }
 
 #[tauri::command]
@@ -156,8 +187,14 @@ pub async fn rename_album(
     if path.is_empty() {
         return Err("No config path".to_string());
     }
-    let db = database::Database::new(&path);
-    do_rename_album(&db, &album_id, &name)
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.albums().rename(&album_id, &name))
+        .await
+    {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => Err(error.to_string()),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 #[tauri::command]
@@ -166,8 +203,12 @@ pub async fn delete_album(app: tauri::AppHandle, album_id: String) -> Result<(),
     if path.is_empty() {
         return Err("No config path".to_string());
     }
-    let db = database::Database::new(&path);
-    do_delete_album(&db, &album_id)
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.albums().delete(&album_id)).await {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => Err(error.to_string()),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 #[tauri::command]
@@ -176,8 +217,20 @@ pub async fn clear_dismissed_trips(app: tauri::AppHandle) -> i64 {
     if path.is_empty() {
         return 0;
     }
-    let db = database::Database::new(&path);
-    do_clear_dismissed_trips(&db)
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.albums().clear_dismissed_trips())
+        .await
+    {
+        Ok(Ok(count)) => count,
+        Ok(Err(error)) => {
+            debug_log(format!("clear_dismissed_trips: {error}"));
+            0
+        }
+        Err(error) => {
+            debug_log(format!("clear_dismissed_trips task: {error}"));
+            0
+        }
+    }
 }
 
 /// Recompute trip albums from photo timestamps (manual trigger).
@@ -187,8 +240,18 @@ pub async fn sync_trips(app: tauri::AppHandle) -> i64 {
     if path.is_empty() {
         return 0;
     }
-    let db = database::Database::new(&path);
-    db.sync_trips()
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.albums().sync_trips()).await {
+        Ok(Ok(count)) => count,
+        Ok(Err(error)) => {
+            debug_log(format!("sync_trips: {error}"));
+            0
+        }
+        Err(error) => {
+            debug_log(format!("sync_trips task: {error}"));
+            0
+        }
+    }
 }
 
 #[tauri::command]
@@ -197,8 +260,18 @@ pub async fn list_albums(app: tauri::AppHandle) -> String {
     if path.is_empty() {
         return "[]".to_string();
     }
-    let db = database::Database::new(&path);
-    serde_json::to_string(&do_list_albums(&db)).unwrap_or("[]".to_string())
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.albums().list()).await {
+        Ok(Ok(albums)) => serde_json::to_string(&albums).unwrap_or_else(|_| "[]".to_string()),
+        Ok(Err(error)) => {
+            debug_log(format!("list_albums: {error}"));
+            "[]".to_string()
+        }
+        Err(error) => {
+            debug_log(format!("list_albums task: {error}"));
+            "[]".to_string()
+        }
+    }
 }
 
 #[tauri::command]
@@ -207,10 +280,18 @@ pub async fn get_album(app: tauri::AppHandle, album_id: String) -> String {
     if path.is_empty() {
         return "null".to_string();
     }
-    let db = database::Database::new(&path);
-    match do_get_album(&db, &album_id) {
-        Some(album) => serde_json::to_string(&album).unwrap_or("null".to_string()),
-        None => "null".to_string(),
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.albums().by_id(&album_id)).await {
+        Ok(Ok(Some(album))) => serde_json::to_string(&album).unwrap_or_else(|_| "null".to_string()),
+        Ok(Ok(None)) => "null".to_string(),
+        Ok(Err(error)) => {
+            debug_log(format!("get_album: {error}"));
+            "null".to_string()
+        }
+        Err(error) => {
+            debug_log(format!("get_album task: {error}"));
+            "null".to_string()
+        }
     }
 }
 
@@ -224,8 +305,16 @@ pub async fn add_album_items(
     if path.is_empty() {
         return Err("No config path".to_string());
     }
-    let db = database::Database::new(&path);
-    do_add_album_items(&db, &album_id, &photo_ids)
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || {
+        services.albums().add_items(&album_id, &photo_ids)
+    })
+    .await
+    {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => Err(error.to_string()),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 #[tauri::command]
@@ -238,8 +327,16 @@ pub async fn remove_album_items(
     if path.is_empty() {
         return Err("No config path".to_string());
     }
-    let db = database::Database::new(&path);
-    do_remove_album_items(&db, &album_id, &photo_ids)
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || {
+        services.albums().remove_items(&album_id, &photo_ids)
+    })
+    .await
+    {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => Err(error.to_string()),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 #[tauri::command]
@@ -252,8 +349,16 @@ pub async fn reorder_album(
     if path.is_empty() {
         return Err("No config path".to_string());
     }
-    let db = database::Database::new(&path);
-    do_reorder_album(&db, &album_id, &ordered_ids)
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || {
+        services.albums().reorder(&album_id, &ordered_ids)
+    })
+    .await
+    {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => Err(error.to_string()),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 #[tauri::command]
@@ -267,9 +372,22 @@ pub async fn get_album_contents(
     if path.is_empty() {
         return "[]".to_string();
     }
-    let db = database::Database::new(&path);
-    serde_json::to_string(&do_get_album_contents(&db, &album_id, offset, limit))
-        .unwrap_or("[]".to_string())
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || {
+        services.albums().contents(&album_id, offset, limit)
+    })
+    .await
+    {
+        Ok(Ok(photos)) => serde_json::to_string(&photos).unwrap_or_else(|_| "[]".to_string()),
+        Ok(Err(error)) => {
+            debug_log(format!("get_album_contents: {error}"));
+            "[]".to_string()
+        }
+        Err(error) => {
+            debug_log(format!("get_album_contents task: {error}"));
+            "[]".to_string()
+        }
+    }
 }
 
 #[tauri::command]

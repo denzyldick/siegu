@@ -21,7 +21,7 @@ application lifecycle.
 | `ScanEvent` / `ScanEventSink` | Typed scan progress; `tauri_events()` yields the exact legacy Vue payloads. |
 | `MediaWatcher` / `WatchSink` | `notify` backend, 60-second rescan debounce and live watched-folder set. |
 | `RescanDebounce` / `folder_diff` / `is_media_change` | Pure helpers behind the watcher, covered by unit tests. |
-| `Services` / `LibraryService` / `AlbumService` / `DuplicatesService` / `SuggestionService` / `SearchService` / `ModelService` / `MaintenanceService` / … | Typed library/search/model/maintenance reads and duplicate/folder/onboarding operations returning `RuntimeResult`, with no JSON strings. |
+| `Services` / `LibraryService` / `AlbumService` / `DuplicatesService` / `SuggestionService` / `SearchService` / `ModelService` / `MaintenanceService` / … | Typed library/album/people/search/model/maintenance reads and duplicate/folder/onboarding operations returning `RuntimeResult`, with no JSON strings. |
 | `MediaServer` | Loopback `/media`, `/thumb`, `/remote` server with allowlisted roots and byte ranges. |
 | `SyncBridge` | Shared WebRTC state/log/progress event names and throttle; adapters supply a bus. |
 | `RuntimeError` / `RuntimeResult` | Recoverable startup and shutdown failures. |
@@ -74,6 +74,9 @@ log lines around those calls. `Database::wipe_all_data` now suspends FK checks
 for the delete pass, so libraries with photos linked to places can be reset.
 `DuplicatesService` now covers exact/perceptual groups, stats and selected-member
 trashing; Tauri keeps only the CLIP model backfill and progress events.
+`AlbumService` now owns album CRUD, smart-album rules, membership ordering,
+sections and trip sync/clear; Tauri preserves its JSON string / typed scalar
+return shapes and fallbacks around the blocking delegate.
 - `MediaServer` owns the HTTP thread, the canonicalized directory allowlist
   (monitored folders plus the resolved sync target) and stable thumbnail ETags.
   `/media` supports single byte ranges for video seeking. Tauri now keeps only
@@ -102,6 +105,6 @@ trashing; Tauri keeps only the CLIP model backfill and progress events.
   library service for browse and stories. Remaining Tauri command surfaces still
   use the legacy JSON wrappers).
 - #79 Tauri commands become thin delegates and the E2E suite stays green
-  (partial: config, directory, `list_objects`, search, duplicate, ML/indexing
-  and maintenance commands delegate to runtime services; CLIP backfill and the
-  shell E2E scripts remain client-specific or unavailable here).
+  (partial: config, directory, `list_objects`, search, album, duplicate,
+  ML/indexing and maintenance commands delegate to runtime services; CLIP
+  backfill and the shell E2E scripts remain client-specific or unavailable here).
