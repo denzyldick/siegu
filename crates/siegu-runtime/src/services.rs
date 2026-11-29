@@ -229,10 +229,24 @@ impl ConfigService {
         Self { factory }
     }
 
+    pub fn all(&self) -> RuntimeResult<std::collections::HashMap<String, String>> {
+        Ok(self.factory.open()?.get_state())
+    }
+
     pub fn get(&self, key: &str) -> RuntimeResult<Option<String>> {
         Ok(self.factory.open()?.get_state().get(key).cloned())
     }
 
+    /// Validated write used by both UI shells. The error text is identical to
+    /// the legacy Tauri command's `Invalid config: …` log message.
+    pub fn save(&self, key: &str, value: &str) -> RuntimeResult<()> {
+        siegu_core::config::validate_config_value(key, value)
+            .map_err(|e| crate::error::RuntimeError::Other(format!("Invalid config: {e}")))?;
+        self.factory.open()?.set_state_value(key, value);
+        Ok(())
+    }
+
+    /// Internal, unvalidated write for runtime-owned state keys.
     pub fn set(&self, key: &str, value: &str) -> RuntimeResult<()> {
         self.factory.open()?.set_state_value(key, value);
         Ok(())
@@ -375,6 +389,13 @@ mod tests {
             services.config().get("theme").unwrap().as_deref(),
             Some("dark")
         );
+        assert_eq!(services.config().all().unwrap().len(), 1);
+        services.config().save("tier", "paid").unwrap();
+        assert_eq!(
+            services.config().get("tier").unwrap().as_deref(),
+            Some("paid")
+        );
+        assert!(services.config().save("invalid_key_xyz", "x").is_err());
         assert_eq!(services.storage().folders().unwrap(), vec!["/photos"]);
         assert_eq!(services.storage().overview().unwrap().photo_count, 1);
         assert_eq!(services.duplicates().overview().unwrap().video_count, 0);

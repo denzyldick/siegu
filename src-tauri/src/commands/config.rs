@@ -1,5 +1,4 @@
 use crate::common::get_config_path;
-use crate::database;
 use crate::database::Database;
 use std::collections::HashMap;
 
@@ -30,9 +29,12 @@ pub async fn save_config(app: tauri::AppHandle, key: String, value: String) {
     if path.is_empty() {
         return;
     }
-    let db = database::Database::new(&path);
-    if let Err(e) = do_save_config(&db, &key, &value) {
-        emit_log(&app, e);
+    // Thin adapter: validation and persistence live in the runtime service.
+    if let Err(error) = siegu_runtime::Services::with_config_dir(path)
+        .config()
+        .save(&key, &value)
+    {
+        emit_log(&app, error.to_string());
     }
 }
 
@@ -42,8 +44,11 @@ pub async fn get_config(app: tauri::AppHandle) -> String {
     if path.is_empty() {
         return "{}".to_string();
     }
-    let db = database::Database::new(&path);
-    serde_json::to_string(&do_get_config(&db)).unwrap_or("{}".to_string())
+    let config = siegu_runtime::Services::with_config_dir(path)
+        .config()
+        .all()
+        .unwrap_or_default();
+    serde_json::to_string(&config).unwrap_or("{}".to_string())
 }
 
 #[tauri::command]
@@ -139,6 +144,24 @@ mod tests {
         let (db, _dir) = test_db();
         let result = do_save_config(&db, "invalid_key_xyz", "value");
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn runtime_config_service_keeps_the_legacy_validation_message() {
+        let dir = std::env::temp_dir().join(format!("siegu-config-service-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let services = siegu_runtime::Services::with_config_dir(&dir);
+        let error = services
+            .config()
+            .save("invalid_key_xyz", "value")
+            .expect_err("unknown keys are rejected");
+        assert!(error.to_string().starts_with("Invalid config: "));
+        services.config().save("theme", "dark").unwrap();
+        assert_eq!(
+            services.config().all().unwrap().get("theme").unwrap(),
+            "dark"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
