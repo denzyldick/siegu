@@ -60,6 +60,10 @@ impl Services {
     pub fn storage(&self) -> StorageService {
         StorageService::new(Arc::clone(&self.factory))
     }
+
+    pub fn directories(&self) -> DirectoryService {
+        DirectoryService::new(Arc::clone(&self.factory))
+    }
 }
 
 /// Metadata for one page of the date-grouped library grid: the bucket list is
@@ -271,6 +275,50 @@ impl StorageService {
     }
 }
 
+/// Watched-folder and onboarding state. Tauri and GPUI both need the same
+/// semantics: removing a folder keeps its photos, while `remove_full` deletes
+/// them as well.
+#[derive(Clone)]
+pub struct DirectoryService {
+    factory: Arc<dyn DatabaseFactory>,
+}
+
+impl DirectoryService {
+    pub fn new(factory: Arc<dyn DatabaseFactory>) -> Self {
+        Self { factory }
+    }
+
+    pub fn add(&self, path: &str) -> RuntimeResult<()> {
+        self.factory.open()?.add_directory(path);
+        Ok(())
+    }
+
+    pub fn list(&self) -> RuntimeResult<Vec<String>> {
+        Ok(self.factory.open()?.list_directories())
+    }
+
+    pub fn remove(&self, path: &str) -> RuntimeResult<()> {
+        self.factory.open()?.remove_directory(path.to_string());
+        Ok(())
+    }
+
+    pub fn remove_full(&self, path: &str) -> RuntimeResult<()> {
+        let mut db = self.factory.open()?;
+        db.remove_directory_full(path);
+        Ok(())
+    }
+
+    pub fn is_initialized(&self) -> RuntimeResult<bool> {
+        let db = self.factory.open()?;
+        Ok(!db.list_directories().is_empty() || db.is_onboarding_complete() || db.has_any_photos())
+    }
+
+    pub fn mark_onboarding_complete(&self) -> RuntimeResult<()> {
+        self.factory.open()?.set_onboarding_complete();
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -413,6 +461,26 @@ mod tests {
             0
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn directory_service_keeps_legacy_folder_and_onboarding_semantics() {
+        let (services, _dir) = test_services("directories");
+        let dirs = services.directories();
+        assert!(!dirs.is_initialized().unwrap());
+
+        dirs.add("/photos").unwrap();
+        dirs.add("/videos").unwrap();
+        assert_eq!(dirs.list().unwrap(), vec!["/photos", "/videos"]);
+        assert!(dirs.is_initialized().unwrap());
+
+        dirs.remove("/photos").unwrap();
+        assert_eq!(dirs.list().unwrap(), vec!["/videos"]);
+        dirs.remove_full("/videos").unwrap();
+        assert!(dirs.list().unwrap().is_empty());
+
+        dirs.mark_onboarding_complete().unwrap();
+        assert!(dirs.is_initialized().unwrap());
     }
 
     #[test]

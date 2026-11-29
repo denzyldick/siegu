@@ -1,28 +1,36 @@
-use crate::common::get_config_path;
-use crate::database;
+use crate::common::{debug_log, get_config_path};
+use siegu_runtime::Services;
+
+#[cfg(test)]
 use crate::database::Database;
 
-/// Pure business logic — testable without Tauri.
+fn log_failure(context: &str, error: impl std::fmt::Display) {
+    debug_log(format!("{context}: {error}"));
+}
+
+/// Legacy pure helpers, retained for the command tests. Production writes go
+/// through `DirectoryService`, so folder semantics live in the runtime.
+#[cfg(test)]
 pub fn do_add_directory(db: &Database, path: &str) {
     db.add_directory(path);
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_list_directories(db: &Database) -> Vec<String> {
     db.list_directories()
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_remove_directory(db: &Database, path: &str) {
     db.remove_directory(path.to_string());
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_remove_directory_full(db: &mut Database, path: &str) {
     db.remove_directory_full(path);
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_is_initialized(db: &Database) -> bool {
     !db.list_directories().is_empty() || db.is_onboarding_complete() || db.has_any_photos()
 }
@@ -33,19 +41,32 @@ pub async fn add_directory(app: tauri::AppHandle, path: String) {
     if config_path.is_empty() {
         return;
     }
-    let database = database::Database::new(&config_path);
-    do_add_directory(&database, &path);
-    crate::file::refresh_watcher(&app);
+    let dirs = Services::with_config_dir(config_path).directories();
+    match tauri::async_runtime::spawn_blocking(move || dirs.add(&path)).await {
+        Ok(Ok(())) => crate::file::refresh_watcher(&app),
+        Ok(Err(error)) => log_failure("add_directory", error),
+        Err(error) => log_failure("add_directory task", error),
+    }
 }
 
 #[tauri::command]
 pub async fn list_directories(app: tauri::AppHandle) -> String {
-    let path = get_config_path(&app);
-    if path.is_empty() {
+    let config_path = get_config_path(&app);
+    if config_path.is_empty() {
         return "[]".to_string();
     }
-    let database = database::Database::new(&path);
-    serde_json::to_string(&do_list_directories(&database)).unwrap_or("[]".to_string())
+    let dirs = Services::with_config_dir(config_path).directories();
+    match tauri::async_runtime::spawn_blocking(move || dirs.list()).await {
+        Ok(Ok(dirs)) => serde_json::to_string(&dirs).unwrap_or_else(|_| "[]".to_string()),
+        Ok(Err(error)) => {
+            log_failure("list_directories", error);
+            "[]".to_string()
+        }
+        Err(error) => {
+            log_failure("list_directories task", error);
+            "[]".to_string()
+        }
+    }
 }
 
 #[tauri::command]
@@ -54,9 +75,12 @@ pub async fn remove_directory(app: tauri::AppHandle, path: String) {
     if config_path.is_empty() {
         return;
     }
-    let database = database::Database::new(&config_path);
-    do_remove_directory(&database, &path);
-    crate::file::refresh_watcher(&app);
+    let dirs = Services::with_config_dir(config_path).directories();
+    match tauri::async_runtime::spawn_blocking(move || dirs.remove(&path)).await {
+        Ok(Ok(())) => crate::file::refresh_watcher(&app),
+        Ok(Err(error)) => log_failure("remove_directory", error),
+        Err(error) => log_failure("remove_directory task", error),
+    }
 }
 
 #[tauri::command]
@@ -65,29 +89,46 @@ pub async fn remove_directory_full(app: tauri::AppHandle, path: String) {
     if config_path.is_empty() {
         return;
     }
-    let mut db = database::Database::new(&config_path);
-    do_remove_directory_full(&mut db, &path);
-    crate::file::refresh_watcher(&app);
+    let dirs = Services::with_config_dir(config_path).directories();
+    match tauri::async_runtime::spawn_blocking(move || dirs.remove_full(&path)).await {
+        Ok(Ok(())) => crate::file::refresh_watcher(&app),
+        Ok(Err(error)) => log_failure("remove_directory_full", error),
+        Err(error) => log_failure("remove_directory_full task", error),
+    }
 }
 
 #[tauri::command]
 pub async fn is_initialized(app: tauri::AppHandle) -> bool {
-    let path = get_config_path(&app);
-    if path.is_empty() {
+    let config_path = get_config_path(&app);
+    if config_path.is_empty() {
         return false;
     }
-    let database = database::Database::new(&path);
-    do_is_initialized(&database)
+    let dirs = Services::with_config_dir(config_path).directories();
+    match tauri::async_runtime::spawn_blocking(move || dirs.is_initialized()).await {
+        Ok(Ok(initialized)) => initialized,
+        Ok(Err(error)) => {
+            log_failure("is_initialized", error);
+            false
+        }
+        Err(error) => {
+            log_failure("is_initialized task", error);
+            false
+        }
+    }
 }
 
 #[tauri::command]
 pub async fn mark_onboarding_complete(app: tauri::AppHandle) {
-    let path = get_config_path(&app);
-    if path.is_empty() {
+    let config_path = get_config_path(&app);
+    if config_path.is_empty() {
         return;
     }
-    let database = database::Database::new(&path);
-    database.set_onboarding_complete();
+    let dirs = Services::with_config_dir(config_path).directories();
+    match tauri::async_runtime::spawn_blocking(move || dirs.mark_onboarding_complete()).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => log_failure("mark_onboarding_complete", error),
+        Err(error) => log_failure("mark_onboarding_complete task", error),
+    }
 }
 
 #[cfg(test)]
