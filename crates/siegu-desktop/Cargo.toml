@@ -21,3 +21,6 @@ wallpaper = "3.2.0"
 siegu-core = { workspace = true, default-features = true }
 siegu-runtime = { workspace = true }
 siegu-ui = { workspace = true, features = ["desktop"] }
+
+[build-dependencies]
+serde_json = { workspace = true }

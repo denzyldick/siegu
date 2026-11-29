@@ -5026,6 +5026,41 @@ impl Siegu {
                 }),
             );
 
+        // The GPUI shell is built alongside the Tauri app but does not ship
+        // updater artifacts or the Tauri updater plugin. Show the same card as
+        // Vue with an explicit unsupported state rather than pretending to
+        // check; users on every platform are directed to the website.
+        let update_section = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(Heading::h3(i18n::text(cx, "update_title", &[])))
+            .child(
+                Paragraph::new(i18n::text(cx, "update_desc", &[]))
+                    .text_size(theme.text_size(TextSize::Sm))
+                    .text_color(theme.colors.fg_muted),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
+                    .child(
+                        Paragraph::new(i18n::text(cx, "update_not_supported", &[]))
+                            .text_size(theme.text_size(TextSize::Sm))
+                            .text_color(theme.colors.fg_muted),
+                    )
+                    .child(
+                        Button::new(
+                            "settings-update-check",
+                            i18n::text(cx, "check_for_updates", &[]),
+                        )
+                        .icon(IconName::RefreshCw)
+                        .disabled(true),
+                    ),
+            );
+
         let mut license_rows = div().flex().flex_col().gap_1();
         for (name, license) in [
             ("Vue.js", "MIT"),
@@ -5059,10 +5094,14 @@ impl Siegu {
                     .text_size(theme.text_size(TextSize::Sm))
                     .text_color(theme.colors.fg_muted),
             )
-            .child(Paragraph::new(format!(
-                "Siegu {}",
-                env!("CARGO_PKG_VERSION")
-            )))
+            .child(Paragraph::new({
+                let commit = env!("SIEGU_APP_COMMIT_SHA");
+                if commit.is_empty() {
+                    format!("Siegu v{}", env!("SIEGU_APP_VERSION"))
+                } else {
+                    format!("Siegu v{} ({})", env!("SIEGU_APP_VERSION"), commit)
+                }
+            }))
             .child(Heading::h4(i18n::text(
                 cx,
                 "about_open_source_licenses",
@@ -5099,6 +5138,7 @@ impl Siegu {
             .child(model_section)
             .child(storage_section)
             .child(maintenance_section)
+            .child(update_section)
             .child(about_section)
             .children((!self.data.settings.is_empty()).then_some(grid))
             .into_any_element()
