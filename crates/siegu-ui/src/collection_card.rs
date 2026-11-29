@@ -25,9 +25,11 @@ pub struct CollectionCard {
     source: Option<ImageSource>,
     rename_label: SharedString,
     delete_label: SharedString,
+    edit_label: SharedString,
     on_open: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
     on_rename: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
     on_delete: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
+    on_edit: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
 }
 
 impl CollectionCard {
@@ -41,9 +43,11 @@ impl CollectionCard {
             source: None,
             rename_label: "Rename".into(),
             delete_label: "Delete".into(),
+            edit_label: "Edit".into(),
             on_open: None,
             on_rename: None,
             on_delete: None,
+            on_edit: None,
         }
     }
 
@@ -73,6 +77,18 @@ impl CollectionCard {
     ) -> Self {
         self.rename_label = rename.into();
         self.delete_label = delete.into();
+        self
+    }
+
+    /// Accessible name for the optional rule-editor action on smart albums.
+    pub fn edit_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.edit_label = label.into();
+        self
+    }
+
+    /// Invoked by the filter icon, used to edit a smart album's saved rule.
+    pub fn on_edit(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_edit = Some(Rc::new(handler));
         self
     }
 
@@ -218,6 +234,16 @@ impl RenderOnce for CollectionCard {
             .group_hover(group.clone(), |style| style.opacity(1.0));
         let mut has_actions = false;
 
+        if let Some(handler) = self.on_edit.clone() {
+            has_actions = true;
+            actions = actions.child(
+                IconButton::new((self.id.clone(), "edit-rule"), IconName::Filter)
+                    .tooltip(self.edit_label.clone())
+                    .variant(ButtonVariant::Ghost)
+                    .size(ControlSize::Sm)
+                    .on_click(move |_, window, cx| handler(window, cx)),
+            );
+        }
         if let Some(handler) = self.on_rename.clone() {
             has_actions = true;
             actions = actions.child(

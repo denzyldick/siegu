@@ -364,6 +364,12 @@ impl AlbumService {
             .map_err(RuntimeError::other)
     }
 
+    /// Parse the JSON rule persisted on a smart album. Keeping the serde
+    /// dependency inside the runtime lets UI adapters stay JSON-free.
+    pub fn parse_rule(&self, rule: &str) -> RuntimeResult<PhotoFilter> {
+        serde_json::from_str(rule).map_err(|error| RuntimeError::other(error.to_string()))
+    }
+
     pub fn rename(&self, id: &str, name: &str) -> RuntimeResult<()> {
         self.factory
             .open()?

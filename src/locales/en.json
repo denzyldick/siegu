@@ -530,6 +530,8 @@
     "rename_hint": "The new name appears everywhere in Siegu.",
     "name_required": "Enter a collection name.",
     "created": "Collection created",
+    "rules_updated": "Smart album rules updated",
+    "rules_invalid": "Could not read the smart album rules.",
     "renamed": "Collection renamed",
     "deleted": "Collection deleted",
     "add_hint": "Choose a collection below or start a new one.",

@@ -866,6 +866,8 @@
     "rename_hint": "De nieuwe naam verschijnt overal in Siegu.",
     "name_required": "Voer een naam in.",
     "created": "Collectie aangemaakt",
+    "rules_updated": "Regels van slim album bijgewerkt",
+    "rules_invalid": "Kan de regels van het slimme album niet lezen.",
     "renamed": "Collectie hernoemd",
     "deleted": "Collectie verwijderd",
     "add_hint": "Kies hieronder een collectie of maak een nieuwe.",

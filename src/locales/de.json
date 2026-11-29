@@ -866,6 +866,8 @@
     "rename_hint": "Der neue Name erscheint überall in Siegu.",
     "name_required": "Bitte gib einen Namen ein.",
     "created": "Sammlung erstellt",
+    "rules_updated": "Regeln des intelligenten Albums aktualisiert",
+    "rules_invalid": "Die Regeln des intelligenten Albums konnten nicht gelesen werden.",
     "renamed": "Sammlung umbenannt",
     "deleted": "Sammlung gelöscht",
     "add_hint": "Wähle unten eine Sammlung oder erstelle eine neue.",

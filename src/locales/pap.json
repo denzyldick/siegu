@@ -866,6 +866,8 @@
     "rename_hint": "O nome novo vai aparecer em todo Siegu.",
     "name_required": "Dá un nome.",
     "created": "Koleksyon kria",
+    "rules_updated": "Regras di álbum intelectual atualisá",
+    "rules_invalid": "No por lesa e regras di álbum intelectual.",
     "renamed": "Koleksyon renomeá",
     "deleted": "Koleksyon apagá",
     "add_hint": "Skolhi un koleksyon abaixo ou kria un nu.",

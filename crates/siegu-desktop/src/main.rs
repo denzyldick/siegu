@@ -12,7 +12,8 @@ mod tile_http;
 
 use base64::Engine as _;
 use siegu_core::database::{
-    Album, AlbumKind, DeviceInfo, PersonMatch, PhotoDateGroup, PhotoFilter,
+    Album, AlbumKind, AlbumSection, AlbumSectionItem, DeviceInfo, PersonMatch, PhotoDateGroup,
+    PhotoFilter,
 };
 use siegu_core::devices::{is_storage_over_quota, storage_percent};
 use siegu_core::duplicates::{DuplicateGroupView, DuplicateStats};
@@ -297,12 +298,6 @@ struct PersonEntry {
     thumbnail: Option<ImageSource>,
 }
 
-/// An album paired with its pre-resolved cover thumbnail.
-struct AlbumEntry {
-    album: Album,
-    thumbnail: Option<ImageSource>,
-}
-
 /// A thumbnail that can cross a thread boundary. `ImageSource` itself cannot,
 /// but the decoded image or its local path can be resolved on the UI thread.
 enum StoredImage {
@@ -395,7 +390,8 @@ struct LibraryLoad {
     map_framing: MapFraming,
     map_heat: Vec<MapHeatPoint>,
     map_routes: Vec<MapRoute>,
-    albums: Vec<(Album, Option<StoredImage>)>,
+    albums: Vec<Album>,
+    album_sections: Vec<AlbumSection>,
     trash_count: usize,
 }
 
@@ -497,6 +493,38 @@ struct SearchFilterState {
 }
 
 impl SearchFilterState {
+    /// Load a smart album rule into the visible filter controls. Free-text,
+    /// favorites and videos live in separate toolbar state and are applied by
+    /// the caller so the round-trip through `current_smart_album_rule` is exact.
+    fn from_filter(filter: &PhotoFilter) -> Self {
+        Self {
+            person_ids: filter.person_ids.clone(),
+            person_match: filter.person_match,
+            person_alone: filter.person_alone,
+            location: filter.location.clone(),
+            tag: filter.tag.clone(),
+            date_from: filter.date_from.clone(),
+            date_to: filter.date_to.clone(),
+            camera: filter.camera.clone(),
+            aesthetics_min: filter.aesthetics_min,
+            has_faces: filter.has_faces,
+            papers: filter.papers,
+            nsfw_only: filter.nsfw_only,
+            storage: if filter.stored_only {
+                SearchStorageFilter::Stored
+            } else if filter.not_stored_only {
+                SearchStorageFilter::NotStored
+            } else {
+                SearchStorageFilter::Any
+            },
+            sort: if filter.random {
+                SearchSort::Random
+            } else {
+                SearchSort::from_setting(filter.order_by.as_deref().unwrap_or("newest"))
+            },
+        }
+    }
+
     fn to_photo_filter(&self) -> PhotoFilter {
         let (random, order_by) = match self.sort {
             SearchSort::Random => (true, None),
@@ -587,7 +615,8 @@ struct LibraryData {
     map_tile_provider: MapTileProvider,
     map_tile_url: String,
     map_tile_key: String,
-    albums: Vec<AlbumEntry>,
+    albums: Vec<Album>,
+    album_sections: Vec<AlbumSection>,
     trash_count: usize,
     settings: Vec<(String, String)>,
     models: Vec<ModelCatalogEntry>,
@@ -850,6 +879,8 @@ struct Siegu {
     album_dialog: Option<AlbumDialog>,
     album_error: Option<String>,
     album_notice: Option<String>,
+    /// Id of the smart album whose rule is being edited from Collections.
+    editing_smart_album: Option<String>,
     /// `None` is closed; `Some(false)` is the first confirmation step and
     /// `Some(true)` is the final destructive step.
     maintenance_confirm: Option<bool>,
@@ -932,6 +963,7 @@ impl Siegu {
             self.favorites_only = false;
             self.videos_only = false;
             self.search_filters = SearchFilterState::default();
+            self.editing_smart_album = None;
         } else {
             match id {
                 "query" => {
@@ -2912,30 +2944,38 @@ impl Siegu {
             )
             .children(has_filters.then(|| {
                 let rule = self.current_smart_album_rule();
-                Button::new(
-                    "library-save-album",
-                    i18n::text(cx, "search.save_as_album", &[]),
-                )
-                .icon(IconName::FolderPlus)
-                .on_click(move |_, window, app| {
-                    if let Some(entity) = weak_save_album.upgrade() {
-                        let rule = rule.clone();
-                        entity.update(app, |state, cx| {
-                            let field = cx.new(|cx| {
-                                TextInput::new(window, cx).placeholder(i18n::text(
-                                    cx,
-                                    "search.save_as_album_placeholder",
-                                    &[],
-                                ))
+                let editing = self.editing_smart_album.clone();
+                let label = if editing.is_some() {
+                    i18n::text(cx, "search.update_album", &[])
+                } else {
+                    i18n::text(cx, "search.save_as_album", &[])
+                };
+                Button::new("library-save-album", label)
+                    .icon(IconName::FolderPlus)
+                    .on_click(move |_, window, app| {
+                        if let Some(entity) = weak_save_album.upgrade() {
+                            let rule = rule.clone();
+                            let editing = editing.clone();
+                            entity.update(app, |state, cx| {
+                                if let Some(id) = editing {
+                                    state.update_smart_album(&id, cx);
+                                    return;
+                                }
+                                let field = cx.new(|cx| {
+                                    TextInput::new(window, cx).placeholder(i18n::text(
+                                        cx,
+                                        "search.save_as_album_placeholder",
+                                        &[],
+                                    ))
+                                });
+                                state.album_error = None;
+                                state.album_notice = None;
+                                state.album_dialog = Some(AlbumDialog::CreateSmart { field, rule });
+                                cx.notify();
                             });
-                            state.album_error = None;
-                            state.album_notice = None;
-                            state.album_dialog = Some(AlbumDialog::CreateSmart { field, rule });
-                            cx.notify();
-                        });
-                    }
-                })
-                .into_any_element()
+                        }
+                    })
+                    .into_any_element()
             }))
             .child(
                 Button::new(
@@ -3651,6 +3691,213 @@ impl Siegu {
             .into_any_element()
     }
 
+    /// Build one Collections tile. Album-backed tiles keep the existing
+    /// open/rename/delete flow; virtual people/place/favorites/document tiles
+    /// open a read-only drill-down using the same `PhotoFilter` surface.
+    fn section_item_card(
+        &self,
+        section_id: &str,
+        idx: usize,
+        item: &AlbumSectionItem,
+        cx: &mut Context<Self>,
+    ) -> CollectionCard {
+        let weak = cx.entity().downgrade();
+        let card_id = format!("section-{section_id}-{idx}-{}", item.id);
+        let detail = if item.count > 0 {
+            album_item_count_label(item.count, cx)
+        } else {
+            SharedString::from(String::new())
+        };
+        let (badge, tone) = section_item_badge(item, cx);
+        let mut card = CollectionCard::new(card_id, item.name.clone())
+            .detail(detail.clone())
+            .badge(badge, tone);
+        let cover_path = item
+            .cover_crop
+            .as_deref()
+            .or(item.cover_location.as_deref());
+        if let Some(source) = resolve_image_source(item.cover_encoded.as_deref(), cover_path) {
+            card = card.source(source);
+        }
+
+        let open_item = item.clone();
+        let open_section = section_id.to_string();
+        card = card.on_open(move |_, app| {
+            let Some(entity) = weak.upgrade() else {
+                return;
+            };
+            entity.update(app, |state, cx| match open_section.as_str() {
+                "trash" => state.open_trash(cx),
+                "favorites" => {
+                    let subtitle = album_item_count_label(0, cx);
+                    state.open_drill_down(
+                        i18n::text(cx, "albums.section_favorites", &[]).to_string(),
+                        subtitle.to_string(),
+                        |services| {
+                            services.library().photos(
+                                "",
+                                0,
+                                200,
+                                true,
+                                false,
+                                &PhotoFilter::default(),
+                            )
+                        },
+                        cx,
+                    );
+                }
+                "documents" => {
+                    let subtitle = album_item_count_label(0, cx);
+                    state.open_drill_down(
+                        i18n::text(cx, "albums.section_documents", &[]).to_string(),
+                        subtitle.to_string(),
+                        |services| {
+                            services.library().photos(
+                                "",
+                                0,
+                                200,
+                                false,
+                                false,
+                                &PhotoFilter {
+                                    papers: true,
+                                    ..Default::default()
+                                },
+                            )
+                        },
+                        cx,
+                    );
+                }
+                "people" => {
+                    let person_id = open_item
+                        .id
+                        .strip_prefix("person:")
+                        .unwrap_or_default()
+                        .to_string();
+                    let subtitle = album_item_count_label(open_item.count, cx);
+                    state.open_drill_down(
+                        open_item.name.clone(),
+                        subtitle.to_string(),
+                        move |services| {
+                            services.library().photos(
+                                "",
+                                0,
+                                200,
+                                false,
+                                false,
+                                &PhotoFilter {
+                                    person_ids: vec![person_id.to_string()],
+                                    ..Default::default()
+                                },
+                            )
+                        },
+                        cx,
+                    );
+                }
+                "places" => {
+                    let place = open_item
+                        .id
+                        .strip_prefix("location:")
+                        .unwrap_or(&open_item.name)
+                        .to_string();
+                    let subtitle = album_item_count_label(open_item.count, cx);
+                    state.open_drill_down(
+                        open_item.name.clone(),
+                        subtitle.to_string(),
+                        move |services| {
+                            services.library().photos(
+                                "",
+                                0,
+                                200,
+                                false,
+                                false,
+                                &PhotoFilter {
+                                    location: Some(place.to_string()),
+                                    ..Default::default()
+                                },
+                            )
+                        },
+                        cx,
+                    );
+                }
+                _ => {
+                    if let Some(album) = open_item.album.clone() {
+                        let id = album.id.clone();
+                        let title = album.name.clone();
+                        let subtitle = detail.to_string();
+                        state.open_drill_down(
+                            title,
+                            subtitle,
+                            move |services| services.albums().contents(&id, 0, 60),
+                            cx,
+                        );
+                    }
+                }
+            });
+        });
+
+        let Some(album) = item.album.as_ref() else {
+            return card;
+        };
+        let album_id = album.id.clone();
+        let album_name = album.name.clone();
+        card = card.action_labels(
+            i18n::text(cx, "albums.rename_album", &[]),
+            i18n::text(cx, "albums.delete_album", &[]),
+        );
+
+        if album.kind == AlbumKind::Smart {
+            let weak_edit = cx.entity().downgrade();
+            let edit_id = album_id.clone();
+            card = card
+                .edit_label(i18n::text(cx, "albums.edit_rules", &[]))
+                .on_edit(move |_, app| {
+                    if let Some(entity) = weak_edit.upgrade() {
+                        let id = edit_id.clone();
+                        entity.update(app, |state, cx| state.edit_smart_album_rule(&id, cx));
+                    }
+                });
+        }
+
+        let weak_rename = cx.entity().downgrade();
+        let rename_id = album_id.clone();
+        let rename_name = album_name.clone();
+        let weak_delete = cx.entity().downgrade();
+        let delete_id = album_id.clone();
+        let delete_name = album_name.clone();
+        card.on_rename(move |window, app| {
+            if let Some(entity) = weak_rename.upgrade() {
+                let id = rename_id.clone();
+                let name = rename_name.clone();
+                entity.update(app, |state, cx| {
+                    let field = cx.new(|cx| {
+                        TextInput::new(window, cx).placeholder(i18n::text(
+                            cx,
+                            "albums.rename_placeholder",
+                            &[],
+                        ))
+                    });
+                    field.update(cx, |input, cx| input.set_text(name, cx));
+                    state.album_error = None;
+                    state.album_notice = None;
+                    state.album_dialog = Some(AlbumDialog::Rename { id, field });
+                    cx.notify();
+                });
+            }
+        })
+        .on_delete(move |_, app| {
+            if let Some(entity) = weak_delete.upgrade() {
+                let id = delete_id.clone();
+                let name = delete_name.clone();
+                entity.update(app, |state, cx| {
+                    state.album_error = None;
+                    state.album_notice = None;
+                    state.album_dialog = Some(AlbumDialog::Delete { id, name });
+                    cx.notify();
+                });
+            }
+        })
+    }
+
     fn collections_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let create_label = i18n::text(cx, "albums.new_album", &[]);
@@ -3692,6 +3939,20 @@ impl Siegu {
                 .into_any_element()
         });
 
+        let weak_restore = cx.entity().downgrade();
+        let restore_trips_button = Button::new(
+            "collections-restore-trips",
+            i18n::text(cx, "albums.restore_trips", &[]),
+        )
+        .icon(IconName::RefreshCw)
+        .variant(ButtonVariant::Subtle)
+        .on_click(move |_, _, app| {
+            if let Some(entity) = weak_restore.upgrade() {
+                entity.update(app, |state, cx| state.restore_dismissed_trips(cx));
+            }
+        })
+        .into_any_element();
+
         let toolbar = div()
             .flex()
             .flex_wrap()
@@ -3710,6 +3971,7 @@ impl Siegu {
                 ),
             )
             .children(trash_button)
+            .child(restore_trips_button)
             .child(
                 Button::new("album-create", create_label.clone())
                     .icon(IconName::FolderPlus)
@@ -3757,7 +4019,7 @@ impl Siegu {
                 );
             }
             grid.into_any_element()
-        } else if self.data.albums.is_empty() {
+        } else if self.data.album_sections.is_empty() {
             let weak_empty = cx.entity().downgrade();
             div()
                 .flex()
@@ -3818,84 +4080,23 @@ impl Siegu {
                 )
                 .into_any_element()
         } else {
-            let mut grid = PhotoGrid::new().gap(px(8.0));
-            for idx in 0..self.data.albums.len() {
-                let album = self.data.albums[idx].album.clone();
-                let thumbnail = self.data.albums[idx].thumbnail.clone();
-                let detail = album_item_count_label(album.item_count, cx);
-                let (kind_label, kind_tone) = album_kind_badge(&album.kind, cx);
-
-                let weak_open = cx.entity().downgrade();
-                let open_id = album.id.clone();
-                let open_title = album.name.clone();
-                let open_subtitle = detail.to_string();
-                let weak_rename = cx.entity().downgrade();
-                let rename_id = album.id.clone();
-                let rename_name = album.name.clone();
-                let weak_delete = cx.entity().downgrade();
-                let delete_id = album.id.clone();
-                let delete_name = album.name.clone();
-
-                let mut card = CollectionCard::new(("album", idx), album.name.clone())
-                    .detail(detail)
-                    .badge(kind_label, kind_tone)
-                    .action_labels(
-                        i18n::text(cx, "albums.rename_album", &[]),
-                        i18n::text(cx, "albums.delete_album", &[]),
-                    )
-                    .on_open(move |_, cx| {
-                        if let Some(entity) = weak_open.upgrade() {
-                            let id = open_id.clone();
-                            let title = open_title.clone();
-                            let subtitle = open_subtitle.clone();
-                            entity.update(cx, |state, cx| {
-                                state.open_drill_down(
-                                    title,
-                                    subtitle,
-                                    move |services| services.albums().contents(&id, 0, 60),
-                                    cx,
-                                );
-                            });
-                        }
-                    })
-                    .on_rename(move |window, app| {
-                        if let Some(entity) = weak_rename.upgrade() {
-                            let id = rename_id.clone();
-                            let name = rename_name.clone();
-                            entity.update(app, |state, cx| {
-                                let field = cx.new(|cx| {
-                                    TextInput::new(window, cx).placeholder(i18n::text(
-                                        cx,
-                                        "albums.rename_placeholder",
-                                        &[],
-                                    ))
-                                });
-                                field.update(cx, |input, cx| input.set_text(name, cx));
-                                state.album_error = None;
-                                state.album_notice = None;
-                                state.album_dialog = Some(AlbumDialog::Rename { id, field });
-                                cx.notify();
-                            });
-                        }
-                    })
-                    .on_delete(move |_, app| {
-                        if let Some(entity) = weak_delete.upgrade() {
-                            let id = delete_id.clone();
-                            let name = delete_name.clone();
-                            entity.update(app, |state, cx| {
-                                state.album_error = None;
-                                state.album_notice = None;
-                                state.album_dialog = Some(AlbumDialog::Delete { id, name });
-                                cx.notify();
-                            });
-                        }
-                    });
-                if let Some(thumb) = thumbnail {
-                    card = card.source(thumb);
+            let sections = self.data.album_sections.clone();
+            let mut groups = div().flex().flex_col().gap_5();
+            for section in sections {
+                let mut grid = PhotoGrid::new().gap(px(8.0));
+                for (idx, item) in section.items.iter().enumerate() {
+                    grid = grid.child(self.section_item_card(&section.id, idx, item, cx));
                 }
-                grid = grid.child(card);
+                groups = groups.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(Heading::h4(album_section_title(&section.id, cx)))
+                        .child(grid),
+                );
             }
-            grid.into_any_element()
+            groups.into_any_element()
         };
 
         div()
@@ -5117,6 +5318,74 @@ impl Siegu {
         self.apply_album_result(result, notice, cx, true, true);
     }
 
+    /// Save the current filters back to the rule of the smart album opened from
+    /// Collections. The saved rule uses the same query/videos/favorite folding
+    /// as the create flow so an edited album keeps the full search state.
+    fn update_smart_album(&mut self, id: &str, cx: &mut Context<Self>) {
+        let dir = default_config_dir();
+        if !dir.join("siegu.db").exists() {
+            return;
+        }
+        let rule = self.current_smart_album_rule();
+        let result = Services::with_config_dir(dir)
+            .albums()
+            .update_rule(id, &rule)
+            .map_err(|error| error.to_string());
+        let notice = Some(i18n::text(cx, "albums.rules_updated", &[]).to_string());
+        self.editing_smart_album = None;
+        self.apply_album_result(result, notice, cx, true, true);
+    }
+
+    /// Load a smart album's persisted rule into the Library filters and switch
+    /// to it, mirroring the Vue "Edit rules" flow.
+    fn edit_smart_album_rule(&mut self, id: &str, cx: &mut Context<Self>) {
+        let dir = default_config_dir();
+        if !dir.join("siegu.db").exists() {
+            return;
+        }
+        let albums = Services::with_config_dir(dir).albums();
+        let Some(album) = albums.by_id(id).ok().flatten() else {
+            return;
+        };
+        let Some(rule_json) = album.rule.clone() else {
+            return;
+        };
+        let Ok(rule) = albums.parse_rule(&rule_json) else {
+            self.album_error = Some(i18n::text(cx, "albums.rules_invalid", &[]).to_string());
+            cx.notify();
+            return;
+        };
+        self.search_filters = SearchFilterState::from_filter(&rule);
+        self.search_query = rule.query.clone().unwrap_or_default();
+        self.favorites_only = rule.favorite;
+        self.videos_only = rule.videos.unwrap_or(false);
+        self.editing_smart_album = Some(id.to_string());
+        self.section = Section::Library;
+        self.drill_down = None;
+        self.viewer_override = None;
+        self.trash_open = false;
+        self.album_error = None;
+        self.album_notice = None;
+        self.sync_filter_inputs(cx);
+        self.reload_library_photos(cx);
+        cx.notify();
+    }
+
+    /// Re-show trips the user previously dismissed. This only clears the local
+    /// dismissal markers; trip albums are recalculated from photo locations.
+    fn restore_dismissed_trips(&mut self, cx: &mut Context<Self>) {
+        let dir = default_config_dir();
+        if dir.join("siegu.db").exists() {
+            let _ = Services::with_config_dir(dir)
+                .albums()
+                .clear_dismissed_trips();
+        }
+        self.refresh_data();
+        self.album_error = None;
+        self.album_notice = Some(i18n::text(cx, "albums.trips_restored", &[]).to_string());
+        cx.notify();
+    }
+
     fn rename_album(&mut self, id: &str, name: &str, cx: &mut Context<Self>) {
         let dir = default_config_dir();
         if !dir.join("siegu.db").exists() {
@@ -5788,7 +6057,7 @@ impl Siegu {
                     .data
                     .albums
                     .iter()
-                    .filter(|entry| entry.album.kind == AlbumKind::Manual)
+                    .filter(|entry| entry.kind == AlbumKind::Manual)
                     .collect();
                 let mut album_list = div().flex().flex_col().gap_1();
                 if manual.is_empty() {
@@ -5807,10 +6076,10 @@ impl Siegu {
                 } else {
                     for (idx, entry) in manual.into_iter().enumerate() {
                         let weak_add = cx.entity().downgrade();
-                        let add_id = entry.album.id.clone();
-                        let add_name = entry.album.name.clone();
+                        let add_id = entry.id.clone();
+                        let add_name = entry.name.clone();
                         let add_photo_id = photo_id.clone();
-                        let count = album_item_count_label(entry.album.item_count, cx);
+                        let count = album_item_count_label(entry.item_count, cx);
                         album_list = album_list.child(
                             div()
                                 .id(("album-add-item", idx))
@@ -5872,7 +6141,7 @@ impl Siegu {
                                                         .text_color(theme.colors.fg)
                                                         .child(EllipsisTooltip::new(
                                                             ("album-add-name", idx),
-                                                            entry.album.name.clone(),
+                                                            entry.name.clone(),
                                                         )),
                                                 )
                                                 .child(
@@ -6816,27 +7085,8 @@ fn load_library_rows() -> LibraryLoad {
     let map_framing = frame_map_points(&map_points);
     let map_heat = build_heat_points(&map_points);
     let map_routes = build_trip_routes(&map_points);
-    let Ok(albums_raw) = services.albums().list() else {
-        return LibraryLoad::default();
-    };
-    let albums = albums_raw
-        .into_iter()
-        .map(|album| {
-            let cover = album
-                .cover_photo_id
-                .as_deref()
-                .and_then(|id| services.library().photo(id).ok().flatten())
-                .or_else(|| {
-                    services
-                        .albums()
-                        .contents(&album.id, 0, 1)
-                        .ok()
-                        .and_then(|photos| photos.into_iter().next())
-                });
-            let thumbnail = cover.as_ref().and_then(resolve_stored_thumbnail);
-            (album, thumbnail)
-        })
-        .collect();
+    let albums = services.albums().list().unwrap_or_default();
+    let album_sections = services.albums().sections().unwrap_or_default();
     let trash_count = services.library().trash_count().unwrap_or(0).max(0) as usize;
     LibraryLoad {
         total_photos: browse.total,
@@ -6850,6 +7100,7 @@ fn load_library_rows() -> LibraryLoad {
         map_heat,
         map_routes,
         albums,
+        album_sections,
         trash_count,
     }
 }
@@ -6888,14 +7139,8 @@ fn merge_library_load(data: &mut LibraryData, load: LibraryLoad) {
     data.map_framing = load.map_framing;
     data.map_heat = load.map_heat;
     data.map_routes = load.map_routes;
-    data.albums = load
-        .albums
-        .into_iter()
-        .map(|(album, thumbnail)| AlbumEntry {
-            album,
-            thumbnail: thumbnail.map(StoredImage::into_source),
-        })
-        .collect();
+    data.albums = load.albums;
+    data.album_sections = load.album_sections;
     data.trash_count = load.trash_count;
 }
 
@@ -7289,6 +7534,40 @@ fn album_kind_badge(kind: &AlbumKind, cx: &App) -> (SharedString, Tone) {
         AlbumKind::Smart => (i18n::text(cx, "albums.kind_smart", &[]), Tone::Accent),
         AlbumKind::Trip => (i18n::text(cx, "albums.kind_trip", &[]), Tone::Info),
     }
+}
+
+/// Section ids are stable contract values from `get_album_sections`; only the
+/// titles are localized at render time so a language change is immediate.
+fn album_section_title(id: &str, cx: &App) -> SharedString {
+    let key = match id {
+        "favorites" => "albums.section_favorites",
+        "trash" => "albums.section_trash",
+        "people" => "albums.section_people",
+        "trips" => "albums.section_trips",
+        "smart" => "albums.section_smart",
+        "albums" => "albums.section_albums",
+        "places" => "albums.section_places",
+        "documents" => "albums.section_documents",
+        _ => return id.to_string().into(),
+    };
+    i18n::text(cx, key, &[])
+}
+
+/// Virtual section tiles (people, places, favorites, documents) get the same
+/// kind badge treatment as persisted albums.
+fn section_item_badge(item: &AlbumSectionItem, cx: &App) -> (SharedString, Tone) {
+    if let Some(album) = &item.album {
+        return album_kind_badge(&album.kind, cx);
+    }
+    let key = match item.kind.as_str() {
+        "person" => "albums.kind_person",
+        "location" => "albums.kind_location",
+        "favorites" => "albums.kind_favorites",
+        "trash" => "albums.kind_trash",
+        "document" => "albums.kind_document",
+        _ => return (SharedString::from(item.kind.clone()), Tone::Neutral),
+    };
+    (i18n::text(cx, key, &[]), Tone::Neutral)
 }
 
 /// Singular and plural item counts are separate locale strings so cards never
@@ -7826,6 +8105,7 @@ fn main() {
                         album_dialog: None,
                         album_error: None,
                         album_notice: None,
+                        editing_smart_album: None,
                         maintenance_confirm: None,
                         trash_open: false,
                         trash_loading: false,

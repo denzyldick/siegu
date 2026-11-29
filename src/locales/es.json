@@ -866,6 +866,8 @@
     "rename_hint": "El nuevo nombre aparecerá en todo Siegu.",
     "name_required": "Escribe un nombre.",
     "created": "Colección creada",
+    "rules_updated": "Reglas del álbum inteligente actualizadas",
+    "rules_invalid": "No se pudieron leer las reglas del álbum inteligente.",
     "renamed": "Colección renombrada",
     "deleted": "Colección eliminada",
     "add_hint": "Elige una colección abajo o crea una nueva.",
