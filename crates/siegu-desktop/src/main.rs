@@ -19,7 +19,6 @@ use siegu_core::devices::{
     rename_device as rename_core_device, storage_percent,
 };
 use siegu_core::duplicates::{self, DuplicateGroupView, DuplicateStats};
-use siegu_core::library::do_get_search_facets;
 use siegu_core::map::{
     build_heat_points, build_trip_routes, cluster_hue, cluster_map_points, frame_coordinates,
     frame_map_points, MapCluster, MapFraming, MapHeatPoint, MapRoute,
@@ -381,6 +380,7 @@ fn file_mtime(path: &Path) -> u64 {
 }
 
 /// The heavy half of startup: local SQLite queries and thumbnail lookups.
+#[derive(Default)]
 struct LibraryLoad {
     total_photos: usize,
     date_groups: Vec<PhotoDateGroup>,
@@ -5644,8 +5644,11 @@ fn load_settings() -> LibraryData {
     if !dir.join("siegu.db").exists() {
         return LibraryData::default();
     }
-    let db = Database::new(&dir.display().to_string());
-    let state = db.get_state();
+    // Config reads go through the runtime service so a corrupt database leaves
+    // default settings instead of panicking the UI thread.
+    let Ok(state) = Services::with_config_dir(dir.clone()).config().all() else {
+        return LibraryData::default();
+    };
     let theme_preference = state
         .get("theme")
         .map(|value| ThemePreference::from_setting(value))
@@ -5678,8 +5681,11 @@ fn load_settings() -> LibraryData {
     let map_tile_key = state.get("map_tile_key").cloned().unwrap_or_default();
     let language = language_from_state(&state);
     let mut settings = safe_settings(&state);
-    if let Some(last_scan) = db.get_last_scan_time() {
-        settings.insert(0, ("gpu.setting_last_scan_short".to_string(), last_scan));
+    if let Some(last_scan) = state.get("last_scan_time") {
+        settings.insert(
+            0,
+            ("gpu.setting_last_scan_short".to_string(), last_scan.clone()),
+        );
     }
 
     LibraryData {
@@ -5703,26 +5709,20 @@ fn load_settings() -> LibraryData {
 fn load_library_rows() -> LibraryLoad {
     let dir = default_config_dir();
     if !dir.join("siegu.db").exists() {
-        return LibraryLoad {
-            total_photos: 0,
-            date_groups: Vec::new(),
-            people: Vec::new(),
-            facets: SearchFacetsData::default(),
-            videos_worth_watching: Vec::new(),
-            map_point_count: 0,
-            map_clusters: Vec::new(),
-            map_framing: MapFraming::default(),
-            map_heat: Vec::new(),
-            map_routes: Vec::new(),
-            albums: Vec::new(),
-        };
+        return LibraryLoad::default();
     }
-    let db = Database::new(&dir.display().to_string());
-    let total_photos = db
-        .count_photos_filtered("", false, false, &PhotoFilter::default())
-        .max(0) as usize;
-    let date_groups = db.list_photo_date_groups("", false, false, &PhotoFilter::default());
-    let facet_rows = do_get_search_facets(&db);
+    let services = Services::with_config_dir(dir);
+    // Typed services report a corrupt library instead of panicking the UI
+    // thread; treat that the same as an empty library.
+    let Ok(browse) = services
+        .library()
+        .browse("", false, false, &PhotoFilter::default())
+    else {
+        return LibraryLoad::default();
+    };
+    let Ok(facet_rows) = services.search().facets() else {
+        return LibraryLoad::default();
+    };
     let videos_worth_watching = facet_rows
         .videos_worth_watching
         .iter()
@@ -5758,8 +5758,10 @@ fn load_library_rows() -> LibraryLoad {
             .map(|camera| camera.name)
             .collect(),
     };
-    let people = db
-        .get_people()
+    let people = services
+        .people()
+        .list()
+        .unwrap_or_default()
         .into_iter()
         .map(|person| {
             let thumbnail = resolve_stored_image(
@@ -5769,28 +5771,36 @@ fn load_library_rows() -> LibraryLoad {
             (person, thumbnail)
         })
         .collect();
-    let map_points = db.get_heatmap_points();
+    let map_points = services.library().heatmap_points().unwrap_or_default();
     let map_point_count = map_points.len();
     let map_clusters = cluster_map_points(&map_points, MAP_CLUSTER_DECIMALS);
     let map_framing = frame_map_points(&map_points);
     let map_heat = build_heat_points(&map_points);
     let map_routes = build_trip_routes(&map_points);
-    let albums = db
-        .list_albums()
+    let Ok(albums_raw) = services.albums().list() else {
+        return LibraryLoad::default();
+    };
+    let albums = albums_raw
         .into_iter()
         .map(|album| {
             let cover = album
                 .cover_photo_id
                 .as_deref()
-                .and_then(|id| db.get_photo_by_id(id))
-                .or_else(|| db.get_album_contents(&album.id, 0, 1).into_iter().next());
+                .and_then(|id| services.library().photo(id).ok().flatten())
+                .or_else(|| {
+                    services
+                        .albums()
+                        .contents(&album.id, 0, 1)
+                        .ok()
+                        .and_then(|photos| photos.into_iter().next())
+                });
             let thumbnail = cover.as_ref().and_then(resolve_stored_thumbnail);
             (album, thumbnail)
         })
         .collect();
     LibraryLoad {
-        total_photos,
-        date_groups,
+        total_photos: browse.total,
+        date_groups: browse.groups,
         people,
         facets,
         videos_worth_watching,
