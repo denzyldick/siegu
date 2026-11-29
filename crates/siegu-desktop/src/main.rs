@@ -14,10 +14,7 @@ use base64::Engine as _;
 use siegu_core::database::{
     Album, AlbumKind, DeviceInfo, PersonMatch, PhotoDateGroup, PhotoFilter,
 };
-use siegu_core::devices::{
-    is_storage_over_quota, list_devices as list_core_devices, remove_device as remove_core_device,
-    rename_device as rename_core_device, storage_percent,
-};
+use siegu_core::devices::{is_storage_over_quota, storage_percent};
 use siegu_core::duplicates::{self, DuplicateGroupView, DuplicateStats};
 use siegu_core::map::{
     build_heat_points, build_trip_routes, cluster_hue, cluster_map_points, frame_coordinates,
@@ -4054,33 +4051,40 @@ impl Siegu {
     }
 
     fn reload_devices(&mut self, cx: &mut Context<Self>) {
-        let dir = default_config_dir();
-        let config_path = dir.display().to_string();
-        let db = Database::new(&config_path);
-        self.devices = list_core_devices(&db, &config_path);
-        self.device_error = None;
+        match Services::with_config_dir(default_config_dir())
+            .devices()
+            .list()
+        {
+            Ok(devices) => {
+                self.devices = devices;
+                self.device_error = None;
+            }
+            Err(error) => self.device_error = Some(error.to_string()),
+        }
         cx.notify();
     }
 
     fn rename_device(&mut self, id: &str, name: &str, cx: &mut Context<Self>) {
-        let dir = default_config_dir();
-        let db = Database::new(&dir.display().to_string());
-        match rename_core_device(&db, id, name) {
+        match Services::with_config_dir(default_config_dir())
+            .devices()
+            .rename(id, name)
+        {
             Ok(()) => self.reload_devices(cx),
             Err(error) => {
-                self.device_error = Some(error);
+                self.device_error = Some(error.to_string());
                 cx.notify();
             }
         }
     }
 
     fn remove_device(&mut self, id: &str, cx: &mut Context<Self>) {
-        let dir = default_config_dir();
-        let db = Database::new(&dir.display().to_string());
-        match remove_core_device(&db, id) {
+        match Services::with_config_dir(default_config_dir())
+            .devices()
+            .remove(id)
+        {
             Ok(()) => self.reload_devices(cx),
             Err(error) => {
-                self.device_error = Some(error);
+                self.device_error = Some(error.to_string());
                 cx.notify();
             }
         }
@@ -4100,8 +4104,9 @@ impl Siegu {
     fn rename_person(&mut self, id: &str, name: &str, cx: &mut Context<Self>) {
         let dir = default_config_dir();
         if dir.join("siegu.db").exists() {
-            let db = Database::new(&dir.display().to_string());
-            db.rename_person(id, name.trim());
+            let _ = Services::with_config_dir(dir)
+                .people()
+                .rename(id, name.trim());
             self.finish_person_change(cx);
         }
     }
@@ -4112,8 +4117,9 @@ impl Siegu {
         }
         let dir = default_config_dir();
         if dir.join("siegu.db").exists() {
-            let db = Database::new(&dir.display().to_string());
-            db.merge_people(from_id, to_id);
+            let _ = Services::with_config_dir(dir)
+                .people()
+                .merge(from_id, to_id);
             self.finish_person_change(cx);
         }
     }
@@ -4156,8 +4162,11 @@ impl Siegu {
         if !dir.join("siegu.db").exists() {
             return;
         }
-        let db = Database::new(&dir.display().to_string());
-        let result = db.create_album(name).map(|_| ());
+        let result = Services::with_config_dir(dir)
+            .albums()
+            .create(name)
+            .map(|_| ())
+            .map_err(|error| error.to_string());
         let notice = Some(i18n::text(cx, "albums.created", &[]).to_string());
         self.apply_album_result(result, notice, cx, true, true);
     }
@@ -4167,8 +4176,10 @@ impl Siegu {
         if !dir.join("siegu.db").exists() {
             return;
         }
-        let db = Database::new(&dir.display().to_string());
-        let result = db.rename_album(id, name);
+        let result = Services::with_config_dir(dir)
+            .albums()
+            .rename(id, name)
+            .map_err(|error| error.to_string());
         let notice = Some(i18n::text(cx, "albums.renamed", &[]).to_string());
         self.apply_album_result(result, notice, cx, true, true);
     }
@@ -4178,8 +4189,10 @@ impl Siegu {
         if !dir.join("siegu.db").exists() {
             return;
         }
-        let db = Database::new(&dir.display().to_string());
-        let result = db.delete_album(id);
+        let result = Services::with_config_dir(dir)
+            .albums()
+            .delete(id)
+            .map_err(|error| error.to_string());
         let notice = Some(i18n::text(cx, "albums.deleted", &[]).to_string());
         self.apply_album_result(result, notice, cx, true, true);
     }
@@ -4195,8 +4208,10 @@ impl Siegu {
         if !dir.join("siegu.db").exists() {
             return;
         }
-        let db = Database::new(&dir.display().to_string());
-        let result = db.add_album_items(album_id, &[photo_id.to_string()]);
+        let result = Services::with_config_dir(dir)
+            .albums()
+            .add_items(album_id, &[photo_id.to_string()])
+            .map_err(|error| error.to_string());
         let notice =
             Some(i18n::text(cx, "albums.added_to_album", &[("album", album_name)]).to_string());
         self.apply_album_result(result, notice, cx, false, false);
@@ -4207,11 +4222,14 @@ impl Siegu {
         if !dir.join("siegu.db").exists() {
             return;
         }
-        let db = Database::new(&dir.display().to_string());
-        let result = db.create_album(name).and_then(|album| {
-            db.add_album_items(&album.id, &[photo_id.to_string()])?;
-            Ok(())
-        });
+        let albums = Services::with_config_dir(dir).albums();
+        let result = albums
+            .create(name)
+            .and_then(|album| {
+                albums.add_items(&album.id, &[photo_id.to_string()])?;
+                Ok(())
+            })
+            .map_err(|error| error.to_string());
         let notice = Some(i18n::text(cx, "albums.added_to_album", &[("album", name)]).to_string());
         self.apply_album_result(result, notice, cx, true, false);
     }
