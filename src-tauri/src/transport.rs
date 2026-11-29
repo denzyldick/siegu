@@ -1,10 +1,9 @@
 use std::sync::Arc;
 
-use crate::database;
 use siegu_core::mesh_transport::MeshTransport;
 
 pub use siegu_core::mesh::SyncMessage;
-pub use siegu_runtime::{MediaServer, RuntimeResult};
+pub use siegu_runtime::{MediaServer, RuntimeResult, Services};
 
 /// Thin Tauri adapter around the shared runtime media server. Keeping the
 /// handle alive here owns the listening socket; adapting the port into a Tauri
@@ -25,15 +24,13 @@ impl MediaServerState {
 }
 
 pub fn get_or_create_device_id(config_path: &str) -> String {
-    let db = database::Database::new(config_path);
-    let state = db.get_state();
+    let config = Services::with_config_dir(config_path).config();
+    let state = config.all().unwrap_or_default();
     if let Some(id) = state.get("device_id") {
         return id.clone();
     }
     let id = uuid::Uuid::new_v4().to_string();
-    let mut new_state = std::collections::HashMap::new();
-    new_state.insert("device_id".to_string(), id.clone());
-    db.set_state(new_state);
+    let _ = config.set("device_id", &id);
     id
 }
 
@@ -79,8 +76,10 @@ pub fn create_transport_with_one_time(
     rpc_pending: Option<super::tauri_sync_event::RpcPending>,
 ) -> MeshTransport {
     let device_id = get_or_create_device_id(&config_path);
-    let db = database::Database::new(&config_path);
-    let state = db.get_state();
+    let state = Services::with_config_dir(config_path.clone())
+        .config()
+        .all()
+        .unwrap_or_default();
     let device_name = state
         .get("device_name")
         .cloned()

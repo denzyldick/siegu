@@ -1,6 +1,7 @@
 use crate::commands;
 use crate::common::{emit_log, get_config_path};
 use crate::file;
+use siegu_runtime::Services;
 use std::sync::Arc;
 use tauri::AppHandle;
 use tauri::Emitter;
@@ -68,10 +69,13 @@ async fn run_thumbnail_prep(app: &AppHandle) {
     // cache with the first pass and average a few samples so the base estimate
     // is stable before the ETA is shown.
     let (samples, remaining_by_kind) = {
-        let db = crate::database::Database::new(&cp);
         let mut samples: [Vec<String>; 3] = Default::default();
         let mut counts = [0usize; 3];
-        for loc in db.missing_thumbnail_locations() {
+        for loc in Services::with_config_dir(cp.clone())
+            .maintenance()
+            .missing_thumbnail_locations()
+            .unwrap_or_default()
+        {
             let k = siegu_core::thumbnail::classify(&loc) as usize;
             counts[k] += 1;
             if samples[k].len() < CALIBRATION_SAMPLE_SIZE {
@@ -123,10 +127,10 @@ async fn run_thumbnail_prep(app: &AppHandle) {
             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
             continue;
         }
-        let batch = {
-            let db = crate::database::Database::new(&cp);
-            db.photos_missing_thumbnails(200)
-        };
+        let batch = Services::with_config_dir(cp.clone())
+            .maintenance()
+            .photos_missing_thumbnails(200)
+            .unwrap_or_default();
         if batch.is_empty() {
             break;
         }
@@ -145,8 +149,9 @@ async fn run_thumbnail_prep(app: &AppHandle) {
                 };
                 tauri::async_runtime::spawn_blocking(move || {
                     if let Some(thumb) = siegu_core::thumbnail::generate_thumbnail(&location) {
-                        let db = crate::database::Database::new(&cp_clone);
-                        let _ = db.update_photo_thumbnail(&id, &thumb);
+                        let _ = Services::with_config_dir(cp_clone)
+                            .maintenance()
+                            .update_photo_thumbnail(&id, &thumb);
                     }
                 })
                 .await

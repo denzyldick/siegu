@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use crate::common::{debug_log, emit_log};
 use tauri::AppHandle;
@@ -7,9 +7,8 @@ use tauri::Manager;
 
 pub use siegu_core::ml_worker::{Job, MlContext};
 
-use siegu_core::database::Database;
 use siegu_core::mesh::SyncMessage;
-use siegu_runtime::{MetadataUpdate, MlBridgeHooks, MlEventBridge, MlEventSink};
+use siegu_runtime::{MetadataUpdate, MlBridgeHooks, MlEventBridge, MlEventSink, Services};
 
 /// Tauri's only ML-specific code: forward bridge events to the webview and
 /// route log lines to the right channel. Event names and payloads are defined
@@ -37,17 +36,14 @@ pub fn start_background_worker(
     config_path: String,
     sync_tx: Arc<tokio::sync::Mutex<Option<tokio::sync::mpsc::UnboundedSender<SyncMessage>>>>,
 ) -> MlContext {
-    let db = Arc::new(Mutex::new(Database::new(&config_path)));
+    let services = Services::with_config_dir(config_path.clone());
 
-    let has_caption_db = db.clone();
+    let has_caption_services = services.clone();
     let has_caption = Arc::new(move |photo_id: &str| {
-        let db = has_caption_db.lock().unwrap_or_else(|e| e.into_inner());
-        db.connection
-            .query_row("SELECT caption FROM photo WHERE id = ?1", [photo_id], |r| {
-                r.get::<_, Option<String>>(0)
-            })
-            .unwrap_or(None)
-            .is_some()
+        has_caption_services
+            .library()
+            .has_caption(photo_id)
+            .unwrap_or(false)
     });
 
     let metadata_sync = sync_tx.clone();
@@ -66,19 +62,14 @@ pub fn start_background_worker(
     });
 
     let scan_app = app.clone();
-    let scan_db = db.clone();
+    let scan_services = services.clone();
     let scan_sync = sync_tx;
     let on_scan_complete = Arc::new(move || {
-        let db = scan_db.lock().unwrap_or_else(|e| e.into_inner());
-        let pending: i64 = db
-            .connection
-            .query_row(
-                "SELECT COUNT(*) FROM photo WHERE sync_needed = 1 AND received = 0",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap_or(0);
-        drop(db);
+        let (photos, videos) = scan_services
+            .devices()
+            .pending_sync_counts()
+            .unwrap_or_default();
+        let pending = photos + videos;
 
         if pending == 0 {
             debug_log("Scan complete: no photos pending sync".to_string());

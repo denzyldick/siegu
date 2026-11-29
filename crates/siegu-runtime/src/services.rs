@@ -221,6 +221,16 @@ impl LibraryService {
         Ok(self.factory.open()?.find_photo_id_by_location(location))
     }
 
+    /// Whether the ML worker already captioned this photo.
+    pub fn has_caption(&self, id: &str) -> RuntimeResult<bool> {
+        Ok(self
+            .factory
+            .open()?
+            .get_photo_by_id(id)
+            .and_then(|photo| photo.caption)
+            .is_some())
+    }
+
     /// Visually similar photos paired with their CLIP score. Candidates whose
     /// row has disappeared are skipped exactly like the legacy viewer did.
     pub fn similar(&self, id: &str, limit: usize) -> RuntimeResult<Vec<(Photo, f32)>> {
@@ -959,6 +969,22 @@ impl MaintenanceService {
     pub fn resolve_photo_locations(&self) -> RuntimeResult<usize> {
         Ok(do_resolve_photo_locations(&self.factory.open()?))
     }
+
+    /// Locations still lacking a generated thumbnail, used to calibrate the
+    /// startup warm-up pass on this machine.
+    pub fn missing_thumbnail_locations(&self) -> RuntimeResult<Vec<String>> {
+        Ok(self.factory.open()?.missing_thumbnail_locations())
+    }
+
+    /// One bounded batch of `(photo id, source path)` pairs for warm-up.
+    pub fn photos_missing_thumbnails(&self, limit: i64) -> RuntimeResult<Vec<(String, String)>> {
+        Ok(self.factory.open()?.photos_missing_thumbnails(limit))
+    }
+
+    /// Persist a generated thumbnail and report whether the row was updated.
+    pub fn update_photo_thumbnail(&self, id: &str, encoded: &str) -> RuntimeResult<bool> {
+        Ok(self.factory.open()?.update_photo_thumbnail(id, encoded))
+    }
 }
 
 #[cfg(test)]
@@ -1014,6 +1040,7 @@ mod tests {
             Some("p0")
         );
         assert!(library.similar("p0", 8).unwrap().is_empty());
+        assert!(!library.has_caption("p0").unwrap());
         assert!(library.ocr("p0").unwrap().is_empty());
         assert!(library.transcript("p0").unwrap().is_empty());
         assert!(library.model_timings("p0").unwrap().is_empty());
@@ -1380,6 +1407,18 @@ mod tests {
 
         let maintenance = services.maintenance();
         assert_eq!(maintenance.last_scan_time().unwrap(), "Never");
+        assert_eq!(
+            maintenance.missing_thumbnail_locations().unwrap(),
+            vec!["/geo.jpg"]
+        );
+        assert_eq!(maintenance.photos_missing_thumbnails(10).unwrap().len(), 1);
+        assert!(maintenance
+            .update_photo_thumbnail("geo", "data:image/png;base64,AA")
+            .unwrap());
+        assert!(maintenance
+            .missing_thumbnail_locations()
+            .unwrap()
+            .is_empty());
         assert!(!maintenance.cleanup_database(false).unwrap());
         assert_eq!(maintenance.resolve_photo_locations().unwrap(), 1);
         let names = maintenance.location_names().unwrap();

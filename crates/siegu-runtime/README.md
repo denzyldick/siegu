@@ -126,9 +126,11 @@ merges rather than replaces the config map.
   device/directory/suggestion/search/model services are in place. GPUI no
   longer constructs `Database` directly outside the ignored benchmark fixture;
   viewer metadata, drill-downs, folders/onboarding, favorites, duplicate
-  trashing, settings and startup reads all go through services. Remaining
-  non-command Tauri glue in `transport.rs`, `startup.rs` and `ml.rs` is the
-  next delegation surface; the legacy JSON command wrappers stay unchanged).
+  trashing, settings and startup reads all go through services. Tauri's
+  `transport.rs`, `startup.rs` and `ml.rs` glue also uses config, maintenance
+  and device/library services for device identity, thumbnail warm-up and ML
+  hook checks. The legacy JSON command wrappers stay unchanged; only test
+  fixtures still seed rows with a raw connection).
 - #79 Tauri commands become thin delegates and the E2E suite stays green
   (partial: config, directory, `list_objects`, search, album, people/faces,
   duplicate, photo/trash, ML/indexing, license/model/scan config reads, device
