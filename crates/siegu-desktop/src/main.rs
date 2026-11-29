@@ -20,13 +20,19 @@ use siegu_core::map::{
     build_heat_points, build_trip_routes, cluster_hue, cluster_map_points, frame_coordinates,
     frame_map_points, MapCluster, MapFraming, MapHeatPoint, MapRoute,
 };
+use siegu_core::ml_engine::models::{
+    REASON_LOAD_FAILED, REASON_LOW_RAM, REASON_MEMORY_BUDGET, REASON_NOT_DOWNLOADED,
+};
 use siegu_core::{
     config::default_config_dir,
     memory_pressure,
     scanner::{extract_photo_metadata, photo_from_metadata, ScanGuard},
     Database, PersonWithFace, Photo, StoryCard,
 };
-use siegu_runtime::{scan_library, ScanEvent, ScanEventSink, ScanRequest, Services};
+use siegu_runtime::{
+    model_download, scan_library, services::ModelCatalogEntry, ScanEvent, ScanEventSink,
+    ScanRequest, Services,
+};
 use siegu_ui::{
     ely::{
         self,
@@ -582,7 +588,7 @@ struct LibraryData {
     map_tile_key: String,
     albums: Vec<AlbumEntry>,
     settings: Vec<(String, String)>,
-    models: Vec<(String, String, bool)>,
+    models: Vec<ModelCatalogEntry>,
     theme_preference: ThemePreference,
     auto_scan: bool,
     sync_enabled: bool,
@@ -690,6 +696,28 @@ struct DuplicateStatus {
 enum DuplicateMessage {
     Progress { done: usize, total: usize },
     Complete(DuplicateData),
+    Failed(String),
+}
+
+/// Live state for the single model download the settings view allows at once.
+enum ModelDownloadState {
+    Running {
+        model: String,
+        done: u64,
+        total: u64,
+    },
+    Finished {
+        model: String,
+    },
+    Failed {
+        model: String,
+        message: String,
+    },
+}
+
+enum ModelDownloadMessage {
+    Progress { done: u64, total: u64 },
+    Complete,
     Failed(String),
 }
 
@@ -804,6 +832,8 @@ struct Siegu {
     album_dialog: Option<AlbumDialog>,
     album_error: Option<String>,
     album_notice: Option<String>,
+    model_download: Option<ModelDownloadState>,
+    model_notice: Option<String>,
     data: LibraryData,
     _appearance: Subscription,
 }
@@ -3743,6 +3773,150 @@ impl Siegu {
             .into_any_element()
     }
 
+    fn reload_models(&mut self, cx: &mut Context<Self>) {
+        self.data.models = Services::with_config_dir(default_config_dir())
+            .models()
+            .catalog()
+            .unwrap_or_default();
+        cx.notify();
+    }
+
+    fn toggle_model(&mut self, id: String, enabled: bool, cx: &mut Context<Self>) {
+        let title = i18n::text(cx, &format!("models.{id}.title"), &[]).to_string();
+        match Services::with_config_dir(default_config_dir())
+            .models()
+            .set_enabled(&id, enabled)
+        {
+            Ok(()) => {
+                self.model_notice = Some(
+                    i18n::text(
+                        cx,
+                        if enabled {
+                            "settings.model_enabled"
+                        } else {
+                            "settings.model_disabled"
+                        },
+                        &[("model", &title)],
+                    )
+                    .to_string(),
+                );
+            }
+            Err(error) => self.model_notice = Some(error.to_string()),
+        }
+        if let Some(entry) = self.data.models.iter_mut().find(|model| model.id == id) {
+            entry.enabled = enabled;
+        }
+        cx.notify();
+    }
+
+    fn start_model_download(&mut self, model: String, cx: &mut Context<Self>) {
+        if self.model_download.is_some() {
+            return;
+        }
+        let dir = default_config_dir();
+        if !dir.join("siegu.db").exists() {
+            return;
+        }
+        let Ok(config) = Services::with_config_dir(dir.clone()).config().all() else {
+            self.model_notice = Some(i18n::text(cx, "settings.download_failed", &[]).to_string());
+            cx.notify();
+            return;
+        };
+
+        let (tx, mut rx) = mpsc::unbounded_channel::<ModelDownloadMessage>();
+        self.model_download = Some(ModelDownloadState::Running {
+            model: model.clone(),
+            done: 0,
+            total: 0,
+        });
+        self.model_notice = None;
+
+        let models_dir = dir.join("models");
+        let name = model.clone();
+        let worker = cx.background_executor().spawn(async move {
+            let result =
+                model_download::download_model(&models_dir, &name, &config, |done, total| {
+                    let _ = tx.send(ModelDownloadMessage::Progress {
+                        done,
+                        total: total.unwrap_or(0),
+                    });
+                })
+                .await;
+            let _ = tx.send(match result {
+                Ok(()) => ModelDownloadMessage::Complete,
+                Err(error) => ModelDownloadMessage::Failed(error.to_string()),
+            });
+        });
+        worker.detach();
+
+        cx.spawn(move |weak: WeakEntity<Siegu>, cx: &mut AsyncApp| {
+            let cx = cx.clone();
+            async move {
+                while let Some(message) = rx.recv().await {
+                    let alive = cx.update(|app| match weak.upgrade() {
+                        Some(entity) => {
+                            entity.update(app, |state, cx| {
+                                state.apply_model_download_message(message, cx);
+                            });
+                            true
+                        }
+                        None => false,
+                    });
+                    if !alive {
+                        break;
+                    }
+                }
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn apply_model_download_message(
+        &mut self,
+        message: ModelDownloadMessage,
+        cx: &mut Context<Self>,
+    ) {
+        match message {
+            ModelDownloadMessage::Progress { done, total } => {
+                if let Some(ModelDownloadState::Running { model, .. }) = &self.model_download {
+                    self.model_download = Some(ModelDownloadState::Running {
+                        model: model.clone(),
+                        done,
+                        total,
+                    });
+                }
+            }
+            ModelDownloadMessage::Complete => {
+                let model = match &self.model_download {
+                    Some(state) => match state {
+                        ModelDownloadState::Running { model, .. }
+                        | ModelDownloadState::Finished { model }
+                        | ModelDownloadState::Failed { model, .. } => model.clone(),
+                    },
+                    None => String::new(),
+                };
+                self.model_download = Some(ModelDownloadState::Finished { model });
+                self.reload_models(cx);
+                self.model_notice =
+                    Some(i18n::text(cx, "settings.model_status_up_to_date", &[]).to_string());
+            }
+            ModelDownloadMessage::Failed(error) => {
+                let model = match &self.model_download {
+                    Some(ModelDownloadState::Running { model, .. }) => model.clone(),
+                    _ => String::new(),
+                };
+                self.model_download = Some(ModelDownloadState::Failed {
+                    model,
+                    message: error,
+                });
+                self.model_notice =
+                    Some(i18n::text(cx, "settings.download_failed", &[]).to_string());
+            }
+        }
+        cx.notify();
+    }
+
     fn settings_view(&self, cx: &mut Context<Self>) -> AnyElement {
         let weak_theme = cx.entity().downgrade();
         let weak_scan = cx.entity().downgrade();
@@ -3993,27 +4167,143 @@ impl Siegu {
                     }),
             );
 
-        let mut model_row = div().flex().flex_wrap().items_center().gap_5();
-        for (idx, (key, label, enabled)) in self.data.models.iter().enumerate() {
+        let theme = cx.theme();
+        let ready_count = self
+            .data
+            .models
+            .iter()
+            .filter(|model| model.downloaded && model.runnable)
+            .count();
+        let mut model_cards = div().flex().flex_col().gap_3();
+        for (idx, entry) in self.data.models.iter().enumerate() {
             let weak_model = cx.entity().downgrade();
-            let key = key.clone();
-            model_row = model_row.child(
-                Switch::new(("setting-model", idx), *enabled)
-                    .label(label.clone())
+            let id = entry.id.clone();
+            let downloading = matches!(
+                &self.model_download,
+                Some(ModelDownloadState::Running { model, .. }) if model == &entry.id
+            );
+            let blocked = entry
+                .reason
+                .as_deref()
+                .is_some_and(|reason| reason != REASON_NOT_DOWNLOADED);
+
+            let control = if entry.downloaded {
+                Switch::new(("model-toggle", idx), entry.enabled)
                     .on_change(move |on, _, cx| {
                         if let Some(entity) = weak_model.upgrade() {
-                            let key = key.clone();
-                            entity.update(cx, |state, cx| {
-                                if let Some((_, _, flag)) =
-                                    state.data.models.iter_mut().find(|(k, _, _)| k == &key)
-                                {
-                                    *flag = on;
-                                }
-                                persist_setting(&key, if on { "true" } else { "false" });
-                                cx.notify();
-                            });
+                            let id = id.clone();
+                            entity.update(cx, |state, cx| state.toggle_model(id, on, cx));
                         }
-                    }),
+                    })
+                    .into_any_element()
+            } else {
+                let weak_download = cx.entity().downgrade();
+                let id = id.clone();
+                Button::new(
+                    ("model-download", idx),
+                    i18n::text(cx, "settings.download", &[]),
+                )
+                .icon(IconName::Sparkles)
+                .disabled(blocked || self.model_download.is_some())
+                .on_click(move |_, _, cx| {
+                    if let Some(entity) = weak_download.upgrade() {
+                        let id = id.clone();
+                        entity.update(cx, |state, cx| state.start_model_download(id, cx));
+                    }
+                })
+                .into_any_element()
+            };
+
+            let failure = match &self.model_download {
+                Some(ModelDownloadState::Failed { model, message }) if model == &entry.id => {
+                    Some(message.clone())
+                }
+                _ => None,
+            };
+            let status = if downloading {
+                i18n::text(cx, "settings.downloading_models", &[])
+            } else if let Some(message) = failure {
+                SharedString::from(message)
+            } else if entry.downloaded && entry.runnable {
+                i18n::text(cx, "settings.model_status_ready_to_run", &[])
+            } else if blocked {
+                model_reason_text(cx, entry.reason.as_deref())
+            } else {
+                i18n::text(cx, "settings.model_status_not_downloaded", &[])
+            };
+
+            let mut card = div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_3()
+                .rounded(px(10.0))
+                .border_1()
+                .border_color(theme.colors.border)
+                .bg(theme.colors.surface)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_3()
+                        .child(Heading::h4(i18n::text(
+                            cx,
+                            &format!("models.{}.title", entry.id),
+                            &[],
+                        )))
+                        .child(control),
+                )
+                .child(Paragraph::new(i18n::text(
+                    cx,
+                    &format!("models.{}.desc", entry.id),
+                    &[],
+                )))
+                .child(div().text_color(theme.colors.fg_muted).child(status))
+                .child(div().text_color(theme.colors.fg_muted).child(i18n::text(
+                    cx,
+                    "settings.file_size",
+                    &[("size", &human_bytes(entry.bytes))],
+                )));
+
+            if downloading {
+                if let Some(ModelDownloadState::Running { done, total, .. }) = &self.model_download
+                {
+                    let fraction = if *total > 0 {
+                        (*done as f32 / *total as f32).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    card = card.child(ProgressBar::new(("model-download-progress", idx), fraction));
+                    card = card.child(div().text_color(theme.colors.fg_muted).child(format!(
+                        "{} / {}",
+                        human_bytes(*done),
+                        human_bytes(*total)
+                    )));
+                }
+            }
+            model_cards = model_cards.child(card);
+        }
+
+        let mut model_section = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(Heading::h3(i18n::text(cx, "settings.ai_models", &[])))
+            .child(div().text_color(theme.colors.fg_muted).child(i18n::text(
+                cx,
+                "settings.models_ready",
+                &[
+                    ("count", &ready_count.to_string()),
+                    ("total", &self.data.models.len().to_string()),
+                ],
+            )))
+            .child(model_cards);
+        if let Some(notice) = &self.model_notice {
+            model_section = model_section.child(
+                div()
+                    .text_color(theme.colors.fg_muted)
+                    .child(notice.clone()),
             );
         }
 
@@ -4038,14 +4328,7 @@ impl Siegu {
             .child(appearance_section)
             .child(map_section)
             .child(language_section)
-            .children((!self.data.models.is_empty()).then(|| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(Heading::h3(i18n::text(cx, "settings.ai_models", &[])))
-                    .child(model_row)
-            }))
+            .child(model_section)
             .children((!self.data.settings.is_empty()).then_some(grid))
             .into_any_element()
     }
@@ -5713,7 +5996,10 @@ fn load_settings() -> LibraryData {
         map_tile_url,
         map_tile_key,
         settings,
-        models: model_toggles(&state),
+        models: Services::with_config_dir(dir.clone())
+            .models()
+            .catalog()
+            .unwrap_or_default(),
         theme_preference,
         auto_scan,
         sync_enabled,
@@ -6046,23 +6332,17 @@ fn safe_settings(state: &HashMap<String, String>) -> Vec<(String, String)> {
         .collect()
 }
 
-/// All AI model toggles present in the config as `(key, label, enabled)`.
-fn model_toggles(state: &HashMap<String, String>) -> Vec<(String, String, bool)> {
-    let mut models: Vec<(String, String, bool)> = state
-        .iter()
-        .filter(|(key, _)| key.starts_with("model_enabled_"))
-        .filter_map(|(key, value)| {
-            let name = key.trim_start_matches("model_enabled_");
-            let mut chars = name.chars();
-            let label = match chars.next() {
-                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-                None => return None,
-            };
-            Some((key.clone(), label, is_truthy(value)))
-        })
-        .collect();
-    models.sort_by(|a, b| a.1.cmp(&b.1));
-    models
+/// Translate the machine-readable feasibility reasons emitted by `siegu-core`.
+fn model_reason_text(cx: &App, reason: Option<&str>) -> SharedString {
+    if reason == Some(REASON_LOW_RAM) {
+        i18n::text(cx, "settings.model_reason_low_ram", &[])
+    } else if reason == Some(REASON_MEMORY_BUDGET) {
+        i18n::text(cx, "settings.model_reason_memory_budget", &[])
+    } else if reason == Some(REASON_LOAD_FAILED) {
+        i18n::text(cx, "settings.model_reason_load_failed", &[])
+    } else {
+        i18n::text(cx, "settings.model_status_not_available", &[])
+    }
 }
 
 fn photo_card(
@@ -6783,6 +7063,8 @@ fn main() {
                         album_dialog: None,
                         album_error: None,
                         album_notice: None,
+                        model_download: None,
+                        model_notice: None,
                         data,
                         _appearance: appearance,
                     }
@@ -7310,26 +7592,6 @@ mod tests {
         assert_eq!(
             settings,
             vec![("language.label".to_string(), "en".to_string())]
-        );
-    }
-
-    #[test]
-    fn model_toggles_reads_all_models() {
-        let mut state = HashMap::new();
-        state.insert("model_enabled_clip".to_string(), "true".to_string());
-        state.insert("model_enabled_face".to_string(), "false".to_string());
-        state.insert("model_enabled_arcface".to_string(), "1".to_string());
-        assert_eq!(
-            model_toggles(&state),
-            vec![
-                (
-                    "model_enabled_arcface".to_string(),
-                    "Arcface".to_string(),
-                    true
-                ),
-                ("model_enabled_clip".to_string(), "Clip".to_string(), true),
-                ("model_enabled_face".to_string(), "Face".to_string(), false),
-            ]
         );
     }
 

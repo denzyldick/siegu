@@ -24,6 +24,7 @@ pub mod error;
 pub mod events;
 pub mod media_server;
 pub mod ml_bridge;
+pub mod model_download;
 pub mod runtime;
 pub mod scan;
 pub mod services;

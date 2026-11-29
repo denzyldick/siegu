@@ -27,6 +27,8 @@ use siegu_core::library::{
     do_get_unindexed_count, do_list_files_filtered, do_resolve_photo_locations, do_set_favorites,
     do_toggle_favorite, SearchFacets,
 };
+use siegu_core::ml_engine::models::{model_feasibility, FEASIBILITY_MODELS};
+use siegu_core::model_manager::{check_models_downloaded, MODEL_REGISTRY};
 use siegu_core::SavedSession;
 
 use crate::database::{DatabaseFactory, FileDatabaseFactory};
@@ -806,6 +808,20 @@ impl SearchService {
     }
 }
 
+/// One user-facing model as the settings UI needs to see it.
+#[derive(Debug, Clone)]
+pub struct ModelCatalogEntry {
+    pub id: String,
+    /// Missing config keys mean enabled, matching the legacy Vue client.
+    pub enabled: bool,
+    pub downloaded: bool,
+    pub runnable: bool,
+    /// One of the `REASON_*` codes when the model cannot run here.
+    pub reason: Option<String>,
+    /// Sum of the pinned files for this model, used for size/RAM estimates.
+    pub bytes: u64,
+}
+
 /// Read-only ML bookkeeping shared by the Tauri status commands and the GPUI
 /// model manager. Job dispatch stays in each client because it owns the worker
 /// channel and lifecycle.
@@ -817,6 +833,47 @@ pub struct ModelService {
 impl ModelService {
     pub fn new(factory: Arc<dyn DatabaseFactory>) -> Self {
         Self { factory }
+    }
+
+    /// All nine user-facing models with download and feasibility state.
+    pub fn catalog(&self) -> RuntimeResult<Vec<ModelCatalogEntry>> {
+        let dir = self.factory.config_path().join("models");
+        let config = ConfigService::new(Arc::clone(&self.factory)).all()?;
+        let downloaded = check_models_downloaded(&dir);
+        let verdicts = model_feasibility(&dir, &config, &|_| {});
+
+        Ok(FEASIBILITY_MODELS
+            .iter()
+            .map(|id| {
+                let key = format!("model_enabled_{id}");
+                let enabled = config.get(&key).is_none_or(|value| value == "true");
+                let verdict = verdicts.iter().find(|item| item.model == *id);
+                ModelCatalogEntry {
+                    id: (*id).to_string(),
+                    enabled,
+                    downloaded: downloaded.iter().any(|model| model == *id),
+                    runnable: verdict.is_some_and(|item| item.runnable),
+                    reason: verdict.and_then(|item| item.reason.clone()),
+                    bytes: MODEL_REGISTRY
+                        .iter()
+                        .filter(|file| file.model_name == *id)
+                        .map(|file| file.expected_size)
+                        .sum(),
+                }
+            })
+            .collect())
+    }
+
+    /// Persist an enable/disable toggle. `face` also gates `arcface`, exactly
+    /// as the Vue settings store does.
+    pub fn set_enabled(&self, id: &str, enabled: bool) -> RuntimeResult<()> {
+        let config = ConfigService::new(Arc::clone(&self.factory));
+        let value = if enabled { "true" } else { "false" };
+        config.save(&format!("model_enabled_{id}"), value)?;
+        if id == "face" {
+            config.save("model_enabled_arcface", value)?;
+        }
+        Ok(())
     }
 
     pub fn unindexed_count(&self) -> RuntimeResult<usize> {
@@ -1310,6 +1367,30 @@ mod tests {
         assert_eq!(
             services.config().get("indexing_mode").unwrap().as_deref(),
             Some("immediate")
+        );
+    }
+
+    #[test]
+    fn model_service_catalog_defaults_to_nine_enabled_models() {
+        let (services, _dir) = test_services("model-catalog");
+        let catalog = services.models().catalog().unwrap();
+        assert_eq!(catalog.len(), FEASIBILITY_MODELS.len());
+        assert!(catalog
+            .iter()
+            .all(|model| model.enabled && !model.downloaded));
+        assert!(catalog.iter().all(|model| model.bytes > 0));
+
+        services.models().set_enabled("face", false).unwrap();
+        let catalog = services.models().catalog().unwrap();
+        let face = catalog.iter().find(|model| model.id == "face").unwrap();
+        assert!(!face.enabled);
+        assert_eq!(
+            services
+                .config()
+                .get("model_enabled_arcface")
+                .unwrap()
+                .as_deref(),
+            Some("false")
         );
     }
 
