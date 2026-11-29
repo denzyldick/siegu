@@ -1,4 +1,5 @@
 use crate::common::{debug_log, get_config_path};
+#[cfg(test)]
 use crate::database;
 use crate::database::PhotoFilter;
 #[cfg(test)]
@@ -396,9 +397,20 @@ pub async fn get_clip_categories(app: tauri::AppHandle) -> String {
     if path.is_empty() {
         return "[]".to_string();
     }
-    let db = database::Database::new(&path);
-    let categories = db.get_clip_auto_categories();
-    serde_json::to_string(&categories).unwrap_or("[]".to_string())
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.albums().clip_categories()).await {
+        Ok(Ok(categories)) => {
+            serde_json::to_string(&categories).unwrap_or_else(|_| "[]".to_string())
+        }
+        Ok(Err(error)) => {
+            debug_log(format!("get_clip_categories: {error}"));
+            "[]".to_string()
+        }
+        Err(error) => {
+            debug_log(format!("get_clip_categories task: {error}"));
+            "[]".to_string()
+        }
+    }
 }
 
 #[cfg(test)]

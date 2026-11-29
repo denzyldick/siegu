@@ -15,16 +15,17 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use siegu_core::database::{
-    Album, AlbumKind, AlbumSection, DayCount, DeviceInfo, Face, FaceWithPerson, MapPoint,
-    PeerDevice, PersonWithFace, Photo, PhotoDateGroup, PhotoFilter, SearchSuggestion, StoryCard,
+    Album, AlbumKind, AlbumSection, ClipCategory, DayCount, DeviceInfo, Face, FaceWithPerson,
+    MapPoint, PeerDevice, PersonWithFace, Photo, PhotoDateGroup, PhotoFilter, SearchSuggestion,
+    StoryCard,
 };
 use siegu_core::devices::{self as devices};
 use siegu_core::duplicates::{self, DuplicateGroupView, DuplicateStats, LibraryOverview};
 use siegu_core::library::{
     do_delete_face, do_get_heatmap_data, do_get_location_names, do_get_photo_by_id,
     do_get_photo_encoded_batch, do_get_photos_by_ids, do_get_search_facets, do_get_top_tags,
-    do_get_unindexed_count, do_resolve_photo_locations, do_set_favorites, do_toggle_favorite,
-    SearchFacets,
+    do_get_unindexed_count, do_list_files_filtered, do_resolve_photo_locations, do_set_favorites,
+    do_toggle_favorite, SearchFacets,
 };
 use siegu_core::SavedSession;
 
@@ -150,6 +151,62 @@ impl LibraryService {
             videos_only,
             filter,
             false,
+        ))
+    }
+
+    /// Full filter surface of the legacy `list_files` command. Keeping the
+    /// argument list in one service call prevents the Tauri adapter from
+    /// drifting away from the shared `siegu-core` helper.
+    #[allow(clippy::too_many_arguments)]
+    pub fn list_files_filtered(
+        &self,
+        query: &str,
+        offset: usize,
+        limit: usize,
+        favorites_only: bool,
+        videos_only: bool,
+        person_ids: Vec<String>,
+        person_match: Option<String>,
+        person_alone: bool,
+        location: Option<String>,
+        tag: Option<String>,
+        date_from: Option<String>,
+        date_to: Option<String>,
+        has_faces: bool,
+        aesthetics_min: Option<f64>,
+        camera: Option<String>,
+        papers: bool,
+        nsfw_only: bool,
+        stored_only: bool,
+        not_stored_only: bool,
+        random: bool,
+        order_by: Option<String>,
+        album_id: Option<String>,
+    ) -> RuntimeResult<Vec<Photo>> {
+        Ok(do_list_files_filtered(
+            &self.factory.open()?,
+            query,
+            offset,
+            limit,
+            favorites_only,
+            videos_only,
+            person_ids,
+            person_match,
+            person_alone,
+            location,
+            tag,
+            date_from,
+            date_to,
+            has_faces,
+            aesthetics_min,
+            camera,
+            papers,
+            nsfw_only,
+            stored_only,
+            not_stored_only,
+            random,
+            order_by,
+            album_id,
         ))
     }
 
@@ -290,6 +347,10 @@ impl AlbumService {
 
     pub fn sync_trips(&self) -> RuntimeResult<i64> {
         Ok(self.factory.open()?.sync_trips())
+    }
+
+    pub fn clip_categories(&self) -> RuntimeResult<Vec<ClipCategory>> {
+        Ok(self.factory.open()?.get_clip_auto_categories())
     }
 
     pub fn share_view(&self, id: &str) -> RuntimeResult<i64> {
@@ -814,6 +875,34 @@ mod tests {
             .photos("", 0, 10, false, false, &PhotoFilter::default())
             .unwrap();
         assert_eq!(photos.len(), 2);
+        let filtered = services
+            .library()
+            .list_files_filtered(
+                "",
+                0,
+                10,
+                false,
+                false,
+                vec![],
+                None,
+                false,
+                None,
+                None,
+                None,
+                None,
+                false,
+                None,
+                None,
+                false,
+                false,
+                false,
+                false,
+                false,
+                None,
+                None,
+            )
+            .unwrap();
+        assert_eq!(filtered.len(), 2);
         assert_eq!(services.library().photo("p1").unwrap().unwrap().id, "p1");
         assert!(services.library().photo("missing").unwrap().is_none());
         assert!(services.library().stories("", 5).unwrap().is_empty());
@@ -901,6 +990,7 @@ mod tests {
 
         assert_eq!(albums.clear_dismissed_trips().unwrap(), 0);
         assert_eq!(albums.sync_trips().unwrap(), 0);
+        assert!(albums.clip_categories().unwrap().is_empty());
         assert_eq!(albums.share_view(&album.id).unwrap(), 1);
 
         albums.delete(&album.id).unwrap();

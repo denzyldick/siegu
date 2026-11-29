@@ -75,13 +75,15 @@ for the delete pass, so libraries with photos linked to places can be reset.
 `DuplicatesService` now covers exact/perceptual groups, stats and selected-member
 trashing; Tauri keeps only the CLIP model backfill and progress events.
 `AlbumService` now owns album CRUD, smart-album rules, membership ordering,
-sections and trip sync/clear; Tauri preserves its JSON string / typed scalar
-return shapes and fallbacks around the blocking delegate. `PeopleService` now
-covers unnamed groups, face lookups/deletes, top tags and name/merge writes;
-the Tauri adapter keeps only the `ProcessAll` job dispatch around those writes.
-`LibraryService` now owns single-photo/batch reads, favorites, OCR/transcript,
-model timings, heatmap points and the trash lifecycle; the Tauri photo commands
-are blocking delegates with their old `null` / `[]` / scalar fallbacks.
+sections, clip categories and trip sync/clear; Tauri preserves its JSON string /
+typed scalar return shapes and fallbacks around the blocking delegate.
+`PeopleService` now covers unnamed groups, face lookups/deletes, top tags and
+name/merge writes; the Tauri adapter keeps only the `ProcessAll` job dispatch
+around those writes. `LibraryService` now owns single-photo/batch reads, the
+full `list_files` filter surface (including mirror merging), favorites,
+OCR/transcript, model timings, heatmap points and the trash lifecycle; the
+Tauri photo commands are blocking delegates with their old `null` / `[]` /
+scalar fallbacks.
 License verification, model feasibility and scan preflight now read config and
 watched folders through `ConfigService` / `StorageService` instead of opening
 SQLite in the Tauri adapters. `DeviceService` owns the peer inventory and saved

@@ -1,5 +1,4 @@
 use crate::common::{debug_log, get_config_path};
-use crate::database;
 use siegu_runtime::Services;
 
 // Business logic lives in siegu-core so CLI hosts and RPC guests run
@@ -82,33 +81,45 @@ pub async fn list_files(
         }
         // RPC failed (peer may have just disconnected) — fall through to local.
     }
-    let database = database::Database::new(&path);
-    Ok(serde_json::to_string(&do_list_files_filtered(
-        &database,
-        &query,
-        offset,
-        limit,
-        favorites_only,
-        videos_only,
-        person_ids.unwrap_or_default(),
-        person_match,
-        person_alone,
-        location,
-        tag,
-        date_from,
-        date_to,
-        has_faces,
-        aesthetics_min,
-        camera,
-        papers,
-        nsfw_only,
-        stored_only,
-        not_stored_only,
-        random,
-        order_by,
-        album_id,
-    ))
-    .unwrap_or("[]".to_string()))
+    let services = Services::with_config_dir(&path);
+    match tauri::async_runtime::spawn_blocking(move || {
+        services.library().list_files_filtered(
+            &query,
+            offset,
+            limit,
+            favorites_only,
+            videos_only,
+            person_ids.unwrap_or_default(),
+            person_match,
+            person_alone,
+            location,
+            tag,
+            date_from,
+            date_to,
+            has_faces,
+            aesthetics_min,
+            camera,
+            papers,
+            nsfw_only,
+            stored_only,
+            not_stored_only,
+            random,
+            order_by,
+            album_id,
+        )
+    })
+    .await
+    {
+        Ok(Ok(photos)) => Ok(serde_json::to_string(&photos).unwrap_or_else(|_| "[]".to_string())),
+        Ok(Err(error)) => {
+            debug_log(format!("list_files: {error}"));
+            Ok("[]".to_string())
+        }
+        Err(error) => {
+            debug_log(format!("list_files task: {error}"));
+            Ok("[]".to_string())
+        }
+    }
 }
 
 /// Send a read-only `list_files` RPC to the connected peer and await the reply,
@@ -219,8 +230,16 @@ fn merge_mirror_result(config_path: &str, result: serde_json::Value) -> serde_js
         .iter()
         .filter_map(|v| v.get("id").and_then(|id| id.as_str()).map(String::from))
         .collect();
-    let local_db = database::Database::new(config_path);
-    let local_photos = local_db.get_photos_by_ids(&ids);
+    let local_photos = match Services::with_config_dir(config_path)
+        .library()
+        .by_ids(&ids)
+    {
+        Ok(photos) => photos,
+        Err(error) => {
+            debug_log(format!("merge_mirror_result: {error}"));
+            return result;
+        }
+    };
     let local_ids: std::collections::HashSet<String> =
         local_photos.iter().map(|p| p.id.clone()).collect();
     // Mark unstored items as view-only.
