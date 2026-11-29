@@ -85,10 +85,12 @@ are blocking delegates with their old `null` / `[]` / scalar fallbacks.
 License verification, model feasibility and scan preflight now read config and
 watched folders through `ConfigService` / `StorageService` instead of opening
 SQLite in the Tauri adapters. `DeviceService` owns the peer inventory and saved
-session writes; the Tauri sync commands keep their log lines, `Config error`
-and `[]` fallbacks around the blocking delegate. `Database::clear_session`
-now deletes session keys explicitly, because `set_state` merges rather than
-replaces the config map.
+session read/write/clear; the Tauri sync commands keep their log lines,
+`Config error` and `[]` fallbacks around the blocking delegate. Session save,
+album-share config reads, sync-folder persistence and auto-reconnect now go
+through the services too, so `commands/sync.rs` no longer opens SQLite directly.
+`Database::clear_session` deletes session keys explicitly, because `set_state`
+merges rather than replaces the config map.
 - `MediaServer` owns the HTTP thread, the canonicalized directory allowlist
   (monitored folders plus the resolved sync target) and stable thumbnail ETags.
   `/media` supports single byte ranges for video seeking. Tauri now keeps only
@@ -119,6 +121,6 @@ replaces the config map.
 - #79 Tauri commands become thin delegates and the E2E suite stays green
   (partial: config, directory, `list_objects`, search, album, people/faces,
   duplicate, photo/trash, ML/indexing, license/model/scan config reads, device
-  inventory and maintenance commands delegate to runtime services; WebRTC
-  session setup, CLIP backfill and the shell E2E scripts remain client-specific
-  or unavailable here).
+  inventory, session state, sync setup and maintenance commands delegate to
+  runtime services; the `tauri_sync_event.rs` callbacks, CLIP backfill and the
+  shell E2E scripts remain client-specific or unavailable here).

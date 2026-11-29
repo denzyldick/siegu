@@ -26,6 +26,7 @@ use siegu_core::library::{
     do_get_unindexed_count, do_resolve_photo_locations, do_set_favorites, do_toggle_favorite,
     SearchFacets,
 };
+use siegu_core::SavedSession;
 
 use crate::database::{DatabaseFactory, FileDatabaseFactory};
 use crate::error::{RuntimeError, RuntimeResult};
@@ -513,6 +514,17 @@ impl DeviceService {
         self.factory.open()?.clear_session();
         Ok(())
     }
+
+    /// Persist a session for auto-reconnect. The host app still owns room ID
+    /// generation and signalling details.
+    pub fn save_session(&self, session: &SavedSession) -> RuntimeResult<()> {
+        self.factory.open()?.save_session(session);
+        Ok(())
+    }
+
+    pub fn load_session(&self) -> RuntimeResult<Option<SavedSession>> {
+        Ok(self.factory.open()?.load_session())
+    }
 }
 
 /// Watched-folder and onboarding state. Tauri and GPUI both need the same
@@ -928,8 +940,7 @@ mod tests {
 
     #[test]
     fn device_service_keeps_legacy_inventory_and_session_writes() {
-        let (services, dir) = test_services("devices");
-        let factory: Arc<dyn DatabaseFactory> = Arc::new(FileDatabaseFactory::new(&dir));
+        let (services, _dir) = test_services("devices");
         let devices = services.devices();
 
         devices.join("192.168.1.10", "Phone").unwrap();
@@ -953,16 +964,18 @@ mod tests {
         devices.remove(&id).unwrap();
         assert!(devices.list_peers().unwrap().is_empty());
 
-        factory.open().unwrap().save_session(&SavedSession {
-            room_id: "room-1".to_string(),
-            signaling_url: "https://signal.example".to_string(),
-            port: 0,
-            is_initiator: true,
-            passphrase: "secret".to_string(),
-        });
-        assert!(factory.open().unwrap().load_session().is_some());
+        devices
+            .save_session(&SavedSession {
+                room_id: "room-1".to_string(),
+                signaling_url: "https://signal.example".to_string(),
+                port: 0,
+                is_initiator: true,
+                passphrase: "secret".to_string(),
+            })
+            .unwrap();
+        assert!(devices.load_session().unwrap().is_some());
         devices.clear_session().unwrap();
-        assert!(factory.open().unwrap().load_session().is_none());
+        assert!(devices.load_session().unwrap().is_none());
     }
 
     #[test]

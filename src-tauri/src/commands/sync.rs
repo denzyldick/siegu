@@ -1,5 +1,4 @@
 use crate::common::{debug_log, get_config_path};
-use crate::database;
 use crate::transport;
 
 use crate::common::emit_log;
@@ -33,10 +32,53 @@ fn get_local_ip() -> Option<String> {
 // Pure device helpers live in `siegu-core` so the Tauri shell and GPUI shell
 // share the same local behavior. The Tauri tests still call them through the
 // legacy `do_*` names.
+#[cfg(test)]
 pub use siegu_core::devices::{
     join_network as do_join_network, list_devices as do_list_devices,
     remove_device as do_remove_device, rename_device as do_rename_device,
 };
+
+/// Persist session state off the async thread. Failures are logged rather than
+/// breaking the session that is already starting.
+async fn persist_session(config_path: String, session: SavedSession) {
+    let services = Services::with_config_dir(config_path);
+    match tauri::async_runtime::spawn_blocking(move || services.devices().save_session(&session))
+        .await
+    {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => debug_log(format!("save_session: {error}")),
+        Err(error) => debug_log(format!("save_session task: {error}")),
+    }
+}
+
+/// Read the configured signaler/token through the runtime config service.
+async fn configured_signaling(config_path: String) -> (String, String) {
+    let services = Services::with_config_dir(config_path);
+    match tauri::async_runtime::spawn_blocking(move || {
+        let config = services.config();
+        (config.get("signaling_url"), config.get("signaling_token"))
+    })
+    .await
+    {
+        Ok((Ok(url), Ok(token))) => (
+            url.unwrap_or_default().trim().to_string(),
+            token.unwrap_or_default().trim().to_string(),
+        ),
+        Ok((url, token)) => {
+            if let Err(error) = url {
+                debug_log(format!("signaling_url: {error}"));
+            }
+            if let Err(error) = token {
+                debug_log(format!("signaling_token: {error}"));
+            }
+            (String::new(), String::new())
+        }
+        Err(error) => {
+            debug_log(format!("signaling config task: {error}"));
+            (String::new(), String::new())
+        }
+    }
+}
 
 #[tauri::command]
 #[allow(non_snake_case)]
@@ -47,7 +89,6 @@ pub async fn start_webrtc_session(
     isInitiator: bool,
     signalingUrl: String,
 ) -> Result<(), String> {
-    use crate::database;
     let app_handle = app.clone();
     let config_path = get_config_path(&app);
     if config_path.is_empty() {
@@ -70,43 +111,52 @@ pub async fn start_webrtc_session(
     let connected = Arc::clone(&state.connected);
     let rpc_pending = Arc::clone(&state.rpc_pending);
 
-    if let Ok(mut session) = state.active_session.lock() {
-        if let Some(handle) = session.take() {
-            emit_log(&app, "Aborting previous WebRTC session".to_string());
-            handle.abort();
-        }
-
-        let config_path_clone = config_path.clone();
-        let room_id_clone = roomId.clone();
-        let signaling_url_clone = signalingUrl.clone();
-        let is_initiator_clone = isInitiator;
-
-        let handle = tauri::async_runtime::spawn(async move {
-            let transport = transport::create_transport(
-                roomId,
-                isInitiator,
-                signalingUrl,
-                config_path,
-                app_handle,
-                Some(sync_tx),
-                Some(connected),
-                Some(rpc_pending),
-            );
-            if let Err(e) = transport.start().await {
-                emit_log(&app, format!("WebRTC session failed: {e}"));
+    let config_path_clone = config_path.clone();
+    let room_id_clone = roomId.clone();
+    let signaling_url_clone = signalingUrl.clone();
+    let is_initiator_clone = isInitiator;
+    let mut session_started = false;
+    {
+        let session_lock = state.active_session.lock();
+        if let Ok(mut session) = session_lock {
+            if let Some(handle) = session.take() {
+                emit_log(&app, "Aborting previous WebRTC session".to_string());
+                handle.abort();
             }
-        });
 
-        *session = Some(handle);
+            let handle = tauri::async_runtime::spawn(async move {
+                let transport = transport::create_transport(
+                    roomId,
+                    isInitiator,
+                    signalingUrl,
+                    config_path,
+                    app_handle,
+                    Some(sync_tx),
+                    Some(connected),
+                    Some(rpc_pending),
+                );
+                if let Err(e) = transport.start().await {
+                    emit_log(&app, format!("WebRTC session failed: {e}"));
+                }
+            });
 
-        let db2 = database::Database::new(&config_path_clone);
-        db2.save_session(&SavedSession {
-            room_id: room_id_clone,
-            signaling_url: signaling_url_clone,
-            port: 0,
-            is_initiator: is_initiator_clone,
-            passphrase: String::new(),
-        });
+            *session = Some(handle);
+            session_started = true;
+        }
+    }
+
+    if session_started {
+        persist_session(
+            config_path_clone,
+            SavedSession {
+                room_id: room_id_clone,
+                signaling_url: signaling_url_clone,
+                port: 0,
+                is_initiator: is_initiator_clone,
+                passphrase: String::new(),
+            },
+        )
+        .await;
     }
 
     Ok(())
@@ -194,53 +244,64 @@ async fn start_host_internal(
     let connected = Arc::clone(&state.connected);
     let rpc_pending = Arc::clone(&state.rpc_pending);
 
-    if let Ok(mut session) = state.active_session.lock() {
-        if let Some(handle) = session.take() {
-            emit_log(app, "Aborting previous WebRTC session".to_string());
-            handle.abort();
-        }
+    let config_path_for_session = config_path.clone();
+    let room_id_for_session = room_id.clone();
+    let hostname_for_task = hostname.clone();
+    let mut session_started = false;
+    {
+        let session_lock = state.active_session.lock();
+        if let Ok(mut session) = session_lock {
+            if let Some(handle) = session.take() {
+                emit_log(app, "Aborting previous WebRTC session".to_string());
+                handle.abort();
+            }
 
-        let config_path_for_session = config_path.clone();
-        let room_id_for_session = room_id.clone();
-        let hostname_for_task = hostname.clone();
-
-        let handle = tauri::async_runtime::spawn(async move {
-            let mut transport = transport::create_transport(
-                room_id.clone(),
-                is_initiator,
-                String::new(),
-                config_path,
-                app_handle.clone(),
-                Some(sync_tx),
-                Some(connected),
-                Some(rpc_pending),
-            );
-
-            siegu_core::mdns::unregister_service(&daemon, &hostname_for_task);
-            if let Err(e) = siegu_core::mdns::register_service(&daemon, &hostname_for_task, port) {
-                emit_log(&app_handle, format!("mDNS registration failed: {e}"));
-            } else {
-                emit_log(
-                    &app_handle,
-                    format!("mDNS registered: {hostname_for_task} on port {port}"),
+            let handle = tauri::async_runtime::spawn(async move {
+                let mut transport = transport::create_transport(
+                    room_id.clone(),
+                    is_initiator,
+                    String::new(),
+                    config_path,
+                    app_handle.clone(),
+                    Some(sync_tx),
+                    Some(connected),
+                    Some(rpc_pending),
                 );
-            }
-            transport.signaling_url = format!("ws://127.0.0.1:{port}");
-            if let Err(e) = transport.start().await {
-                emit_log(&app_handle, format!("WebRTC start failed: {e}"));
-            }
-        });
 
-        *session = Some(handle);
+                siegu_core::mdns::unregister_service(&daemon, &hostname_for_task);
+                if let Err(e) =
+                    siegu_core::mdns::register_service(&daemon, &hostname_for_task, port)
+                {
+                    emit_log(&app_handle, format!("mDNS registration failed: {e}"));
+                } else {
+                    emit_log(
+                        &app_handle,
+                        format!("mDNS registered: {hostname_for_task} on port {port}"),
+                    );
+                }
+                transport.signaling_url = format!("ws://127.0.0.1:{port}");
+                if let Err(e) = transport.start().await {
+                    emit_log(&app_handle, format!("WebRTC start failed: {e}"));
+                }
+            });
 
-        let db2 = database::Database::new(&config_path_for_session);
-        db2.save_session(&SavedSession {
-            room_id: room_id_for_session,
-            signaling_url: format!("ws://127.0.0.1:{port}"),
-            port,
-            is_initiator,
-            passphrase: String::new(),
-        });
+            *session = Some(handle);
+            session_started = true;
+        }
+    }
+
+    if session_started {
+        persist_session(
+            config_path_for_session,
+            SavedSession {
+                room_id: room_id_for_session,
+                signaling_url: format!("ws://127.0.0.1:{port}"),
+                port,
+                is_initiator,
+                passphrase: String::new(),
+            },
+        )
+        .await;
     }
 
     Ok(LanHostInfo { ip, port })
@@ -316,8 +377,25 @@ pub async fn start_album_share(
         _ => 15,
     };
 
-    let db = database::Database::new(&config_path);
-    if db.get_album(&album_id).is_none() {
+    let services = Services::with_config_dir(&config_path);
+    let album_id_for_check = album_id.clone();
+    let album_exists = match tauri::async_runtime::spawn_blocking(move || {
+        services.albums().by_id(&album_id_for_check)
+    })
+    .await
+    {
+        Ok(Ok(Some(_))) => true,
+        Ok(Ok(None)) => false,
+        Ok(Err(error)) => {
+            debug_log(format!("start_album_share album: {error}"));
+            false
+        }
+        Err(error) => {
+            debug_log(format!("start_album_share album task: {error}"));
+            false
+        }
+    };
+    if !album_exists {
         return Err("Album not found".to_string());
     }
 
@@ -332,20 +410,7 @@ pub async fn start_album_share(
     let own_token = hex::encode(buf);
 
     // Read the user's configured signalling server from Settings.
-    let configured_url = db
-        .get_state()
-        .get("signaling_url")
-        .cloned()
-        .unwrap_or_default()
-        .trim()
-        .to_string();
-    let configured_token = db
-        .get_state()
-        .get("signaling_token")
-        .cloned()
-        .unwrap_or_default()
-        .trim()
-        .to_string();
+    let (configured_url, configured_token) = configured_signaling(config_path.clone()).await;
 
     // LAN-style configured signaler (plain `ws://host:port` that serves the
     // webclient + /ws) is preferred. Remote `/ws`/`wss://` signalers
@@ -797,9 +862,17 @@ pub async fn initialize_sync_folder(app: tauri::AppHandle, path: String) -> Resu
     // instead of always defaulting to the first library directory.
     let config_path = get_config_path(&app);
     if !config_path.is_empty() {
-        let mut state = std::collections::HashMap::new();
-        state.insert("sync_path".to_string(), path.clone());
-        database::Database::new(&config_path).set_state(state);
+        let services = Services::with_config_dir(config_path);
+        let sync_path = path.clone();
+        match tauri::async_runtime::spawn_blocking(move || {
+            services.config().set("sync_path", &sync_path)
+        })
+        .await
+        {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => debug_log(format!("initialize_sync_folder config: {error}")),
+            Err(error) => debug_log(format!("initialize_sync_folder config task: {error}")),
+        }
     }
     crate::commands::directories::add_directory(app, path).await;
     Ok(())
@@ -842,10 +915,21 @@ pub async fn auto_reconnect(
         return Ok(false);
     }
 
-    let db = database::Database::new(&config_path);
-    let Some(session) = db.load_session() else {
-        return Ok(false);
-    };
+    let services = Services::with_config_dir(&config_path);
+    let session =
+        match tauri::async_runtime::spawn_blocking(move || services.devices().load_session()).await
+        {
+            Ok(Ok(Some(session))) => session,
+            Ok(Ok(None)) => return Ok(false),
+            Ok(Err(error)) => {
+                debug_log(format!("auto_reconnect session: {error}"));
+                return Ok(false);
+            }
+            Err(error) => {
+                debug_log(format!("auto_reconnect session task: {error}"));
+                return Ok(false);
+            }
+        };
 
     emit_log(
         &app,
@@ -908,74 +992,84 @@ pub async fn auto_reconnect(
     let room_id_for_save = room_id_for_session.clone();
     let signaling_url_for_session = candidates[0].clone();
     let is_initiator = session.is_initiator;
+    let mut session_started = false;
 
-    if let Ok(mut active) = state.active_session.lock() {
-        if let Some(handle) = active.take() {
-            handle.abort();
-        }
-        let config_path_for_task = config_path_for_session.clone();
-        // Surface progress on the same channel the UI already listens to, so
-        // pressing Rejoin shows what is happening instead of silently failing.
-        let _ = app_handle.emit("webrtc-state", "Reconnecting: searching for host");
-        let handle = tauri::async_runtime::spawn(async move {
-            // Retry forever (the joiner knows a host is expected from the
-            // saved session) with capped exponential backoff, so a briefly
-            // unavailable host is rejoined automatically instead of the
-            // session giving up after a couple of fixed tries.
-            use std::sync::atomic::Ordering;
-            let mut backoff_ms: u64 = 2000;
-            const BACKOFF_CAP_MS: u64 = 30_000;
-            let mut cursor = 0usize;
-            loop {
-                if connected.load(Ordering::SeqCst) {
-                    break;
-                }
-                if candidates.is_empty() {
-                    break;
-                }
-                let url = candidates[cursor % candidates.len()].clone();
-                let transport = transport::create_transport(
-                    room_id_for_session.clone(),
-                    is_initiator,
-                    url.clone(),
-                    config_path_for_task.clone(),
-                    app_handle.clone(),
-                    Some(sync_tx.clone()),
-                    Some(connected.clone()),
-                    Some(rpc_pending.clone()),
-                );
-                match transport.start().await {
-                    Ok(()) => break,
-                    Err(e) => {
-                        emit_log(
-                            &app_handle,
-                            format!("Reconnect to {url} failed ({backoff_ms}ms backoff): {e}"),
-                        );
-                        let _ = app_handle
-                            .emit("webrtc-state", format!("Reconnecting: {url} unreachable"));
+    {
+        let active_lock = state.active_session.lock();
+        if let Ok(mut active) = active_lock {
+            if let Some(handle) = active.take() {
+                handle.abort();
+            }
+            let config_path_for_task = config_path_for_session.clone();
+            // Surface progress on the same channel the UI already listens to, so
+            // pressing Rejoin shows what is happening instead of silently failing.
+            let _ = app_handle.emit("webrtc-state", "Reconnecting: searching for host");
+            let handle = tauri::async_runtime::spawn(async move {
+                // Retry forever (the joiner knows a host is expected from the
+                // saved session) with capped exponential backoff, so a briefly
+                // unavailable host is rejoined automatically instead of the
+                // session giving up after a couple of fixed tries.
+                use std::sync::atomic::Ordering;
+                let mut backoff_ms: u64 = 2000;
+                const BACKOFF_CAP_MS: u64 = 30_000;
+                let mut cursor = 0usize;
+                loop {
+                    if connected.load(Ordering::SeqCst) {
+                        break;
                     }
+                    if candidates.is_empty() {
+                        break;
+                    }
+                    let url = candidates[cursor % candidates.len()].clone();
+                    let transport = transport::create_transport(
+                        room_id_for_session.clone(),
+                        is_initiator,
+                        url.clone(),
+                        config_path_for_task.clone(),
+                        app_handle.clone(),
+                        Some(sync_tx.clone()),
+                        Some(connected.clone()),
+                        Some(rpc_pending.clone()),
+                    );
+                    match transport.start().await {
+                        Ok(()) => break,
+                        Err(e) => {
+                            emit_log(
+                                &app_handle,
+                                format!("Reconnect to {url} failed ({backoff_ms}ms backoff): {e}"),
+                            );
+                            let _ = app_handle
+                                .emit("webrtc-state", format!("Reconnecting: {url} unreachable"));
+                        }
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(backoff_ms)).await;
+                    backoff_ms = (backoff_ms * 2).min(BACKOFF_CAP_MS);
+                    cursor += 1;
                 }
-                tokio::time::sleep(std::time::Duration::from_millis(backoff_ms)).await;
-                backoff_ms = (backoff_ms * 2).min(BACKOFF_CAP_MS);
-                cursor += 1;
-            }
-            if !connected.load(std::sync::atomic::Ordering::SeqCst) {
-                let _ = app_handle.emit(
-                    "webrtc-state",
-                    "Reconnect failed — host not found. Is the host app running?",
-                );
-            }
-        });
-        *active = Some(handle);
+                if !connected.load(std::sync::atomic::Ordering::SeqCst) {
+                    let _ = app_handle.emit(
+                        "webrtc-state",
+                        "Reconnect failed — host not found. Is the host app running?",
+                    );
+                }
+            });
+            *active = Some(handle);
+            session_started = true;
+        }
+    }
 
-        let db2 = database::Database::new(&config_path_for_session);
-        db2.save_session(&SavedSession {
-            room_id: room_id_for_save,
-            signaling_url: signaling_url_for_session,
-            port: 0,
-            is_initiator,
-            passphrase: String::new(),
-        });
+    if session_started {
+        persist_session(
+            config_path_for_session,
+            SavedSession {
+                room_id: room_id_for_save,
+                signaling_url: signaling_url_for_session,
+                port: 0,
+                is_initiator,
+                passphrase: String::new(),
+            },
+        )
+        .await;
     }
 
     Ok(true)
