@@ -18,7 +18,7 @@ use siegu_core::database::{
     SearchSuggestion, StoryCard,
 };
 use siegu_core::duplicates::{self, DuplicateGroupView, DuplicateStats, LibraryOverview};
-use siegu_core::library::{do_get_search_facets, SearchFacets};
+use siegu_core::library::{do_get_search_facets, do_get_unindexed_count, SearchFacets};
 
 use crate::database::{DatabaseFactory, FileDatabaseFactory};
 use crate::error::RuntimeResult;
@@ -73,6 +73,10 @@ impl Services {
 
     pub fn search(&self) -> SearchService {
         SearchService::new(Arc::clone(&self.factory))
+    }
+
+    pub fn models(&self) -> ModelService {
+        ModelService::new(Arc::clone(&self.factory))
     }
 }
 
@@ -373,6 +377,34 @@ impl SearchService {
     }
 }
 
+/// Read-only ML bookkeeping shared by the Tauri status commands and the GPUI
+/// model manager. Job dispatch stays in each client because it owns the worker
+/// channel and lifecycle.
+#[derive(Clone)]
+pub struct ModelService {
+    factory: Arc<dyn DatabaseFactory>,
+}
+
+impl ModelService {
+    pub fn new(factory: Arc<dyn DatabaseFactory>) -> Self {
+        Self { factory }
+    }
+
+    pub fn unindexed_count(&self) -> RuntimeResult<usize> {
+        Ok(do_get_unindexed_count(&self.factory.open()?))
+    }
+
+    pub fn max_photo_rowid(&self) -> RuntimeResult<i64> {
+        Ok(self.factory.open()?.max_photo_rowid())
+    }
+
+    /// Mark the library for immediate ML analysis. The worker-queue job is
+    /// dispatched by the client that owns the channel.
+    pub fn start_face_indexing(&self) -> RuntimeResult<()> {
+        ConfigService::new(Arc::clone(&self.factory)).set("indexing_mode", "immediate")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -515,6 +547,26 @@ mod tests {
             0
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn model_service_reports_unindexed_count_and_rowid_cutoff() {
+        let (services, dir) = test_services("models");
+        let factory: Arc<dyn DatabaseFactory> = Arc::new(FileDatabaseFactory::new(&dir));
+        seed_photos(&factory, 3);
+        let db = factory.open().unwrap();
+        db.connection
+            .execute("UPDATE photo SET indexed = 2 WHERE id = 'p0'", ())
+            .unwrap();
+        drop(db);
+
+        assert_eq!(services.models().unindexed_count().unwrap(), 2);
+        assert!(services.models().max_photo_rowid().unwrap() >= 3);
+        services.models().start_face_indexing().unwrap();
+        assert_eq!(
+            services.config().get("indexing_mode").unwrap().as_deref(),
+            Some("immediate")
+        );
     }
 
     #[test]

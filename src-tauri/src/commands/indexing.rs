@@ -6,10 +6,10 @@
 //! emitting host-UI log lines. Names are part of the frontend contract
 //! (`src/services/tauri.ts`) and must not change.
 
-use crate::common::{emit_log, get_config_path};
-use crate::database;
+use crate::common::{debug_log, emit_log, get_config_path};
 use crate::ml;
 use siegu_core::ml_commands;
+use siegu_runtime::Services;
 
 #[tauri::command]
 pub fn get_indexing_status(state: tauri::State<'_, ml::MlContext>) -> usize {
@@ -22,8 +22,13 @@ pub fn get_unindexed_count(app: tauri::AppHandle) -> usize {
     if path.is_empty() {
         return 0;
     }
-    let db = database::Database::new(&path);
-    ml_commands::do_get_unindexed_count(&db)
+    match Services::with_config_dir(path).models().unindexed_count() {
+        Ok(count) => count,
+        Err(error) => {
+            debug_log(format!("get_unindexed_count: {error}"));
+            0
+        }
+    }
 }
 
 /// Snapshot of the photo table's highest rowid, stored as the cutoff when the
@@ -35,7 +40,13 @@ pub fn get_max_photo_rowid(app: tauri::AppHandle) -> i64 {
     if path.is_empty() {
         return 0;
     }
-    database::Database::new(&path).max_photo_rowid()
+    match Services::with_config_dir(path).models().max_photo_rowid() {
+        Ok(rowid) => rowid,
+        Err(error) => {
+            debug_log(format!("get_max_photo_rowid: {error}"));
+            0
+        }
+    }
 }
 
 #[tauri::command]
@@ -48,8 +59,12 @@ pub async fn index_faces(
     if path.is_empty() {
         return Err("Config error".to_string());
     }
-    let db = database::Database::new(&path);
-    ml_commands::do_index_faces(&db)?;
+    if let Err(error) = Services::with_config_dir(path)
+        .models()
+        .start_face_indexing()
+    {
+        return Err(error.to_string());
+    }
     ml_commands::send_index_faces_job(&state.tx).await
 }
 
