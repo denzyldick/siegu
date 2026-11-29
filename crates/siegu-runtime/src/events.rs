@@ -36,6 +36,10 @@ pub enum RuntimeEvent {
         total: usize,
     },
     ScanComplete,
+    /// WebRTC connection state as reported by `SyncEvent::on_state_change`.
+    SyncState {
+        state: String,
+    },
     SyncProgress {
         phase: String,
         percent: f64,
@@ -78,6 +82,15 @@ pub struct RuntimeEvents {
 }
 
 impl RuntimeEvents {
+    /// Use an existing bus for events but discard the typed stream. Adapters
+    /// that only forward legacy event names (Tauri) use this to avoid holding
+    /// an unbounded receiver they never drain.
+    pub fn from_bus(bus: ArcEventBus) -> Self {
+        let (tx, receiver) = mpsc::unbounded_channel();
+        drop(receiver);
+        Self { tx, bus }
+    }
+
     pub fn send(&self, event: RuntimeEvent) -> RuntimeResult<()> {
         self.tx
             .send(event)
@@ -107,6 +120,21 @@ impl RuntimeEventChannel {
     pub fn new() -> Self {
         let (tx, receiver) = mpsc::unbounded_channel();
         let bus = ArcEventBus::new(ChannelEventBus { tx: tx.clone() });
+        Self::from_parts(tx, receiver, bus)
+    }
+
+    /// Build a channel whose bus forwards into an already-configured event
+    /// bus (e.g. Tauri's app emitter) while keeping a typed stream for the UI.
+    pub fn with_bus(bus: ArcEventBus) -> Self {
+        let (tx, receiver) = mpsc::unbounded_channel();
+        Self::from_parts(tx, receiver, bus)
+    }
+
+    fn from_parts(
+        tx: UnboundedSender<RuntimeEvent>,
+        receiver: UnboundedReceiver<RuntimeEvent>,
+        bus: ArcEventBus,
+    ) -> Self {
         Self {
             events: RuntimeEvents { tx, bus },
             receiver,

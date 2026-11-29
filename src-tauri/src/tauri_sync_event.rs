@@ -1,10 +1,11 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 use tauri::Emitter;
 
-use siegu_core::{Database, PeerDevice, SyncEvent, SyncMessage, SyncPhase, SyncProgress};
+use siegu_core::event_bus::{ArcEventBus, EventBus, Level};
+use siegu_core::{Database, PeerDevice, SyncEvent, SyncMessage, SyncProgress};
+use siegu_runtime::SyncBridge;
 
 /// Reply to an outbound RPC (`CommandRequest`) from a peer's `CommandResponse`.
 /// `(ok, result, error)`.
@@ -12,9 +13,21 @@ pub type RpcReply = (bool, Option<serde_json::Value>, Option<String>);
 /// Registry of in-flight RPC requests: request id -> completion channel.
 pub type RpcPending = Arc<tokio::sync::Mutex<HashMap<u64, tokio::sync::oneshot::Sender<RpcReply>>>>;
 
-/// Minimum interval between "sync-progress" IPC emissions. Per-chunk progress
-/// updates arrive several hundred times per second; this caps the JS side.
-const PROGRESS_EMIT_INTERVAL: Duration = Duration::from_millis(250);
+/// The Tauri side of the runtime event bus: legacy Vue event names go straight
+/// to the webview, logs go through the shared log emitter.
+pub struct TauriRuntimeBus {
+    pub app: tauri::AppHandle,
+}
+
+impl EventBus for TauriRuntimeBus {
+    fn emit(&self, event: &str, payload: serde_json::Value) {
+        let _ = self.app.emit(event, payload);
+    }
+
+    fn log(&self, _level: Level, message: &str) {
+        crate::common::emit_log(&self.app, message.to_string());
+    }
+}
 
 pub struct TauriSyncEvent {
     pub app: tauri::AppHandle,
@@ -26,8 +39,8 @@ pub struct TauriSyncEvent {
     pub connected: Arc<AtomicBool>,
     /// The device_id of the currently connected peer, used to attribute received files.
     pub active_peer: Arc<tokio::sync::Mutex<Option<String>>>,
-    /// Timestamp of the last emitted "sync-progress" event, for rate limiting.
-    pub last_sync_progress: std::sync::Mutex<Option<Instant>>,
+    /// Shared throttling and event-name policy from `siegu-runtime`.
+    pub bridge: SyncBridge,
     /// When set, the share is a one-time view: close it as soon as the last
     /// guest's session ends so the link can't be opened again.
     pub one_time_share: Arc<std::sync::atomic::AtomicBool>,
@@ -35,38 +48,26 @@ pub struct TauriSyncEvent {
     pub rpc_pending: RpcPending,
 }
 
+impl TauriSyncEvent {
+    pub fn bridge_for(app: &tauri::AppHandle) -> SyncBridge {
+        SyncBridge::from_bus(ArcEventBus::new(TauriRuntimeBus { app: app.clone() }))
+    }
+}
+
 impl SyncEvent for TauriSyncEvent {
     fn on_state_change(&self, state: &str) {
-        let _ = self.app.emit("webrtc-state", state);
+        self.bridge.state(state);
     }
 
     fn on_log(&self, message: &str) {
-        crate::common::emit_log(&self.app, message.to_string());
+        self.bridge.log(message);
     }
 
     fn on_sync_progress(&self, progress: SyncProgress) {
-        crate::notify::mark_sync_activity();
-        // Per-file start events (carry filename + thumbnail) and completion
-        // events always pass through; plain per-chunk updates are rate limited.
-        let always_emit = progress.filename.is_some()
-            || progress.phase == SyncPhase::Completed
-            || progress.progress >= 100.0;
-        let emit = match self.last_sync_progress.lock() {
-            Ok(mut last) => {
-                let now = Instant::now();
-                let ok = last
-                    .as_ref()
-                    .map(|t| now.duration_since(*t) >= PROGRESS_EMIT_INTERVAL)
-                    .unwrap_or(true);
-                if ok {
-                    *last = Some(now);
-                }
-                ok
-            }
-            Err(_) => true,
-        };
-        if always_emit || emit {
-            let _ = self.app.emit("sync-progress", progress);
+        // The runtime bridge decides whether this update is emitted and emits
+        // it with the exact legacy `sync-progress` payload.
+        if self.bridge.progress(&progress) {
+            crate::notify::mark_sync_activity();
         }
     }
 
@@ -113,8 +114,9 @@ impl SyncEvent for TauriSyncEvent {
     }
 
     fn on_sync_error(&self, error: String) {
+        // Keep the explicit error-level log line the Vue activity feed expects.
         crate::log::persist_log("error", &error);
-        let _ = self.app.emit("sync-error", error);
+        self.bridge.emit("sync-error", serde_json::json!(error));
     }
 
     fn on_peer_connected(

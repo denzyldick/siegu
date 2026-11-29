@@ -1,8 +1,12 @@
 use crate::common::get_config_path;
+#[cfg(test)]
 use crate::database::Database;
+#[cfg(test)]
 use std::collections::HashMap;
 
-/// Pure business logic — testable without Tauri.
+/// Legacy pure helper, retained for the command tests. Production writes go
+/// through `ConfigService::save` so validation lives in one place.
+#[cfg(test)]
 pub fn do_save_config(db: &Database, key: &str, value: &str) -> Result<(), String> {
     siegu_core::config::validate_config_value(key, value)
         .map_err(|e| format!("Invalid config: {e}"))?;
@@ -12,7 +16,8 @@ pub fn do_save_config(db: &Database, key: &str, value: &str) -> Result<(), Strin
     Ok(())
 }
 
-/// Pure business logic — testable without Tauri.
+/// Legacy pure helper, retained for the command tests.
+#[cfg(test)]
 pub fn do_get_config(db: &Database) -> HashMap<String, String> {
     db.get_state()
 }

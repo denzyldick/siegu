@@ -22,6 +22,8 @@ application lifecycle.
 | `MediaWatcher` / `WatchSink` | `notify` backend, 60-second rescan debounce and live watched-folder set. |
 | `RescanDebounce` / `folder_diff` / `is_media_change` | Pure helpers behind the watcher, covered by unit tests. |
 | `Services` / `LibraryService` / `AlbumService` / … | Typed library reads returning `RuntimeResult`, with no JSON strings. |
+| `MediaServer` | Loopback `/media`, `/thumb`, `/remote` server with allowlisted roots and byte ranges. |
+| `SyncBridge` | Shared WebRTC state/log/progress event names and throttle; adapters supply a bus. |
 | `RuntimeError` / `RuntimeResult` | Recoverable startup and shutdown failures. |
 
 `Runtime` exposes `database()`, `ml()`, `events()`, `tokio_handle()` and
@@ -57,6 +59,14 @@ without reaching into framework-specific globals.
   produces a recoverable error and an empty view instead of a panic. Methods
   return Rust types (`LibraryBrowse`, `Photo`, `Album`, `StoryCard`, …); the
   Tauri `rpc::dispatch` JSON format is deliberately unchanged.
+- `MediaServer` owns the HTTP thread, the canonicalized directory allowlist
+  (monitored folders plus the resolved sync target) and stable thumbnail ETags.
+  `/media` supports single byte ranges for video seeking. Tauri now keeps only
+  a `MediaServerState` handle; tests cover sibling-prefix/symlink escapes,
+  range requests and the on-disk thumbnail cache.
+- `SyncBridge` owns the `webrtc-state`, `sync-progress` and `sync-error` payloads
+  and the 250 ms chunk throttle. `TauriRuntimeBus` forwards them to the Vue
+  client, so the bridge is shared while framework glue stays in the adapter.
 - `Database::open` returns errors for a corrupt library or failed migration;
   the factory and watcher propagate them as `RuntimeError`. `Database::new`
   remains the panicking convenience wrapper for legacy call sites.
@@ -65,7 +75,9 @@ without reaching into framework-specific globals.
 
 - #74 scan orchestration (done): both clients now call `scan_library`.
 - #75 watcher (done): Tauri keeps only a `WatchSink` adapter and a state handle.
-- #76 media server and sync bridge: move behind services built on this runtime.
+- #76 media server and sync bridge (partial): both now live in the runtime; the
+  remaining sync callbacks (`photo-received`, peer bookkeeping, RPC replies)
+  still live in `tauri_sync_event.rs` and need UI-specific side effects.
 - #77 ML bridge (done): the typed `RuntimeEvents` adapters remain for GPUI; the
   Tauri shell now uses `MlEventBridge` with a thin platform sink. Sync bridge
   follow-ups continue under #76.

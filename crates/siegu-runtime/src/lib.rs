@@ -22,16 +22,22 @@ pub mod config;
 pub mod database;
 pub mod error;
 pub mod events;
+pub mod media_server;
 pub mod ml_bridge;
 pub mod runtime;
 pub mod scan;
 pub mod services;
+pub mod sync_bridge;
 pub mod watch;
 
 pub use config::RuntimeConfig;
 pub use database::{DatabaseFactory, FileDatabaseFactory};
 pub use error::{RuntimeError, RuntimeResult};
 pub use events::{RuntimeAnalysisCallbacks, RuntimeEvent, RuntimeEventChannel, RuntimeEvents};
+pub use media_server::{
+    load_allowed_roots, parse_single_range, path_within_roots, serve_media_file, serve_thumbnail,
+    thumb_cache_key, MediaServer,
+};
 pub use ml_bridge::{MetadataUpdate, MlBridgeHooks, MlEventBridge, MlEventSink};
 pub use runtime::Runtime;
 pub use scan::{
@@ -41,6 +47,7 @@ pub use services::{
     AlbumService, ConfigService, DuplicatesService, LibraryBrowse, LibraryService, PeopleService,
     Services, StorageService,
 };
+pub use sync_bridge::SyncBridge;
 pub use watch::{
     folder_diff, is_media_change, MediaWatcher, RescanDebounce, WatchSink,
     DEFAULT_RESCAN_MIN_INTERVAL,

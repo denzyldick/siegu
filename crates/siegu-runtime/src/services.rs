@@ -17,7 +17,6 @@ use siegu_core::database::{
     Album, AlbumKind, AlbumSection, PersonWithFace, Photo, PhotoDateGroup, PhotoFilter, StoryCard,
 };
 use siegu_core::duplicates::{self, DuplicateGroupView, DuplicateStats, LibraryOverview};
-use siegu_core::Database;
 
 use crate::database::{DatabaseFactory, FileDatabaseFactory};
 use crate::error::RuntimeResult;
@@ -275,6 +274,7 @@ impl StorageService {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use siegu_core::Database;
 
     fn test_services(tag: &str) -> (Services, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!(

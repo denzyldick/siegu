@@ -242,10 +242,12 @@ pub fn run() {
 
             let connected = Arc::new(std::sync::atomic::AtomicBool::new(false));
 
-            let media_server_port = transport::start_media_server(config_path);
-            app.manage(transport::MediaServerState {
-                port: media_server_port,
-            });
+            match transport::MediaServerState::start(&config_path) {
+                Ok(state) => {
+                    let _ = app.manage(state);
+                }
+                Err(error) => tracing::error!("media server did not start: {error}"),
+            }
 
             app.manage(WebRtcState {
                 active_session: std::sync::Mutex::new(None),
