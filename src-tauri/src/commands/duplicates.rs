@@ -3,13 +3,9 @@ use std::time::Instant;
 use tauri::Emitter;
 
 use crate::common::{debug_log, get_config_path};
-use crate::database;
 use siegu_runtime::Services;
 
-use siegu_core::duplicates::{
-    detect_clip_with_backfill, duplicate_stats_from_views, library_overview, DuplicateGroupView,
-    DuplicateStats,
-};
+use siegu_core::duplicates::{DuplicateGroupView, DuplicateStats};
 
 /// Only one library-wide duplicate scan runs at a time; subsequent starts are
 /// ignored (the UI keeps listening to the running scan's events).
@@ -66,65 +62,34 @@ pub fn start_duplicate_scan(
     }
 
     let include_clip = include_clip.unwrap_or(false);
-    let mut include_videos = include_videos.unwrap_or(false);
+    let include_videos = include_videos.unwrap_or(false);
     std::thread::spawn(move || {
         let mut last = Instant::now();
         let path = get_config_path(&app);
-        let (views, stats, overview) = if path.is_empty() {
-            (Vec::new(), DuplicateStats::default(), None)
+        let outcome = if path.is_empty() {
+            None
         } else {
-            let database = database::Database::new(&path);
-            // Hashing stage (SHA-256 + dHash), the same exact/perceptual pass.
-            let mut views: Vec<DuplicateGroupView> =
-                siegu_core::duplicates::detect_all_view_progress(
-                    &database,
-                    false, // CLIP handled below so we can load the model once
-                    false,
-                    &mut |done, total| emit_progress(&app, "hashing", done, total, &mut last),
-                );
-
-            // CLIP stage: lazy-embed missing stills/videos and group them.
-            if include_clip {
-                let config = database.get_state();
-                if config.get("dup_scan_videos").is_some_and(|v| v == "false") {
-                    include_videos = false;
-                }
-                if let Some(model) =
-                    siegu_core::ml_engine::models::load_clip_visual_only(&path, &config)
-                {
-                    let (clip_views, computed) = detect_clip_with_backfill(
-                        &database,
-                        &model,
-                        include_videos,
-                        &mut |stage, done, total| {
-                            emit_progress(&app, stage, done, total, &mut last);
-                        },
-                    );
-                    if computed > 0 {
-                        crate::common::debug_log(format!(
-                            "Duplicate scan: computed {computed} CLIP embeddings."
-                        ));
-                    }
-                    if !clip_views.is_empty() {
-                        views.extend(clip_views);
-                    }
-                } else {
-                    std::thread::sleep(std::time::Duration::from_millis(50));
-                    let _ = app.emit(
-                        "duplicate-scan-progress",
-                        ScanProgress {
-                            stage: "clip-stills".to_string(),
-                            done: 0,
-                            total: 0,
-                        },
-                    );
+            let services = Services::with_config_dir(&path);
+            match services.duplicates().scan_all(
+                include_clip,
+                include_videos,
+                &mut |stage, done, total| emit_progress(&app, stage, done, total, &mut last),
+            ) {
+                Ok(outcome) => Some(outcome),
+                Err(error) => {
+                    debug_log(format!("duplicate scan: {error}"));
+                    None
                 }
             }
-
-            let stats: DuplicateStats = duplicate_stats_from_views(&views);
-            let overview = library_overview(&database);
-            (views, stats, Some(overview))
         };
+        let (views, stats, overview, computed) = outcome
+            .map(|o| (o.views, o.stats, Some(o.overview), o.computed))
+            .unwrap_or_else(|| (Vec::new(), DuplicateStats::default(), None, 0));
+        if computed > 0 {
+            debug_log(format!(
+                "Duplicate scan: computed {computed} CLIP embeddings."
+            ));
+        }
         let _ = app.emit(
             "duplicate-scan-done",
             serde_json::json!({
@@ -170,17 +135,28 @@ pub async fn find_duplicates(
     }
 
     // CLIP backfill needs the model and config from this exact config path;
-    // the runtime service covers the exact/perceptual pass above.
-    let database = database::Database::new(&path);
+    // DuplicatesService loads both from its factory on a blocking thread.
     let include_videos = include_videos.unwrap_or(false);
-    let mut views = siegu_core::duplicates::detect_all_view(&database, false, false);
-    let config = database.get_state();
-    if let Some(model) = siegu_core::ml_engine::models::load_clip_visual_only(&path, &config) {
-        let (clip_views, _) =
-            detect_clip_with_backfill(&database, &model, include_videos, &mut |_, _, _| {});
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || {
+        let duplicates = services.duplicates();
+        let mut views = duplicates.groups(false, false)?;
+        let (clip_views, _) = duplicates.clip_groups(include_videos)?;
         views.extend(clip_views);
+        Ok::<_, siegu_runtime::RuntimeError>(views)
+    })
+    .await
+    {
+        Ok(Ok(views)) => views,
+        Ok(Err(error)) => {
+            debug_log(format!("find_duplicates CLIP: {error}"));
+            Vec::new()
+        }
+        Err(error) => {
+            debug_log(format!("find_duplicates CLIP task: {error}"));
+            Vec::new()
+        }
     }
-    views
 }
 
 #[tauri::command]

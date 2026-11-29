@@ -72,8 +72,9 @@ owns it. `MaintenanceService` owns last-scan time, place backfill, location
 names and confirmed library wipes; Tauri keeps the scan guard and user-facing
 log lines around those calls. `Database::wipe_all_data` now suspends FK checks
 for the delete pass, so libraries with photos linked to places can be reset.
-`DuplicatesService` now covers exact/perceptual groups, stats and selected-member
-trashing; Tauri keeps only the CLIP model backfill and progress events.
+`DuplicatesService` now covers exact/perceptual groups, stats, selected-member
+trashing and the on-demand CLIP backfill; Tauri keeps only the progress event
+emission around the scan.
 `AlbumService` now owns album CRUD, smart-album rules, membership ordering,
 sections, clip categories and trip sync/clear; Tauri preserves its JSON string /
 typed scalar return shapes and fallbacks around the blocking delegate.
@@ -126,6 +127,7 @@ merges rather than replaces the config map.
 - #79 Tauri commands become thin delegates and the E2E suite stays green
   (partial: config, directory, `list_objects`, search, album, people/faces,
   duplicate, photo/trash, ML/indexing, license/model/scan config reads, device
-  inventory, session state, sync setup, sync callback writes and maintenance
-  commands delegate to runtime services; only the Vue event/RPC glue, CLIP
-  backfill and the shell E2E scripts remain client-specific or unavailable here).
+  inventory, session state, sync setup, sync callback writes, CLIP backfill and
+  maintenance commands delegate to runtime services; `src-tauri/src/commands`
+  no longer opens SQLite directly. Only the Vue event/RPC glue and the shell E2E
+  scripts remain client-specific or unavailable here).

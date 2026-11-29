@@ -440,6 +440,16 @@ impl PeopleService {
     }
 }
 
+/// Result of a full Space Saver scan, including the optional CLIP stage.
+/// `LibraryOverview` intentionally has no derives; callers read its fields.
+pub struct DuplicateScanOutcome {
+    pub views: Vec<DuplicateGroupView>,
+    pub stats: DuplicateStats,
+    pub overview: LibraryOverview,
+    /// Number of CLIP embeddings computed during this scan.
+    pub computed: usize,
+}
+
 #[derive(Clone)]
 pub struct DuplicatesService {
     factory: Arc<dyn DatabaseFactory>,
@@ -471,6 +481,79 @@ impl DuplicatesService {
             &self.factory.open()?,
             include_clip,
             include_videos,
+        ))
+    }
+
+    /// Full Space Saver scan: the cheap exact/perceptual pass plus the optional
+    /// on-demand CLIP stage. Progress stays a caller callback so each UI shell
+    /// emits its own events without duplicating the scan logic.
+    pub fn scan_all(
+        &self,
+        include_clip: bool,
+        include_videos: bool,
+        progress: &mut dyn FnMut(&str, usize, usize),
+    ) -> RuntimeResult<DuplicateScanOutcome> {
+        let db = self.factory.open()?;
+        let mut views =
+            duplicates::detect_all_view_progress(&db, false, false, &mut |done, total| {
+                progress("hashing", done, total);
+            });
+        let mut include_videos = include_videos;
+        let mut computed = 0usize;
+        if include_clip {
+            let config = db.get_state();
+            if config.get("dup_scan_videos").is_some_and(|v| v == "false") {
+                include_videos = false;
+            }
+            let config_path = self.factory.config_path();
+            let config_path = config_path.to_str().ok_or_else(|| {
+                RuntimeError::InvalidConfigPath(config_path.display().to_string())
+            })?;
+            if let Some(model) =
+                siegu_core::ml_engine::models::load_clip_visual_only(config_path, &config)
+            {
+                let (clip_views, newly_computed) =
+                    duplicates::detect_clip_with_backfill(&db, &model, include_videos, progress);
+                views.extend(clip_views);
+                computed = newly_computed;
+            } else {
+                // Match the legacy command's terminal progress event when the
+                // CLIP model is disabled or missing.
+                progress("clip-stills", 0, 0);
+            }
+        }
+        let stats = duplicates::duplicate_stats_from_views(&views);
+        let overview = duplicates::library_overview(&db);
+        Ok(DuplicateScanOutcome {
+            views,
+            stats,
+            overview,
+            computed,
+        })
+    }
+
+    /// CLIP-only groups for `find_duplicates`. An unavailable model yields an
+    /// empty result, matching the legacy command's `None` branch.
+    pub fn clip_groups(
+        &self,
+        include_videos: bool,
+    ) -> RuntimeResult<(Vec<DuplicateGroupView>, usize)> {
+        let db = self.factory.open()?;
+        let config = db.get_state();
+        let config_path = self.factory.config_path();
+        let config_path = config_path
+            .to_str()
+            .ok_or_else(|| RuntimeError::InvalidConfigPath(config_path.display().to_string()))?;
+        let Some(model) =
+            siegu_core::ml_engine::models::load_clip_visual_only(config_path, &config)
+        else {
+            return Ok((Vec::new(), 0));
+        };
+        Ok(duplicates::detect_clip_with_backfill(
+            &db,
+            &model,
+            include_videos,
+            &mut |_, _, _| {},
         ))
     }
 
@@ -1073,6 +1156,24 @@ mod tests {
                 .group_count,
             0
         );
+        let mut stages = Vec::new();
+        let scan = services
+            .duplicates()
+            .scan_all(false, false, &mut |stage, _, _| {
+                stages.push(stage.to_string())
+            })
+            .unwrap();
+        assert!(scan.views.is_empty());
+        assert_eq!(scan.computed, 0);
+        assert_eq!(scan.overview.photo_count, 1);
+        assert!(stages.contains(&"hashing".to_string()));
+        // No model files in the test config dir, so CLIP yields no groups.
+        assert!(services
+            .duplicates()
+            .clip_groups(false)
+            .unwrap()
+            .0
+            .is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
