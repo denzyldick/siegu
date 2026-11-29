@@ -1,24 +1,25 @@
-use crate::common::get_config_path;
-use crate::database;
+use crate::common::{debug_log, get_config_path};
+#[cfg(test)]
 use crate::database::{Database, Face, FaceWithPerson, PersonWithFace, SearchSuggestion};
 use crate::ml;
+use siegu_runtime::Services;
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_get_people(db: &Database) -> Vec<PersonWithFace> {
     db.get_people()
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_get_unnamed_faces(db: &Database) -> Vec<PersonWithFace> {
     db.get_anonymous_people_groups()
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_assign_name_to_face(db: &Database, face_id: &str, name: &str) -> String {
     db.assign_name_to_face(face_id, name)
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_get_person_photos(
     db: &Database,
     person_id: &str,
@@ -28,32 +29,32 @@ pub fn do_get_person_photos(
     db.get_photos_for_person(person_id, offset, limit)
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_get_person_faces(db: &Database, person_id: &str) -> Vec<Face> {
     db.get_person_faces(person_id)
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_get_faces_for_photo(db: &Database, photo_id: &str) -> Vec<FaceWithPerson> {
     db.get_faces_for_photo(photo_id)
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_delete_face(db: &Database, face_id: &str) {
     siegu_core::library::do_delete_face(db, face_id);
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_get_top_tags(db: &Database) -> Vec<SearchSuggestion> {
     siegu_core::library::do_get_top_tags(db)
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_merge_people(db: &Database, from_id: &str, to_id: &str) {
     db.merge_people(from_id, to_id);
 }
 
-/// Pure business logic — testable without Tauri.
+#[cfg(test)]
 pub fn do_rename_person(db: &Database, id: &str, new_name: &str) {
     db.rename_person(id, new_name);
 }
@@ -64,8 +65,18 @@ pub async fn get_people(app: tauri::AppHandle) -> String {
     if path.is_empty() {
         return "[]".to_string();
     }
-    let database = database::Database::new(&path);
-    serde_json::to_string(&do_get_people(&database)).unwrap_or("[]".to_string())
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.people().list()).await {
+        Ok(Ok(people)) => serde_json::to_string(&people).unwrap_or_else(|_| "[]".to_string()),
+        Ok(Err(error)) => {
+            debug_log(format!("get_people: {error}"));
+            "[]".to_string()
+        }
+        Err(error) => {
+            debug_log(format!("get_people task: {error}"));
+            "[]".to_string()
+        }
+    }
 }
 
 #[tauri::command]
@@ -74,8 +85,18 @@ pub async fn get_unnamed_faces(app: tauri::AppHandle) -> String {
     if path.is_empty() {
         return "[]".to_string();
     }
-    let database = database::Database::new(&path);
-    serde_json::to_string(&do_get_unnamed_faces(&database)).unwrap_or("[]".to_string())
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.people().unnamed()).await {
+        Ok(Ok(people)) => serde_json::to_string(&people).unwrap_or_else(|_| "[]".to_string()),
+        Ok(Err(error)) => {
+            debug_log(format!("get_unnamed_faces: {error}"));
+            "[]".to_string()
+        }
+        Err(error) => {
+            debug_log(format!("get_unnamed_faces task: {error}"));
+            "[]".to_string()
+        }
+    }
 }
 
 #[tauri::command]
@@ -89,8 +110,16 @@ pub fn assign_name_to_face(
     if path.is_empty() {
         return "".to_string();
     }
-    let database = database::Database::new(&path);
-    let id = do_assign_name_to_face(&database, &face_id, &name);
+    let id = match Services::with_config_dir(path)
+        .people()
+        .assign_name(&face_id, &name)
+    {
+        Ok(id) => id,
+        Err(error) => {
+            debug_log(format!("assign_name_to_face: {error}"));
+            String::new()
+        }
+    };
 
     let _ = state.tx.blocking_send(ml::Job::ProcessAll);
     id
@@ -107,11 +136,22 @@ pub async fn get_person_photos(
     if path.is_empty() {
         return Ok("[]".to_string());
     }
-    let database = database::Database::new(&path);
-    Ok(
-        serde_json::to_string(&do_get_person_photos(&database, &person_id, offset, limit))
-            .unwrap_or("[]".to_string()),
-    )
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || {
+        services.people().photos(&person_id, offset, limit)
+    })
+    .await
+    {
+        Ok(Ok(photos)) => Ok(serde_json::to_string(&photos).unwrap_or_else(|_| "[]".to_string())),
+        Ok(Err(error)) => {
+            debug_log(format!("get_person_photos: {error}"));
+            Ok("[]".to_string())
+        }
+        Err(error) => {
+            debug_log(format!("get_person_photos task: {error}"));
+            Ok("[]".to_string())
+        }
+    }
 }
 
 #[tauri::command]
@@ -120,8 +160,22 @@ pub async fn get_person_faces(app: tauri::AppHandle, person_id: String) -> Strin
     if path.is_empty() {
         return "[]".to_string();
     }
-    let database = database::Database::new(&path);
-    serde_json::to_string(&do_get_person_faces(&database, &person_id)).unwrap_or("[]".to_string())
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || {
+        services.people().faces_for_person(&person_id)
+    })
+    .await
+    {
+        Ok(Ok(faces)) => serde_json::to_string(&faces).unwrap_or_else(|_| "[]".to_string()),
+        Ok(Err(error)) => {
+            debug_log(format!("get_person_faces: {error}"));
+            "[]".to_string()
+        }
+        Err(error) => {
+            debug_log(format!("get_person_faces task: {error}"));
+            "[]".to_string()
+        }
+    }
 }
 
 #[tauri::command]
@@ -130,8 +184,20 @@ pub async fn get_faces_for_photo(app: tauri::AppHandle, photo_id: String) -> Str
     if path.is_empty() {
         return "[]".to_string();
     }
-    let database = database::Database::new(&path);
-    serde_json::to_string(&do_get_faces_for_photo(&database, &photo_id)).unwrap_or("[]".to_string())
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.people().faces_for_photo(&photo_id))
+        .await
+    {
+        Ok(Ok(faces)) => serde_json::to_string(&faces).unwrap_or_else(|_| "[]".to_string()),
+        Ok(Err(error)) => {
+            debug_log(format!("get_faces_for_photo: {error}"));
+            "[]".to_string()
+        }
+        Err(error) => {
+            debug_log(format!("get_faces_for_photo task: {error}"));
+            "[]".to_string()
+        }
+    }
 }
 
 #[tauri::command]
@@ -140,8 +206,14 @@ pub async fn delete_face(app: tauri::AppHandle, face_id: String) {
     if path.is_empty() {
         return;
     }
-    let database = database::Database::new(&path);
-    do_delete_face(&database, &face_id);
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.people().delete_face(&face_id))
+        .await
+    {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => debug_log(format!("delete_face: {error}")),
+        Err(error) => debug_log(format!("delete_face task: {error}")),
+    }
 }
 
 #[tauri::command]
@@ -150,8 +222,18 @@ pub async fn get_top_tags(app: tauri::AppHandle) -> String {
     if path.is_empty() {
         return "[]".to_string();
     }
-    let database = database::Database::new(&path);
-    serde_json::to_string(&do_get_top_tags(&database)).unwrap_or("[]".to_string())
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.people().top_tags()).await {
+        Ok(Ok(tags)) => serde_json::to_string(&tags).unwrap_or_else(|_| "[]".to_string()),
+        Ok(Err(error)) => {
+            debug_log(format!("get_top_tags: {error}"));
+            "[]".to_string()
+        }
+        Err(error) => {
+            debug_log(format!("get_top_tags task: {error}"));
+            "[]".to_string()
+        }
+    }
 }
 
 #[tauri::command]
@@ -165,8 +247,12 @@ pub fn merge_people(
     if path.is_empty() {
         return;
     }
-    let db = database::Database::new(&path);
-    do_merge_people(&db, &from_id, &to_id);
+    if let Err(error) = Services::with_config_dir(path)
+        .people()
+        .merge(&from_id, &to_id)
+    {
+        debug_log(format!("merge_people: {error}"));
+    }
 
     let _ = state.tx.blocking_send(ml::Job::ProcessAll);
 }
@@ -177,8 +263,14 @@ pub async fn rename_person(app: tauri::AppHandle, id: String, new_name: String) 
     if path.is_empty() {
         return;
     }
-    let db = database::Database::new(&path);
-    do_rename_person(&db, &id, &new_name);
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.people().rename(&id, &new_name))
+        .await
+    {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => debug_log(format!("rename_person: {error}")),
+        Err(error) => debug_log(format!("rename_person task: {error}")),
+    }
 }
 
 #[cfg(test)]

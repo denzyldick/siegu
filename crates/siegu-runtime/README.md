@@ -76,7 +76,9 @@ for the delete pass, so libraries with photos linked to places can be reset.
 trashing; Tauri keeps only the CLIP model backfill and progress events.
 `AlbumService` now owns album CRUD, smart-album rules, membership ordering,
 sections and trip sync/clear; Tauri preserves its JSON string / typed scalar
-return shapes and fallbacks around the blocking delegate.
+return shapes and fallbacks around the blocking delegate. `PeopleService` now
+covers unnamed groups, face lookups/deletes, top tags and name/merge writes;
+the Tauri adapter keeps only the `ProcessAll` job dispatch around those writes.
 - `MediaServer` owns the HTTP thread, the canonicalized directory allowlist
   (monitored folders plus the resolved sync target) and stable thumbnail ETags.
   `/media` supports single byte ranges for video seeking. Tauri now keeps only
@@ -105,6 +107,7 @@ return shapes and fallbacks around the blocking delegate.
   library service for browse and stories. Remaining Tauri command surfaces still
   use the legacy JSON wrappers).
 - #79 Tauri commands become thin delegates and the E2E suite stays green
-  (partial: config, directory, `list_objects`, search, album, duplicate,
-  ML/indexing and maintenance commands delegate to runtime services; CLIP
-  backfill and the shell E2E scripts remain client-specific or unavailable here).
+  (partial: config, directory, `list_objects`, search, album, people/faces,
+  duplicate, ML/indexing and maintenance commands delegate to runtime services;
+  CLIP backfill and the shell E2E scripts remain client-specific or unavailable
+  here).

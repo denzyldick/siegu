@@ -14,13 +14,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use siegu_core::database::{
-    Album, AlbumKind, AlbumSection, DayCount, PersonWithFace, Photo, PhotoDateGroup, PhotoFilter,
-    SearchSuggestion, StoryCard,
+    Album, AlbumKind, AlbumSection, DayCount, Face, FaceWithPerson, PersonWithFace, Photo,
+    PhotoDateGroup, PhotoFilter, SearchSuggestion, StoryCard,
 };
 use siegu_core::duplicates::{self, DuplicateGroupView, DuplicateStats, LibraryOverview};
 use siegu_core::library::{
-    do_get_location_names, do_get_search_facets, do_get_unindexed_count,
-    do_resolve_photo_locations, SearchFacets,
+    do_delete_face, do_get_location_names, do_get_search_facets, do_get_top_tags,
+    do_get_unindexed_count, do_resolve_photo_locations, SearchFacets,
 };
 
 use crate::database::{DatabaseFactory, FileDatabaseFactory};
@@ -273,6 +273,41 @@ impl PeopleService {
 
     pub fn best_of(&self, id: &str, limit: usize) -> RuntimeResult<Vec<Photo>> {
         Ok(self.factory.open()?.get_best_of_person(id, limit))
+    }
+
+    pub fn unnamed(&self) -> RuntimeResult<Vec<PersonWithFace>> {
+        Ok(self.factory.open()?.get_anonymous_people_groups())
+    }
+
+    pub fn faces_for_person(&self, id: &str) -> RuntimeResult<Vec<Face>> {
+        Ok(self.factory.open()?.get_person_faces(id))
+    }
+
+    pub fn faces_for_photo(&self, id: &str) -> RuntimeResult<Vec<FaceWithPerson>> {
+        Ok(self.factory.open()?.get_faces_for_photo(id))
+    }
+
+    pub fn assign_name(&self, face_id: &str, name: &str) -> RuntimeResult<String> {
+        Ok(self.factory.open()?.assign_name_to_face(face_id, name))
+    }
+
+    pub fn delete_face(&self, face_id: &str) -> RuntimeResult<()> {
+        do_delete_face(&self.factory.open()?, face_id);
+        Ok(())
+    }
+
+    pub fn top_tags(&self) -> RuntimeResult<Vec<SearchSuggestion>> {
+        Ok(do_get_top_tags(&self.factory.open()?))
+    }
+
+    pub fn merge(&self, from_id: &str, to_id: &str) -> RuntimeResult<()> {
+        self.factory.open()?.merge_people(from_id, to_id);
+        Ok(())
+    }
+
+    pub fn rename(&self, id: &str, name: &str) -> RuntimeResult<()> {
+        self.factory.open()?.rename_person(id, name);
+        Ok(())
     }
 }
 
@@ -589,6 +624,56 @@ mod tests {
         assert_eq!(services.library().photo("p1").unwrap().unwrap().id, "p1");
         assert!(services.library().photo("missing").unwrap().is_none());
         assert!(services.library().stories("", 5).unwrap().is_empty());
+    }
+
+    #[test]
+    fn people_service_covers_faces_tags_and_name_writes() {
+        let (services, dir) = test_services("people-faces");
+        let factory: Arc<dyn DatabaseFactory> = Arc::new(FileDatabaseFactory::new(&dir));
+        seed_photos(&factory, 1);
+        let db = factory.open().unwrap();
+        db.connection
+            .execute("INSERT INTO people (id, name) VALUES ('p1', 'Alice')", ())
+            .unwrap();
+        db.connection
+            .execute("INSERT INTO people (id, name) VALUES ('p2', 'Bob')", ())
+            .unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO faces (photo_id, face_id, crop_path, encoded, person_id) \
+                 VALUES ('p0', 'f1', '', '', 'p1')",
+                (),
+            )
+            .unwrap();
+        db.connection
+            .execute("INSERT INTO tag (name) VALUES ('beach')", ())
+            .unwrap();
+        drop(db);
+
+        let people = services.people();
+        assert_eq!(people.list().unwrap().len(), 2);
+        assert!(people.unnamed().unwrap().is_empty());
+        assert_eq!(people.faces_for_person("p1").unwrap().len(), 1);
+        assert_eq!(people.faces_for_photo("p0").unwrap().len(), 1);
+        assert_eq!(people.photos("p1", 0, 10).unwrap().len(), 1);
+        assert_eq!(people.best_of("p1", 10).unwrap().len(), 1);
+        assert_eq!(people.top_tags().unwrap()[0].title, "beach");
+
+        // Assigning to an existing person reassigns the face and removes the
+        // old person, matching the legacy command semantics.
+        assert_eq!(people.assign_name("f1", "Bob").unwrap(), "p2");
+        assert_eq!(people.faces_for_person("p2").unwrap().len(), 1);
+        people.rename("p2", "Bobby").unwrap();
+        assert!(people
+            .list()
+            .unwrap()
+            .iter()
+            .any(|person| person.name == "Bobby"));
+        people.merge("p1", "p2").unwrap();
+        assert_eq!(people.list().unwrap().len(), 1);
+
+        people.delete_face("f1").unwrap();
+        assert!(people.faces_for_photo("p0").unwrap().is_empty());
     }
 
     #[test]
