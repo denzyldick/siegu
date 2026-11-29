@@ -715,6 +715,7 @@ enum ModelDownloadState {
     },
 }
 
+#[derive(Debug)]
 enum ModelDownloadMessage {
     Progress { done: u64, total: u64 },
     Complete,
@@ -3846,21 +3847,15 @@ impl Siegu {
 
         let models_dir = dir.join("models");
         let name = model.clone();
-        let worker = cx.background_executor().spawn(async move {
-            let result =
-                model_download::download_model(&models_dir, &name, &config, |done, total| {
-                    let _ = tx.send(ModelDownloadMessage::Progress {
-                        done,
-                        total: total.unwrap_or(0),
-                    });
-                })
-                .await;
-            let _ = tx.send(match result {
-                Ok(()) => ModelDownloadMessage::Complete,
-                Err(error) => ModelDownloadMessage::Failed(error.to_string()),
+        if let Err(error) = spawn_model_download(models_dir, name, config, tx) {
+            self.model_download = Some(ModelDownloadState::Failed {
+                model: model.clone(),
+                message: error.to_string(),
             });
-        });
-        worker.detach();
+            self.model_notice = Some(i18n::text(cx, "settings.download_failed", &[]).to_string());
+            cx.notify();
+            return;
+        }
 
         cx.spawn(move |weak: WeakEntity<Siegu>, cx: &mut AsyncApp| {
             let cx = cx.clone();
@@ -5955,6 +5950,48 @@ fn run_duplicate_scan(
     let _ = tx.send(message);
 }
 
+/// Run a model download on its own thread with a Tokio reactor. GPUI's
+/// background executor is a plain thread pool, so calling reqwest there panics
+/// with "there is no reactor running"; this seam keeps the network work off
+/// the UI thread while giving it the runtime reqwest requires.
+fn spawn_model_download(
+    models_dir: PathBuf,
+    model: String,
+    config: HashMap<String, String>,
+    tx: UnboundedSender<ModelDownloadMessage>,
+) -> std::io::Result<()> {
+    std::thread::Builder::new()
+        .name("siegu-model-download".to_string())
+        .spawn(move || {
+            let runtime = match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(runtime) => runtime,
+                Err(error) => {
+                    let _ = tx.send(ModelDownloadMessage::Failed(error.to_string()));
+                    return;
+                }
+            };
+            let result = runtime.block_on(model_download::download_model(
+                &models_dir,
+                &model,
+                &config,
+                |done, total| {
+                    let _ = tx.send(ModelDownloadMessage::Progress {
+                        done,
+                        total: total.unwrap_or(0),
+                    });
+                },
+            ));
+            let _ = tx.send(match result {
+                Ok(()) => ModelDownloadMessage::Complete,
+                Err(error) => ModelDownloadMessage::Failed(error.to_string()),
+            });
+        })
+        .map(|_| ())
+}
+
 /// Opens the existing local library, if any. We never create a database here:
 /// the desktop spike must not leave side effects in a user's real config dir.
 fn load_settings() -> LibraryData {
@@ -7616,6 +7653,26 @@ mod tests {
             settings,
             vec![("language.label".to_string(), "en".to_string())]
         );
+    }
+
+    #[test]
+    fn model_download_worker_has_a_tokio_reactor() {
+        let dir = std::env::temp_dir().join(format!(
+            "siegu-model-download-worker-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+
+        spawn_model_download(dir, "not-a-model".to_string(), HashMap::new(), tx).unwrap();
+
+        match rx.blocking_recv().expect("terminal download message") {
+            ModelDownloadMessage::Failed(error) => {
+                assert!(error.contains("unknown model"), "unexpected error: {error}");
+            }
+            other => panic!("expected a failure, got {other:?}"),
+        }
     }
 
     #[test]
