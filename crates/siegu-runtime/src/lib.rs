@@ -29,6 +29,7 @@ pub mod runtime;
 pub mod scan;
 pub mod services;
 pub mod sync_bridge;
+pub mod sync_session;
 pub mod watch;
 
 pub use config::RuntimeConfig;
@@ -50,6 +51,7 @@ pub use services::{
     StorageService, SuggestionService,
 };
 pub use sync_bridge::SyncBridge;
+pub use sync_session::{LanHostInfo, RpcPending, RpcReply, SyncSession};
 pub use watch::{
     folder_diff, is_media_change, MediaWatcher, RescanDebounce, WatchSink,
     DEFAULT_RESCAN_MIN_INTERVAL,
