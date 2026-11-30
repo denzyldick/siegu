@@ -297,6 +297,13 @@ struct SessionInner {
     registered_hostname: Mutex<Option<String>>,
 }
 
+pub struct DiscoveredHost {
+    pub name: String,
+    pub ip: String,
+    pub port: u16,
+    pub room_id: String,
+}
+
 /// Cloneable handle to the active session. Dropping it does not tear down the
 /// WebRTC task; callers must use [`SyncSession::stop`] for an explicit leave.
 #[derive(Clone)]
@@ -401,6 +408,119 @@ impl SyncSession {
         if let Ok(mut name) = self.inner.registered_hostname.lock() {
             *name = None;
         }
+    }
+
+    fn local_ip(&self) -> Option<String> {
+        mdns::local_ip().ok().map(|ip| ip.to_string())
+    }
+
+    /// Discover LAN hosts (blocking mDNS scan) in a background task.
+    pub async fn discover_lan_hosts(
+        &self,
+        timeout_secs: u64,
+    ) -> RuntimeResult<Vec<DiscoveredHost>> {
+        let local_ip = self.local_ip();
+        self.inner
+            .handle
+            .spawn_blocking(move || {
+                let daemon = mdns::create_daemon()
+                    .map_err(|error| RuntimeError::other(error.to_string()))?;
+                let hosts = mdns::discover_hosts(&daemon, timeout_secs)
+                    .map_err(|error| RuntimeError::other(error.to_string()))?;
+                let _ = daemon.shutdown();
+                let filtered = hosts
+                    .into_iter()
+                    .filter(|host| {
+                        if let Some(ref ip) = local_ip {
+                            host.ip != *ip
+                        } else {
+                            true
+                        }
+                    })
+                    .map(|host| DiscoveredHost {
+                        name: {
+                            let mut name = host.name;
+                            if let Some(pos) = name.find("._siegu") {
+                                name = name[..pos].to_string();
+                            }
+                            name
+                        },
+                        ip: host.ip,
+                        port: host.port,
+                        room_id: host.room_id,
+                    })
+                    .collect();
+                Ok(filtered)
+            })
+            .await
+            .map_err(|error| RuntimeError::other(error.to_string()))?
+    }
+
+    fn join_with_room(
+        &self,
+        room_id: String,
+        signaling_url: String,
+        passphrase: Option<String>,
+    ) -> RuntimeResult<()> {
+        self.abort_task();
+        self.stop_lan_server();
+        self.unregister_mdns();
+
+        let config_path = self.inner.config_path.to_string_lossy().into_owned();
+        let event = Arc::new(RuntimeSyncEvent {
+            config_path: config_path.clone(),
+            sync_tx: self.inner.sync_tx.clone(),
+            connected: self.inner.connected.clone(),
+            active_peer: self.inner.active_peer.clone(),
+            rpc_pending: Arc::new(Mutex::new(HashMap::new())),
+            bridge: self.inner.bridge.clone(),
+        });
+        let transport = MeshTransport::new(
+            room_id.clone(),
+            true,
+            signaling_url.clone(),
+            config_path,
+            self.device_id(),
+            self.device_name(),
+            Vec::new(),
+            event,
+        )
+        .with_share_mode(ShareMode::ReadOnly)
+        .with_external_tx(self.inner.sync_tx.clone());
+
+        let bridge = self.inner.bridge.clone();
+        let url_for_log = signaling_url.clone();
+        let task = self.inner.handle.spawn(async move {
+            bridge.state("Connecting to signaling...");
+            if let Err(error) = transport.start().await {
+                bridge.error(&format!("WebRTC start failed for {url_for_log}: {error}"));
+            }
+        });
+        *self
+            .inner
+            .task
+            .lock()
+            .map_err(|_| RuntimeError::other("session task lock poisoned"))? =
+            Some(task.abort_handle());
+
+        let services = self.services();
+        services.devices().save_session(&SavedSession {
+            room_id,
+            signaling_url,
+            port: 0,
+            is_initiator: true,
+            passphrase: passphrase.unwrap_or_default(),
+        })?;
+        Ok(())
+    }
+
+    pub fn join_with_passphrase(&self, phrase: &str, signaling_url: &str) -> RuntimeResult<()> {
+        let room_id = hash_pairing_code(phrase.to_string()).map_err(RuntimeError::other)?;
+        self.join_with_room(room_id, signaling_url.to_string(), Some(phrase.to_string()))
+    }
+
+    pub fn join_with_room_id(&self, room_id: &str, signaling_url: &str) -> RuntimeResult<()> {
+        self.join_with_room(room_id.to_string(), signaling_url.to_string(), None)
     }
 
     /// Start a same-network host: local signalling server, mDNS registration

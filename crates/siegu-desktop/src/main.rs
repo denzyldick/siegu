@@ -791,9 +791,12 @@ struct SyncUiState {
     status: String,
     syncing: bool,
     hosting: bool,
+    joining: bool,
+    scanning: bool,
     progress: SyncProgressUi,
     error: Option<String>,
     host_info: Option<LanHostInfo>,
+    discovered_hosts: Vec<(String, String)>,
 }
 
 impl SyncUiState {
@@ -820,6 +823,10 @@ impl SyncUiState {
 enum DeviceDialog {
     Host {
         info: LanHostInfo,
+    },
+    Join {
+        phrase: Entity<TextInput>,
+        hosts: Vec<(String, String)>,
     },
     Rename {
         id: String,
@@ -4698,6 +4705,29 @@ impl Siegu {
         let weak_map = cx.entity().downgrade();
         let weak_maintenance = cx.entity().downgrade();
         let weak_map_url_input = self.map_tile_url_input.downgrade();
+        let theme = cx.theme();
+
+        let section_card =
+            |title: SharedString, description: Option<SharedString>, content: AnyElement| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .p_4()
+                    .rounded(px(12.0))
+                    .border_1()
+                    .border_color(theme.colors.border)
+                    .bg(theme.colors.surface)
+                    .child(Heading::h3(title))
+                    .children(description.map(|d| {
+                        Paragraph::new(d)
+                            .text_size(theme.text_size(TextSize::Sm))
+                            .text_color(theme.colors.fg_muted)
+                            .into_any_element()
+                    }))
+                    .child(content)
+                    .into_any_element()
+            };
 
         let mut folder_rows = div().flex().flex_col().gap_2();
         for (idx, folder) in self.folders.iter().enumerate() {
@@ -4708,10 +4738,14 @@ impl Siegu {
                     .flex()
                     .items_center()
                     .gap_3()
+                    .p_2()
+                    .rounded(px(8.0))
+                    .bg(theme.colors.bg)
                     .child(div().flex_1().child(Paragraph::new(folder.clone())))
                     .child(
                         Button::new(("remove-folder", idx), i18n::text(cx, "common.remove", &[]))
                             .icon(IconName::Trash2)
+                            .variant(ButtonVariant::Ghost)
                             .on_click(move |_, _, app| {
                                 if let Some(entity) = weak.upgrade() {
                                     let path = path.clone();
@@ -4740,17 +4774,15 @@ impl Siegu {
                     ),
             );
         }
-        let folders_section = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(Heading::h3(i18n::text(cx, "settings.folders", &[])))
-                    .child(
+        let folders_section = section_card(
+            i18n::text(cx, "settings.folders", &[]),
+            None,
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(
+                    div().flex().items_center().justify_end().child(
                         Button::new(
                             "settings-add-folder",
                             i18n::text(cx, "settings.add_folder", &[]),
@@ -4760,19 +4792,20 @@ impl Siegu {
                             prompt_for_folders(weak_add_folder.clone(), app, false)
                         }),
                     ),
-            )
-            .children((!self.folders.is_empty()).then_some(folder_rows))
-            .children(
-                self.folders
-                    .is_empty()
-                    .then(|| Paragraph::new(i18n::text(cx, "settings.no_folders", &[]))),
-            );
+                )
+                .children((!self.folders.is_empty()).then_some(folder_rows))
+                .children(
+                    self.folders
+                        .is_empty()
+                        .then(|| Paragraph::new(i18n::text(cx, "settings.no_folders", &[]))),
+                )
+                .into_any_element(),
+        );
 
         let toggles = div()
             .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_6()
+            .flex_col()
+            .gap_3()
             .child(
                 Switch::new("setting-auto-scan", self.data.auto_scan)
                     .label(i18n::text(cx, "gpu.auto_scan", &[]))
@@ -4814,32 +4847,37 @@ impl Siegu {
                 i18n::text(cx, "settings.theme_dark", &[]),
             ),
         ];
-        let appearance_section = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(Heading::h3(i18n::text(cx, "settings.appearance", &[])))
-            .child(
-                Select::new("setting-theme", theme_choices)
-                    .label(i18n::text(cx, "settings.appearance", &[]))
-                    .selected(self.data.theme_preference.as_setting())
-                    .on_change(move |value, window, app| {
-                        let preference = ThemePreference::from_setting(value.as_ref());
-                        let appearance = preference.appearance(window.appearance());
-                        app.set_window_appearance(match preference {
-                            ThemePreference::System => None,
-                            _ => Some(appearance),
-                        });
-                        Theme::set_mode_now(preference.mode(window.appearance()), app);
-                        if let Some(entity) = weak_theme.upgrade() {
-                            entity.update(app, |state, cx| {
-                                state.data.theme_preference = preference;
-                                persist_setting("theme", preference.as_setting());
-                                cx.notify();
+        let appearance_section = section_card(
+            i18n::text(cx, "settings.appearance", &[]),
+            None,
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(
+                    Select::new("setting-theme", theme_choices)
+                        .label(i18n::text(cx, "settings.appearance", &[]))
+                        .selected(self.data.theme_preference.as_setting())
+                        .on_change(move |value, window, app| {
+                            let preference = ThemePreference::from_setting(value.as_ref());
+                            let appearance = preference.appearance(window.appearance());
+                            app.set_window_appearance(match preference {
+                                ThemePreference::System => None,
+                                _ => Some(appearance),
                             });
-                        }
-                    }),
-            );
+                            Theme::set_mode_now(preference.mode(window.appearance()), app);
+                            if let Some(entity) = weak_theme.upgrade() {
+                                entity.update(app, |state, cx| {
+                                    state.data.theme_preference = preference;
+                                    persist_setting("theme", preference.as_setting());
+                                    cx.notify();
+                                });
+                            }
+                        }),
+                )
+                .child(toggles)
+                .into_any_element(),
+        );
 
         let weak_map_switch = weak_map.clone();
         let map_provider = self.data.map_tile_provider;
@@ -4851,96 +4889,103 @@ impl Siegu {
                 )
             });
         let weak_provider_url_input = weak_map_url_input;
-        let map_section = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(Heading::h3(i18n::text(cx, "settings.map", &[])))
-            .child(Paragraph::new(i18n::text(cx, "settings.map_hint", &[])))
-            .child(
-                Switch::new("setting-map-tiles", self.data.map_tiles_enabled)
-                    .label(i18n::text(cx, "settings.map_tiles_enabled", &[]))
-                    .on_change(move |on, _, app| {
-                        if let Some(entity) = weak_map_switch.upgrade() {
-                            entity.update(app, |state, cx| {
-                                state.data.map_tiles_enabled = on;
-                                persist_setting(
-                                    "map_tiles_enabled",
-                                    if on { "true" } else { "false" },
-                                );
-                                cx.notify();
+        let map_section = section_card(
+            i18n::text(cx, "settings.map", &[]),
+            Some(i18n::text(cx, "settings.map_hint", &[])),
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(
+                    Switch::new("setting-map-tiles", self.data.map_tiles_enabled)
+                        .label(i18n::text(cx, "settings.map_tiles_enabled", &[]))
+                        .on_change(move |on, _, app| {
+                            if let Some(entity) = weak_map_switch.upgrade() {
+                                entity.update(app, |state, cx| {
+                                    state.data.map_tiles_enabled = on;
+                                    persist_setting(
+                                        "map_tiles_enabled",
+                                        if on { "true" } else { "false" },
+                                    );
+                                    cx.notify();
+                                });
+                            }
+                        }),
+                )
+                .child(
+                    Select::new("setting-map-provider", map_provider_choices)
+                        .label(i18n::text(cx, "settings.map_tile_provider", &[]))
+                        .selected(map_provider.as_setting())
+                        .on_change(move |value, _, app| {
+                            let provider = MapTileProvider::from_setting(value.as_ref());
+                            let url = provider.url().map(str::to_string).unwrap_or_else(|| {
+                                weak_provider_url_input
+                                    .upgrade()
+                                    .map(|input| input.read(app).text().trim().to_string())
+                                    .filter(|text| !text.is_empty())
+                                    .unwrap_or_else(|| DEFAULT_MAP_TILE_URL.to_string())
                             });
-                        }
-                    }),
-            )
-            .child(
-                Select::new("setting-map-provider", map_provider_choices)
-                    .label(i18n::text(cx, "settings.map_tile_provider", &[]))
-                    .selected(map_provider.as_setting())
-                    .on_change(move |value, _, app| {
-                        let provider = MapTileProvider::from_setting(value.as_ref());
-                        let url = provider.url().map(str::to_string).unwrap_or_else(|| {
-                            weak_provider_url_input
-                                .upgrade()
-                                .map(|input| input.read(app).text().trim().to_string())
-                                .filter(|text| !text.is_empty())
-                                .unwrap_or_else(|| DEFAULT_MAP_TILE_URL.to_string())
-                        });
-                        if let Some(input) = weak_provider_url_input.upgrade() {
-                            input.update(app, |input, cx| input.set_text(url.clone(), cx));
-                        }
-                        if let Some(entity) = weak_map.upgrade() {
-                            entity.update(app, |state, cx| {
-                                state.data.map_tile_provider = provider;
-                                state.data.map_tile_url = url;
-                                persist_setting("map_tile_url", &state.data.map_tile_url);
-                                persist_setting("map_tile_provider", provider.as_setting());
-                                cx.notify();
-                            });
-                        }
-                    }),
-            )
-            .children(
-                (map_provider == MapTileProvider::Custom).then(|| self.map_tile_url_input.clone()),
-            )
-            .children(
-                map_provider
-                    .accepts_key()
-                    .then(|| self.map_tile_key_input.clone()),
-            );
+                            if let Some(input) = weak_provider_url_input.upgrade() {
+                                input.update(app, |input, cx| input.set_text(url.clone(), cx));
+                            }
+                            if let Some(entity) = weak_map.upgrade() {
+                                entity.update(app, |state, cx| {
+                                    state.data.map_tile_provider = provider;
+                                    state.data.map_tile_url = url;
+                                    persist_setting("map_tile_url", &state.data.map_tile_url);
+                                    persist_setting("map_tile_provider", provider.as_setting());
+                                    cx.notify();
+                                });
+                            }
+                        }),
+                )
+                .children(
+                    (map_provider == MapTileProvider::Custom)
+                        .then(|| self.map_tile_url_input.clone()),
+                )
+                .children(
+                    map_provider
+                        .accepts_key()
+                        .then(|| self.map_tile_key_input.clone()),
+                )
+                .into_any_element(),
+        );
 
         let language_choices = i18n::CODES
             .iter()
             .map(|code| Choice::new(*code, i18n::language_label(cx, code)));
-        let language_section = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(Heading::h3(i18n::text(cx, "language.label", &[])))
-            .child(
-                Select::new("setting-language", language_choices)
-                    .label(i18n::text(cx, "language.label", &[]))
-                    .selected(self.data.language.clone())
-                    .on_change(move |value, _, cx| {
-                        let code = value.to_string();
-                        if let Some(entity) = weak_language.upgrade() {
-                            entity.update(cx, |state, cx| {
-                                let code = i18n::normalize(&code);
-                                state.data.language = code.clone();
-                                for (label_key, value) in &mut state.data.settings {
-                                    if label_key == "language.label" {
-                                        *value = code.clone();
+        let language_section = section_card(
+            i18n::text(cx, "language.label", &[]),
+            None,
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(
+                    Select::new("setting-language", language_choices)
+                        .label(i18n::text(cx, "language.label", &[]))
+                        .selected(self.data.language.clone())
+                        .on_change(move |value, _, cx| {
+                            let code = value.to_string();
+                            if let Some(entity) = weak_language.upgrade() {
+                                entity.update(cx, |state, cx| {
+                                    let code = i18n::normalize(&code);
+                                    state.data.language = code.clone();
+                                    for (label_key, value) in &mut state.data.settings {
+                                        if label_key == "language.label" {
+                                            *value = code.clone();
+                                        }
                                     }
-                                }
-                                persist_setting("language", &code);
-                                i18n::set_language(&code, cx);
-                                cx.notify();
-                            });
-                        }
-                    }),
-            );
+                                    persist_setting("language", &code);
+                                    i18n::set_language(&code, cx);
+                                    cx.notify();
+                                });
+                            }
+                        }),
+                )
+                .into_any_element(),
+        );
 
-        let theme = cx.theme();
         let ready_count = self
             .data
             .models
@@ -5008,12 +5053,12 @@ impl Siegu {
             let mut card = div()
                 .flex()
                 .flex_col()
-                .gap_1()
-                .p_3()
+                .gap_2()
+                .p_4()
                 .rounded(px(10.0))
                 .border_1()
                 .border_color(theme.colors.border)
-                .bg(theme.colors.surface)
+                .bg(theme.colors.bg)
                 .child(
                     div()
                         .flex()
@@ -5027,11 +5072,11 @@ impl Siegu {
                         )))
                         .child(control),
                 )
-                .child(Paragraph::new(i18n::text(
-                    cx,
-                    &format!("models.{}.desc", entry.id),
-                    &[],
-                )))
+                .child(
+                    Paragraph::new(i18n::text(cx, &format!("models.{}.desc", entry.id), &[]))
+                        .text_size(theme.text_size(TextSize::Sm))
+                        .text_color(theme.colors.fg_muted),
+                )
                 .child(div().text_color(theme.colors.fg_muted).child(status))
                 .child(div().text_color(theme.colors.fg_muted).child(i18n::text(
                     cx,
@@ -5058,147 +5103,142 @@ impl Siegu {
             model_cards = model_cards.child(card);
         }
 
-        let mut model_section = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(Heading::h3(i18n::text(cx, "settings.ai_models", &[])))
-            .child(div().text_color(theme.colors.fg_muted).child(i18n::text(
+        let model_section = section_card(
+            i18n::text(cx, "settings.ai_models", &[]),
+            Some(i18n::text(
                 cx,
                 "settings.models_ready",
                 &[
                     ("count", &ready_count.to_string()),
                     ("total", &self.data.models.len().to_string()),
                 ],
-            )))
-            .child(model_cards);
-        if let Some(notice) = &self.model_notice {
-            model_section = model_section.child(
-                div()
-                    .text_color(theme.colors.fg_muted)
-                    .child(notice.clone()),
-            );
-        }
+            )),
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .children(self.model_notice.as_ref().map(|notice| {
+                    div()
+                        .text_color(theme.colors.fg_muted)
+                        .child(notice.clone())
+                }))
+                .child(model_cards)
+                .into_any_element(),
+        );
 
+        // ... rest of settings sections (storage, maintenance, update, about) unchanged in structure but wrapped? Let’s wrap them too for consistency.
         let host_storage = self.devices.iter().find(|device| device.host);
         let cap_value = self.storage_cap_input.read(cx).text().trim().to_string();
         let cap_valid = cap_value.parse::<u64>().map(|v| v > 0).unwrap_or(false);
         let weak_save_cap = cx.entity().downgrade();
-        let storage_section = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(Heading::h3(i18n::text(cx, "settings.storage", &[])))
-            .child(
-                Paragraph::new(i18n::text(cx, "settings.storage_cap_desc", &[]))
-                    .text_size(theme.text_size(TextSize::Sm))
-                    .text_color(theme.colors.fg_muted),
-            )
-            .child(self.storage_cap_input.clone())
-            .children(host_storage.map(|device| {
-                let fraction = if device.storage_capacity > 0 {
-                    (device.storage_used as f64 / device.storage_capacity as f64).clamp(0.0, 1.0)
-                        as f32
-                } else {
-                    0.0
-                };
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(
-                        div()
-                            .flex()
-                            .justify_between()
-                            .child(Paragraph::new(i18n::text(cx, "settings.storage_used", &[])))
-                            .child(Paragraph::new(format!(
-                                "{} / {}",
-                                human_bytes(device.storage_used),
-                                human_bytes(device.storage_capacity),
-                            ))),
-                    )
-                    .child(ProgressBar::new("settings-storage-used", fraction))
-                    .into_any_element()
-            }))
-            .child(
-                Button::new(
-                    "settings-save-storage-cap",
-                    i18n::text(cx, "common.save", &[]),
-                )
-                .icon(IconName::Check)
-                .disabled(!cap_valid)
-                .on_click(move |_, _, app| {
-                    persist_setting("max_storage_mb", &cap_value);
-                    if let Some(entity) = weak_save_cap.upgrade() {
-                        entity.update(app, |state, cx| {
-                            state.refresh_data();
-                            cx.notify();
-                        });
-                    }
-                }),
-            );
-
-        let maintenance_section = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(Heading::h3(i18n::text(cx, "settings.maintenance", &[])))
-            .child(
-                Paragraph::new(i18n::text(cx, "settings.cleanup_db_desc", &[]))
-                    .text_size(theme.text_size(TextSize::Sm))
-                    .text_color(theme.colors.fg_muted),
-            )
-            .child(
-                Button::new(
-                    "settings-clear-library",
-                    i18n::text(cx, "settings.clear", &[]),
-                )
-                .icon(IconName::Trash2)
-                .variant(ButtonVariant::Danger)
-                .on_click(move |_, _, app| {
-                    if let Some(entity) = weak_maintenance.upgrade() {
-                        entity.update(app, |state, cx| {
-                            state.maintenance_confirm = Some(false);
-                            cx.notify();
-                        });
-                    }
-                }),
-            );
-
-        // The GPUI shell is built alongside the Tauri app but does not ship
-        // updater artifacts or the Tauri updater plugin. Show the same card as
-        // Vue with an explicit unsupported state rather than pretending to
-        // check; users on every platform are directed to the website.
-        let update_section = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(Heading::h3(i18n::text(cx, "update_title", &[])))
-            .child(
-                Paragraph::new(i18n::text(cx, "update_desc", &[]))
-                    .text_size(theme.text_size(TextSize::Sm))
-                    .text_color(theme.colors.fg_muted),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_3()
-                    .child(
-                        Paragraph::new(i18n::text(cx, "update_not_supported", &[]))
-                            .text_size(theme.text_size(TextSize::Sm))
-                            .text_color(theme.colors.fg_muted),
-                    )
-                    .child(
-                        Button::new(
-                            "settings-update-check",
-                            i18n::text(cx, "check_for_updates", &[]),
+        let storage_section = section_card(
+            i18n::text(cx, "settings.storage", &[]),
+            Some(i18n::text(cx, "settings.storage_cap_desc", &[])),
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(self.storage_cap_input.clone())
+                .children(host_storage.map(|device| {
+                    let fraction = if device.storage_capacity > 0 {
+                        (device.storage_used as f64 / device.storage_capacity as f64)
+                            .clamp(0.0, 1.0) as f32
+                    } else {
+                        0.0
+                    };
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(
+                            div()
+                                .flex()
+                                .justify_between()
+                                .child(Paragraph::new(i18n::text(cx, "settings.storage_used", &[])))
+                                .child(Paragraph::new(format!(
+                                    "{} / {}",
+                                    human_bytes(device.storage_used),
+                                    human_bytes(device.storage_capacity),
+                                ))),
                         )
-                        .icon(IconName::RefreshCw)
-                        .disabled(true),
-                    ),
-            );
+                        .child(ProgressBar::new("settings-storage-used", fraction))
+                        .into_any_element()
+                }))
+                .child(
+                    Button::new(
+                        "settings-save-storage-cap",
+                        i18n::text(cx, "common.save", &[]),
+                    )
+                    .icon(IconName::Check)
+                    .disabled(!cap_valid)
+                    .on_click(move |_, _, app| {
+                        persist_setting("max_storage_mb", &cap_value);
+                        if let Some(entity) = weak_save_cap.upgrade() {
+                            entity.update(app, |state, cx| {
+                                state.refresh_data();
+                                cx.notify();
+                            });
+                        }
+                    }),
+                )
+                .into_any_element(),
+        );
+
+        let maintenance_section = section_card(
+            i18n::text(cx, "settings.maintenance", &[]),
+            Some(i18n::text(cx, "settings.cleanup_db_desc", &[])),
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(
+                    Button::new(
+                        "settings-clear-library",
+                        i18n::text(cx, "settings.clear", &[]),
+                    )
+                    .icon(IconName::Trash2)
+                    .variant(ButtonVariant::Danger)
+                    .on_click(move |_, _, app| {
+                        if let Some(entity) = weak_maintenance.upgrade() {
+                            entity.update(app, |state, cx| {
+                                state.maintenance_confirm = Some(false);
+                                cx.notify();
+                            });
+                        }
+                    }),
+                )
+                .into_any_element(),
+        );
+
+        let update_section = section_card(
+            i18n::text(cx, "update_title", &[]),
+            Some(i18n::text(cx, "update_desc", &[])),
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_3()
+                        .child(
+                            Paragraph::new(i18n::text(cx, "update_not_supported", &[]))
+                                .text_size(theme.text_size(TextSize::Sm))
+                                .text_color(theme.colors.fg_muted),
+                        )
+                        .child(
+                            Button::new(
+                                "settings-update-check",
+                                i18n::text(cx, "check_for_updates", &[]),
+                            )
+                            .icon(IconName::RefreshCw)
+                            .disabled(true),
+                        ),
+                )
+                .into_any_element(),
+        );
 
         let mut license_rows = div().flex().flex_col().gap_1();
         for (name, license) in [
@@ -5223,35 +5263,34 @@ impl Siegu {
                     ),
             );
         }
-        let about_section = div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(Heading::h3(i18n::text(cx, "about_title", &[])))
-            .child(
-                Paragraph::new(i18n::text(cx, "settings_tour.about_desc", &[]))
-                    .text_size(theme.text_size(TextSize::Sm))
-                    .text_color(theme.colors.fg_muted),
-            )
-            .child(Paragraph::new({
-                let commit = env!("SIEGU_APP_COMMIT_SHA");
-                if commit.is_empty() {
-                    format!("Siegu v{}", env!("SIEGU_APP_VERSION"))
-                } else {
-                    format!("Siegu v{} ({})", env!("SIEGU_APP_VERSION"), commit)
-                }
-            }))
-            .child(Heading::h4(i18n::text(
-                cx,
-                "about_open_source_licenses",
-                &[],
-            )))
-            .child(
-                Paragraph::new(i18n::text(cx, "about_licenses_intro", &[]))
-                    .text_size(theme.text_size(TextSize::Sm))
-                    .text_color(theme.colors.fg_muted),
-            )
-            .child(license_rows);
+        let about_section = section_card(
+            i18n::text(cx, "about_title", &[]),
+            Some(i18n::text(cx, "settings_tour.about_desc", &[])),
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(Paragraph::new({
+                    let commit = env!("SIEGU_APP_COMMIT_SHA");
+                    if commit.is_empty() {
+                        format!("Siegu v{}", env!("SIEGU_APP_VERSION"))
+                    } else {
+                        format!("Siegu v{} ({})", env!("SIEGU_APP_VERSION"), commit)
+                    }
+                }))
+                .child(Heading::h4(i18n::text(
+                    cx,
+                    "about_open_source_licenses",
+                    &[],
+                )))
+                .child(
+                    Paragraph::new(i18n::text(cx, "about_licenses_intro", &[]))
+                        .text_size(theme.text_size(TextSize::Sm))
+                        .text_color(theme.colors.fg_muted),
+                )
+                .child(license_rows)
+                .into_any_element(),
+        );
 
         let mut grid = PhotoGrid::new();
         for (idx, (label_key, value)) in self.data.settings.iter().enumerate() {
@@ -5266,20 +5305,43 @@ impl Siegu {
         }
 
         div()
+            .id("settings-scroll")
             .flex()
             .flex_col()
+            .size_full()
+            .min_h_0()
             .gap_5()
-            .child(folders_section)
-            .child(toggles)
-            .child(appearance_section)
-            .child(map_section)
-            .child(language_section)
-            .child(model_section)
-            .child(storage_section)
-            .child(maintenance_section)
-            .child(update_section)
-            .child(about_section)
-            .children((!self.data.settings.is_empty()).then_some(grid))
+            .overflow_y_scroll()
+            .p_4()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(Heading::h2(i18n::text(cx, "dock.settings", &[])))
+                    .child(
+                        Paragraph::new(i18n::text(cx, "settings_tour.about_desc", &[]))
+                            .text_size(theme.text_size(TextSize::Sm))
+                            .text_color(theme.colors.fg_muted),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_4()
+                    .max_w(px(980.0))
+                    .child(folders_section)
+                    .child(appearance_section)
+                    .child(map_section)
+                    .child(language_section)
+                    .child(model_section)
+                    .child(storage_section)
+                    .child(maintenance_section)
+                    .child(update_section)
+                    .child(about_section)
+                    .children((!self.data.settings.is_empty()).then_some(grid)),
+            )
             .into_any_element()
     }
 
@@ -5485,6 +5547,120 @@ impl Siegu {
                                     state.sync_ui.error = Some(error.to_string());
                                     state.device_dialog = None;
                                 }
+                            }
+                            cx.notify();
+                        });
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn start_discovery(&mut self, cx: &mut Context<Self>) {
+        if self.sync_ui.scanning {
+            return;
+        }
+        self.sync_ui.scanning = true;
+        self.sync_ui.error = None;
+        cx.notify();
+
+        let weak = cx.entity().downgrade();
+        let session = self.sync_session.clone();
+        let handle = self.sync_handle.clone();
+        let (tx, mut rx) = mpsc::unbounded_channel::<RuntimeResult<Vec<(String, String)>>>();
+        handle.spawn(async move {
+            let result = session.discover_lan_hosts(3).await.map(|hosts| {
+                hosts
+                    .into_iter()
+                    .map(|host| {
+                        let label = if host.name.trim().is_empty() {
+                            host.ip.clone()
+                        } else {
+                            format!("{} ({})", host.name, host.ip)
+                        };
+                        (format!("ws://{}:{}", host.ip, host.port), label)
+                    })
+                    .collect::<Vec<_>>()
+            });
+            let _ = tx.send(result);
+        });
+
+        cx.spawn(move |_, cx: &mut AsyncApp| {
+            let cx = cx.clone();
+            async move {
+                let Some(result) = rx.recv().await else {
+                    return;
+                };
+                let _ = cx.update(|app| {
+                    if let Some(entity) = weak.upgrade() {
+                        entity.update(app, |state, cx| {
+                            state.sync_ui.scanning = false;
+                            match result {
+                                Ok(hosts) => state.sync_ui.discovered_hosts = hosts,
+                                Err(error) => state.sync_ui.error = Some(error.to_string()),
+                            }
+                            cx.notify();
+                        });
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn open_join_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let field = cx.new(|cx| TextInput::new(window, cx));
+        self.device_dialog = Some(DeviceDialog::Join {
+            phrase: field,
+            hosts: self.sync_ui.discovered_hosts.clone(),
+        });
+        self.sync_ui.error = None;
+        self.start_discovery(cx);
+        cx.notify();
+    }
+
+    fn join_with_passphrase(&mut self, phrase: &str, cx: &mut Context<Self>) {
+        let phrase = phrase.trim();
+        if phrase.is_empty() {
+            self.sync_ui.error = Some(i18n::text(cx, "gpu.name_required", &[]).to_string());
+            cx.notify();
+            return;
+        }
+        // Prefer a discovered host URL if available; otherwise try the default LAN signaling port.
+        let signaling_url = self
+            .sync_ui
+            .discovered_hosts
+            .first()
+            .map(|(url, _)| url.clone())
+            .unwrap_or_else(|| "ws://127.0.0.1:34801".to_string());
+        self.sync_ui.joining = true;
+        self.sync_ui.error = None;
+        cx.notify();
+
+        let weak = cx.entity().downgrade();
+        let session = self.sync_session.clone();
+        let handle = self.sync_handle.clone();
+        let phrase = phrase.to_string();
+        let (tx, mut rx) = mpsc::unbounded_channel::<RuntimeResult<()>>();
+        handle.spawn(async move {
+            let result = session.join_with_passphrase(&phrase, &signaling_url);
+            let _ = tx.send(result);
+        });
+        cx.spawn(move |_, cx: &mut AsyncApp| {
+            let cx = cx.clone();
+            async move {
+                let Some(result) = rx.recv().await else {
+                    return;
+                };
+                let _ = cx.update(|app| {
+                    if let Some(entity) = weak.upgrade() {
+                        entity.update(app, |state, cx| {
+                            state.sync_ui.joining = false;
+                            if let Err(error) = result {
+                                state.sync_ui.error = Some(error.to_string());
+                            } else {
+                                state.device_dialog = None;
                             }
                             cx.notify();
                         });
@@ -5787,6 +5963,7 @@ impl Siegu {
     fn devices_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let weak_reload = cx.entity().downgrade();
         let weak_host = cx.entity().downgrade();
+        let weak_join = cx.entity().downgrade();
         let weak_disconnect = cx.entity().downgrade();
         let host_label = if self.sync_ui.hosting {
             i18n::text(cx, "connect.joining", &[])
@@ -5806,10 +5983,20 @@ impl Siegu {
             Button::new("devices-host", host_label)
                 .icon(IconName::Globe)
                 .primary()
-                .disabled(self.sync_ui.hosting)
+                .disabled(self.sync_ui.hosting || self.sync_ui.joining)
                 .on_click(move |_, _, app| {
                     if let Some(entity) = weak_host.upgrade() {
                         entity.update(app, |state, cx| state.start_sync_host(cx));
+                    }
+                }),
+        );
+        toolbar = toolbar.child(
+            Button::new("devices-join", i18n::text(cx, "connect.join", &[]))
+                .icon(IconName::Link)
+                .disabled(self.sync_ui.hosting || self.sync_ui.joining)
+                .on_click(move |_, window, app| {
+                    if let Some(entity) = weak_join.upgrade() {
+                        entity.update(app, |state, cx| state.open_join_dialog(window, cx));
                     }
                 }),
         );
@@ -6240,6 +6427,73 @@ impl Siegu {
                 .action(|close| {
                     Button::new("device-host-close", close_label)
                         .on_click(move |_, window, app| close(window, app))
+                })
+                .into_any_element()]
+            }
+            DeviceDialog::Join { phrase, hosts } => {
+                let weak_join = cx.entity().downgrade();
+                let weak_refresh = cx.entity().downgrade();
+                let label = i18n::text(cx, "connect.manual_phrase", &[]);
+                let join_label = if self.sync_ui.joining {
+                    i18n::text(cx, "connect.joining", &[])
+                } else {
+                    i18n::text(cx, "connect.link_device_button", &[])
+                };
+                let refresh_label = i18n::text(cx, "sync.refresh", &[]);
+                let scanning = self.sync_ui.scanning;
+                let joining = self.sync_ui.joining;
+                let host_lines = if hosts.is_empty() {
+                    vec![
+                        Paragraph::new(i18n::text(cx, "connect.searching_network", &[]))
+                            .into_any_element(),
+                    ]
+                } else {
+                    hosts
+                        .iter()
+                        .map(|(_, host_label)| {
+                            Paragraph::new(host_label.clone()).into_any_element()
+                        })
+                        .collect()
+                };
+                vec![Dialog::new(
+                    "device-join",
+                    i18n::text(cx, "connect.link_device_title", &[]),
+                    close,
+                )
+                .detail(i18n::text(cx, "connect.join_desc", &[]))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(Paragraph::new(label))
+                        .child(phrase.clone())
+                        .child(Paragraph::new(i18n::text(cx, "connect.select_device", &[])))
+                        .children(host_lines),
+                )
+                .action(move |_| {
+                    Button::new("device-join-refresh", refresh_label)
+                        .icon(IconName::RefreshCw)
+                        .disabled(scanning)
+                        .on_click(move |_, _, app| {
+                            if let Some(entity) = weak_refresh.upgrade() {
+                                entity.update(app, |state, cx| state.start_discovery(cx));
+                            }
+                        })
+                })
+                .action(move |_| {
+                    let phrase = phrase.clone();
+                    Button::new("device-join-submit", join_label)
+                        .primary()
+                        .disabled(joining)
+                        .on_click(move |_, _, app| {
+                            if let Some(entity) = weak_join.upgrade() {
+                                entity.update(app, |state, cx| {
+                                    let phrase_text = phrase.read(cx).text().to_string();
+                                    state.join_with_passphrase(&phrase_text, cx);
+                                });
+                            }
+                        })
                 })
                 .into_any_element()]
             }

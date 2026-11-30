@@ -51,7 +51,7 @@ pub use services::{
     StorageService, SuggestionService,
 };
 pub use sync_bridge::SyncBridge;
-pub use sync_session::{LanHostInfo, RpcPending, RpcReply, SyncSession};
+pub use sync_session::{DiscoveredHost, LanHostInfo, RpcPending, RpcReply, SyncSession};
 pub use watch::{
     folder_diff, is_media_change, MediaWatcher, RescanDebounce, WatchSink,
     DEFAULT_RESCAN_MIN_INTERVAL,
