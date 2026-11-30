@@ -11,6 +11,7 @@ mod app_ipc;
 mod tile_http;
 
 use base64::Engine as _;
+use serde_json::Value;
 use siegu_core::database::{
     Album, AlbumKind, AlbumSection, AlbumSectionItem, DeviceInfo, PersonMatch, PhotoDateGroup,
     PhotoFilter,
@@ -31,8 +32,9 @@ use siegu_core::{
     PersonWithFace, Photo, StoryCard,
 };
 use siegu_runtime::{
-    model_download, scan_library, services::ModelCatalogEntry, RuntimeResult, ScanEvent,
-    ScanEventSink, ScanRequest, Services,
+    model_download, scan_library, services::ModelCatalogEntry, LanHostInfo, RuntimeEvent,
+    RuntimeEventChannel, RuntimeResult, ScanEvent, ScanEventSink, ScanRequest, Services,
+    SyncSession,
 };
 use siegu_ui::{
     ely::{
@@ -760,10 +762,65 @@ enum ModelDownloadMessage {
     Failed(String),
 }
 
+/// Connection state mirrors `useSyncStore.connection` in the Vue app. The
+/// desktop shell consumes the same runtime events instead of Tauri listeners.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum SyncConnection {
+    #[default]
+    Idle,
+    Connected,
+    Offline,
+}
+
+/// Progress fields forwarded by `sync-progress`. The bar deliberately uses
+/// completed/total files, matching DeviceList.vue rather than per-file bytes.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct SyncProgressUi {
+    status: String,
+    phase: String,
+    items_completed: usize,
+    items_total: usize,
+    percent: f64,
+}
+
+/// UI-owned view of the runtime sync session. The session itself keeps running
+/// while dialogs close or sections change; only an explicit disconnect stops it.
+#[derive(Clone, Debug, Default)]
+struct SyncUiState {
+    connection: SyncConnection,
+    status: String,
+    syncing: bool,
+    hosting: bool,
+    progress: SyncProgressUi,
+    error: Option<String>,
+    host_info: Option<LanHostInfo>,
+}
+
+impl SyncUiState {
+    fn is_active(&self) -> bool {
+        self.host_info.is_some() || self.connection != SyncConnection::Idle
+    }
+
+    fn apply_progress(&mut self, progress: SyncProgressUi) {
+        self.syncing = if progress.status.is_empty() {
+            progress.phase == "syncing"
+        } else {
+            is_syncing_status(&progress.status)
+        };
+        if !progress.status.is_empty() {
+            self.status = progress.status.clone();
+        }
+        self.progress = progress;
+    }
+}
+
 /// A pending device management dialog. The rename field is an entity so its
 /// text and selection survive repaints while the dialog is open.
 #[derive(Clone)]
 enum DeviceDialog {
+    Host {
+        info: LanHostInfo,
+    },
     Rename {
         id: String,
         field: Entity<TextInput>,
@@ -871,10 +928,13 @@ struct Siegu {
     /// Per-group "keep" selection keyed by sorted member ids. Empty means the
     /// detected best member (or the first member) stays, matching the Vue app.
     duplicate_keep: HashMap<String, String>,
-    /// Devices are read from SQLite on demand; no networking is involved.
+    /// Devices are read from SQLite on demand; sync state comes from the runtime.
     devices: Vec<DeviceInfo>,
     device_dialog: Option<DeviceDialog>,
     device_error: Option<String>,
+    sync_session: SyncSession,
+    sync_handle: tokio::runtime::Handle,
+    sync_ui: SyncUiState,
     person_dialog: Option<PersonDialog>,
     album_dialog: Option<AlbumDialog>,
     album_error: Option<String>,
@@ -893,6 +953,85 @@ struct Siegu {
     model_notice: Option<String>,
     data: LibraryData,
     _appearance: Subscription,
+}
+
+fn is_syncing_status(status: &str) -> bool {
+    let status = status.trim();
+    !status.is_empty()
+        && status != "idle"
+        && !status.contains("Finished")
+        && !status.contains("Up to date")
+        && !status.contains("All files synced")
+}
+
+fn sync_progress_from_payload(payload: &Value) -> SyncProgressUi {
+    let status = payload
+        .get("status")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let phase = payload
+        .get("phase")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let items_completed = payload
+        .get("items_completed")
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as usize;
+    let items_total = payload
+        .get("items_total")
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as usize;
+    // DeviceList.vue computes the bar from whole files, not transferred bytes.
+    let percent = if items_total > 0 {
+        (items_completed as f64 / items_total as f64) * 100.0
+    } else {
+        payload
+            .get("progress")
+            .and_then(Value::as_f64)
+            .unwrap_or_default()
+    };
+    SyncProgressUi {
+        status,
+        phase,
+        items_completed,
+        items_total,
+        percent,
+    }
+}
+
+fn sync_error_message(payload: &Value) -> String {
+    if let Some(message) = payload.as_str() {
+        return message.to_string();
+    }
+    if let Some(message) = payload.get("message").and_then(Value::as_str) {
+        return message.to_string();
+    }
+    payload.to_string()
+}
+
+fn sync_connection_from_state(state: &str) -> Option<SyncConnection> {
+    let state = state.to_ascii_lowercase();
+    if state == "connected" || state.contains("peer connected") {
+        return Some(SyncConnection::Connected);
+    }
+    if state.contains("disconnect")
+        || state.contains("failed")
+        || state.contains("closed")
+        || state.contains("error")
+        || state.contains("offline")
+    {
+        return Some(SyncConnection::Offline);
+    }
+    if state.contains("waiting")
+        || state.contains("awaiting")
+        || state.contains("connecting")
+        || state.contains("searching")
+    {
+        return Some(SyncConnection::Idle);
+    }
+    None
 }
 
 impl Siegu {
@@ -5220,6 +5359,162 @@ impl Siegu {
         .into_any_element()]
     }
 
+    fn sync_status_label(&self, cx: &mut Context<Self>) -> SharedString {
+        let status = self.sync_ui.status.trim();
+        if status.is_empty() {
+            return i18n::text(cx, "sync.idle", &[]);
+        }
+        let lower = status.to_ascii_lowercase();
+        if lower.contains("up to date") || lower.contains("all files synced") {
+            return i18n::text(cx, "connect.all_up_to_date", &[]);
+        }
+        if lower.contains("finished") || lower.contains("sync complete") {
+            return i18n::text(cx, "connect.sync_complete", &[]);
+        }
+        if self.sync_ui.syncing {
+            if self.sync_ui.progress.items_total > 0 {
+                let completed = self.sync_ui.progress.items_completed.to_string();
+                let total = self.sync_ui.progress.items_total.to_string();
+                return i18n::text(
+                    cx,
+                    "connect.syncing_files",
+                    &[("completed", completed.as_str()), ("total", total.as_str())],
+                );
+            }
+            return i18n::text(cx, "connect.syncing", &[]);
+        }
+        match lower.as_str() {
+            "connected" => i18n::text(cx, "connect.status_connected", &[]),
+            "peer connected" => i18n::text(cx, "connect.status_peer_connected", &[]),
+            "peer joined" | "your device is connected" => {
+                i18n::text(cx, "connect.status_peer_joined", &[])
+            }
+            "peer disconnected" => i18n::text(cx, "connect.status_peer_disconnected", &[]),
+            "connection failed" => i18n::text(cx, "connect.status_connection_failed", &[]),
+            "room closed" => i18n::text(cx, "connect.status_room_closed", &[]),
+            "sync started" => i18n::text(cx, "connect.status_sync_started", &[]),
+            "connecting..." => i18n::text(cx, "connect.status_connecting_webrtc", &[]),
+            "establishing secure connection..." => {
+                i18n::text(cx, "connect.status_connecting_webrtc", &[])
+            }
+            "waiting for the other device..." => {
+                i18n::text(cx, "connect.status_awaiting_connection", &[])
+            }
+            "secure connection ready" => i18n::text(cx, "connect.status_secure_ready", &[]),
+            "disconnected" => i18n::text(cx, "connect.disconnected", &[]),
+            "waiting for peer" | "awaiting wrtc connection" => {
+                i18n::text(cx, "connect.status_waiting_peer", &[])
+            }
+            _ => SharedString::from(status.to_string()),
+        }
+    }
+
+    fn apply_sync_event(&mut self, event: RuntimeEvent, cx: &mut Context<Self>) {
+        match event {
+            RuntimeEvent::SyncState { state } => {
+                self.sync_ui.status = state.clone();
+                if let Some(connection) = sync_connection_from_state(&state) {
+                    self.sync_ui.connection = connection;
+                }
+            }
+            RuntimeEvent::SyncProgress { phase, percent } => {
+                if self.sync_ui.progress.items_total == 0 {
+                    self.sync_ui.progress.percent = percent;
+                    self.sync_ui.progress.phase = phase.clone();
+                    self.sync_ui.syncing = phase == "Syncing";
+                }
+                if phase == "Completed" {
+                    self.sync_ui.syncing = false;
+                }
+            }
+            RuntimeEvent::Custom { name, payload } => match name.as_str() {
+                "refresh-devices" => self.reload_devices(cx),
+                "sync-progress" => self
+                    .sync_ui
+                    .apply_progress(sync_progress_from_payload(&payload)),
+                "sync-error" => {
+                    self.sync_ui.error = Some(sync_error_message(&payload));
+                    self.sync_ui.syncing = false;
+                }
+                "peer-connected" => self.sync_ui.connection = SyncConnection::Connected,
+                "peer-disconnected" | "peer-offline" => {
+                    self.sync_ui.connection = SyncConnection::Offline
+                }
+                // `webrtc-state` is handled by the typed SyncState event.
+                _ => {}
+            },
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    fn start_sync_host(&mut self, cx: &mut Context<Self>) {
+        if self.sync_ui.hosting {
+            return;
+        }
+        self.sync_ui.hosting = true;
+        self.sync_ui.error = None;
+        cx.notify();
+
+        let weak = cx.entity().downgrade();
+        let session = self.sync_session.clone();
+        let handle = self.sync_handle.clone();
+        let (tx, mut rx) = mpsc::unbounded_channel::<RuntimeResult<LanHostInfo>>();
+        handle.spawn(async move {
+            let result = session.start_lan_host().await;
+            let _ = tx.send(result);
+        });
+
+        cx.spawn(move |_, cx: &mut AsyncApp| {
+            let cx = cx.clone();
+            async move {
+                let Some(result) = rx.recv().await else {
+                    return;
+                };
+                let _ = cx.update(|app| {
+                    if let Some(entity) = weak.upgrade() {
+                        entity.update(app, |state, cx| {
+                            state.sync_ui.hosting = false;
+                            match result {
+                                Ok(info) => {
+                                    state.sync_ui.host_info = Some(info.clone());
+                                    state.device_dialog = Some(DeviceDialog::Host { info });
+                                    state.sync_ui.error = None;
+                                }
+                                Err(error) => {
+                                    state.sync_ui.error = Some(error.to_string());
+                                    state.device_dialog = None;
+                                }
+                            }
+                            cx.notify();
+                        });
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn request_sync_now(&mut self, cx: &mut Context<Self>) {
+        if let Err(error) = self.sync_session.request_start_sync() {
+            self.sync_ui.error = Some(error.to_string());
+        }
+        cx.notify();
+    }
+
+    fn stop_sync(&mut self, cx: &mut Context<Self>) {
+        // Closing a dialog or navigating away must not do this: only this
+        // explicit action tears down the runtime-owned WebRTC session.
+        self.sync_session.stop();
+        self.sync_ui = SyncUiState {
+            connection: SyncConnection::Offline,
+            status: "Disconnected".to_string(),
+            ..SyncUiState::default()
+        };
+        self.device_dialog = None;
+        cx.notify();
+    }
+
     fn reload_devices(&mut self, cx: &mut Context<Self>) {
         match Services::with_config_dir(default_config_dir())
             .devices()
@@ -5491,7 +5786,14 @@ impl Siegu {
 
     fn devices_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let weak_reload = cx.entity().downgrade();
-        let toolbar = div().flex().flex_wrap().items_center().gap_3().child(
+        let weak_host = cx.entity().downgrade();
+        let weak_disconnect = cx.entity().downgrade();
+        let host_label = if self.sync_ui.hosting {
+            i18n::text(cx, "connect.joining", &[])
+        } else {
+            i18n::text(cx, "connect.host", &[])
+        };
+        let mut toolbar = div().flex().flex_wrap().items_center().gap_3().child(
             Button::new("devices-reload", i18n::text(cx, "sync.refresh", &[]))
                 .icon(IconName::RefreshCw)
                 .on_click(move |_, _, app| {
@@ -5500,14 +5802,53 @@ impl Siegu {
                     }
                 }),
         );
+        toolbar = toolbar.child(
+            Button::new("devices-host", host_label)
+                .icon(IconName::Globe)
+                .primary()
+                .disabled(self.sync_ui.hosting)
+                .on_click(move |_, _, app| {
+                    if let Some(entity) = weak_host.upgrade() {
+                        entity.update(app, |state, cx| state.start_sync_host(cx));
+                    }
+                }),
+        );
+        if self.sync_ui.is_active() {
+            toolbar = toolbar.child(
+                Button::new(
+                    "devices-disconnect",
+                    i18n::text(cx, "devices.disconnect", &[]),
+                )
+                .icon(IconName::X)
+                .variant(ButtonVariant::Danger)
+                .on_click(move |_, _, app| {
+                    if let Some(entity) = weak_disconnect.upgrade() {
+                        entity.update(app, |state, cx| state.stop_sync(cx));
+                    }
+                }),
+            );
+        }
 
         let weak_dismiss = cx.entity().downgrade();
-        let error = self.device_error.as_ref().map(|message| {
+        let device_error = self.device_error.as_ref().map(|message| {
             Banner::new("devices-error", Severity::Danger, message.clone())
                 .action(i18n::text(cx, "common.close", &[]), move |_, cx| {
                     if let Some(entity) = weak_dismiss.upgrade() {
                         entity.update(cx, |state, cx| {
                             state.device_error = None;
+                            cx.notify();
+                        });
+                    }
+                })
+                .into_any_element()
+        });
+        let weak_dismiss_sync = cx.entity().downgrade();
+        let sync_error = self.sync_ui.error.as_ref().map(|message| {
+            Banner::new("devices-sync-error", Severity::Danger, message.clone())
+                .action(i18n::text(cx, "common.close", &[]), move |_, cx| {
+                    if let Some(entity) = weak_dismiss_sync.upgrade() {
+                        entity.update(cx, |state, cx| {
+                            state.sync_ui.error = None;
                             cx.notify();
                         });
                     }
@@ -5523,7 +5864,8 @@ impl Siegu {
                 .min_h_0()
                 .gap_4()
                 .child(toolbar)
-                .children(error)
+                .children(device_error)
+                .children(sync_error)
                 .child(empty_state(
                     &i18n::text(cx, "devices.no_devices", &[]),
                     &i18n::text(cx, "devices.no_devices_desc", &[]),
@@ -5543,22 +5885,34 @@ impl Siegu {
             .min_h_0()
             .gap_4()
             .child(toolbar)
-            .children(error)
+            .children(device_error)
+            .children(sync_error)
             .child(cards)
             .into_any_element()
     }
 
     fn device_card(&self, device: &DeviceInfo, idx: usize, cx: &mut Context<Self>) -> AnyElement {
+        let sync_status = self.sync_status_label(cx);
         let theme = cx.theme();
-        let status_severity = if device.host {
-            Severity::Success
+        let (status_severity, status_label) = if device.host {
+            (
+                Severity::Success,
+                i18n::text(cx, "devices.this_device", &[]),
+            )
         } else {
-            Severity::Info
-        };
-        let status_label = if device.host {
-            i18n::text(cx, "devices.this_device", &[])
-        } else {
-            i18n::text(cx, "devices.status_idle", &[])
+            match self.sync_ui.connection {
+                SyncConnection::Connected => (
+                    Severity::Success,
+                    i18n::text(cx, "devices.status_connected", &[]),
+                ),
+                SyncConnection::Offline => (
+                    Severity::Danger,
+                    i18n::text(cx, "devices.status_offline", &[]),
+                ),
+                SyncConnection::Idle => {
+                    (Severity::Info, i18n::text(cx, "devices.status_idle", &[]))
+                }
+            }
         };
         let system = if device.os.trim().is_empty() {
             "—".to_string()
@@ -5589,24 +5943,100 @@ impl Siegu {
             "—".to_string()
         };
 
-        let mut actions = div().flex().flex_wrap().items_center().gap_2().child(
+        let sync_actions = if device.host {
+            div()
+        } else if self.sync_ui.syncing {
+            let fraction = (self.sync_ui.progress.percent / 100.0).clamp(0.0, 1.0);
+            let count = (self.sync_ui.progress.items_total > 0).then(|| {
+                Paragraph::new(format!(
+                    "{}/{}",
+                    self.sync_ui.progress.items_completed, self.sync_ui.progress.items_total
+                ))
+            });
             div()
                 .flex()
-                .items_center()
-                .gap_2()
-                .rounded_full()
-                .border_1()
-                .border_color(theme.colors.border)
-                .px_2()
-                .py_1()
+                .flex_col()
+                .gap_1()
+                .w_full()
                 .child(
                     div()
-                        .size(px(8.0))
-                        .rounded_full()
-                        .bg(status_severity.color(&theme.colors)),
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(Paragraph::new(sync_status))
+                        .children(count),
                 )
-                .child(Paragraph::new(status_label)),
-        );
+                .child(ProgressBar::new(
+                    ("device-sync-progress", idx),
+                    fraction as f32,
+                ))
+        } else {
+            let weak_sync = cx.entity().downgrade();
+            let weak_reconnect = cx.entity().downgrade();
+            match self.sync_ui.connection {
+                SyncConnection::Connected => div().child(
+                    Button::new(
+                        ("device-sync-now", idx),
+                        i18n::text(cx, "devices.sync_now", &[]),
+                    )
+                    .icon(IconName::RefreshCw)
+                    .primary()
+                    .on_click(move |_, _, app| {
+                        if let Some(entity) = weak_sync.upgrade() {
+                            entity.update(app, |state, cx| state.request_sync_now(cx));
+                        }
+                    }),
+                ),
+                SyncConnection::Offline => div().child(
+                    Button::new(
+                        ("device-reconnect", idx),
+                        i18n::text(cx, "devices.reconnect", &[]),
+                    )
+                    .icon(IconName::RefreshCw)
+                    .disabled(self.sync_ui.hosting)
+                    .on_click(move |_, _, app| {
+                        if let Some(entity) = weak_reconnect.upgrade() {
+                            entity.update(app, |state, cx| state.start_sync_host(cx));
+                        }
+                    }),
+                ),
+                SyncConnection::Idle => div().child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .rounded_full()
+                        .bg(theme.colors.success)
+                        .px_2()
+                        .py_1()
+                        .child(Paragraph::new(i18n::text(cx, "devices.online", &[]))),
+                ),
+            }
+        };
+
+        let mut actions = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .rounded_full()
+                    .border_1()
+                    .border_color(theme.colors.border)
+                    .px_2()
+                    .py_1()
+                    .child(
+                        div()
+                            .size(px(8.0))
+                            .rounded_full()
+                            .bg(status_severity.color(&theme.colors)),
+                    )
+                    .child(Paragraph::new(status_label)),
+            )
+            .child(sync_actions);
 
         if !device.host {
             let weak_rename = cx.entity().downgrade();
@@ -5651,7 +6081,15 @@ impl Siegu {
                     });
                 }
             });
-            actions = actions.child(rename).child(remove);
+            actions = actions.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .child(rename)
+                    .child(remove),
+            );
         }
 
         div()
@@ -5759,6 +6197,52 @@ impl Siegu {
         };
 
         match dialog {
+            DeviceDialog::Host { info } => {
+                let weak_stop = cx.entity().downgrade();
+                let passphrase = info.passphrase.join(" ");
+                let address = format!("{}:{}", info.ip, info.port);
+                let disconnect_label = i18n::text(cx, "devices.disconnect", &[]);
+                let close_label = i18n::text(cx, "common.close", &[]);
+                vec![Dialog::new(
+                    "device-host",
+                    i18n::text(cx, "connect.link_device_title", &[]),
+                    close,
+                )
+                .detail(i18n::text(cx, "connect.host_instructions", &[]))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(Paragraph::new(i18n::text(cx, "connect.manual_phrase", &[])))
+                        .child(Paragraph::new(passphrase))
+                        .child(Paragraph::new(i18n::text(
+                            cx,
+                            "connect.device_on_network",
+                            &[],
+                        )))
+                        .child(Paragraph::new(address))
+                        .child(Paragraph::new(i18n::text(
+                            cx,
+                            "connect.waiting_for_partner",
+                            &[],
+                        ))),
+                )
+                .action(move |_| {
+                    Button::new("device-host-disconnect", disconnect_label)
+                        .variant(ButtonVariant::Danger)
+                        .on_click(move |_, _, app| {
+                            if let Some(entity) = weak_stop.upgrade() {
+                                entity.update(app, |state, cx| state.stop_sync(cx));
+                            }
+                        })
+                })
+                .action(|close| {
+                    Button::new("device-host-close", close_label)
+                        .on_click(move |_, window, app| close(window, app))
+                })
+                .into_any_element()]
+            }
             DeviceDialog::Rename { id, field } => {
                 let weak_submit = cx.entity().downgrade();
                 let submit_id = id.clone();
@@ -7895,6 +8379,12 @@ fn main() {
             .build()
             .expect("tile HTTP runtime"),
     );
+    // The same executor drives WebRTC sessions; the typed channel is how sync
+    // events reach the GPUI shell without any Tauri event bridge.
+    let sync_handle = http_runtime.handle().clone();
+    let sync_channel = RuntimeEventChannel::new();
+    let sync_events = sync_channel.events.clone();
+    let sync_receiver = sync_channel.receiver;
     application
         .with_assets(ely::Assets)
         .with_http_client(Arc::new(tile_http::TileHttpClient::new(http_runtime)))
@@ -7934,6 +8424,7 @@ fn main() {
             });
             Theme::set_mode_now(data.theme_preference.mode(system_appearance), cx);
 
+            let sync_handle_for_window = sync_handle.clone();
             let bounds = Bounds::centered(None, size(px(900.0), px(560.0)), cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -8141,6 +8632,13 @@ fn main() {
                         devices: Vec::new(),
                         device_dialog: None,
                         device_error: None,
+                        sync_session: SyncSession::new(
+                            default_config_dir(),
+                            sync_handle,
+                            sync_events,
+                        ),
+                        sync_handle: sync_handle_for_window,
+                        sync_ui: SyncUiState::default(),
                         person_dialog: None,
                         album_dialog: None,
                         album_error: None,
@@ -8160,6 +8658,31 @@ fn main() {
             })
             .expect("window failed to open");
             cx.activate(true);
+
+            cx.spawn(move |cx: &mut AsyncApp| {
+                let cx = cx.clone();
+                async move {
+                    let mut receiver = sync_receiver;
+                    while let Some(event) = receiver.recv().await {
+                        let mut event = Some(event);
+                        let _ = cx.update(|cx| {
+                            for window in cx.windows() {
+                                let Some(handle) = window.downcast::<Siegu>() else {
+                                    continue;
+                                };
+                                let Some(event) = event.take() else {
+                                    break;
+                                };
+                                let _ = handle.update(cx, |state, _, cx| {
+                                    state.apply_sync_event(event, cx);
+                                });
+                                break;
+                            }
+                        });
+                    }
+                }
+            })
+            .detach();
 
             cx.spawn(move |cx: &mut AsyncApp| {
                 let cx = cx.clone();
@@ -8964,5 +9487,68 @@ mod tests {
                 ("d".to_string(), "Family".to_string()),
             ]
         );
+    }
+
+    #[test]
+    fn sync_progress_bar_tracks_completed_files() {
+        let progress = sync_progress_from_payload(&serde_json::json!({
+            "status": "transfer",
+            "phase": "syncing",
+            "items_completed": 3,
+            "items_total": 4,
+            "progress": 99.0,
+        }));
+        assert_eq!(progress.percent, 75.0);
+        assert_eq!(progress.items_completed, 3);
+        assert_eq!(progress.items_total, 4);
+        assert!(is_syncing_status(&progress.status));
+    }
+
+    #[test]
+    fn syncing_status_matches_the_vue_terminal_statuses() {
+        assert!(is_syncing_status("transfer"));
+        assert!(!is_syncing_status("idle"));
+        assert!(!is_syncing_status("Finished"));
+        assert!(!is_syncing_status("Up to date"));
+        assert!(!is_syncing_status("All files synced"));
+
+        let mut state = SyncUiState::default();
+        state.apply_progress(sync_progress_from_payload(&serde_json::json!({
+            "status": "Up to date",
+            "phase": "completed",
+            "items_completed": 4,
+            "items_total": 4,
+        })));
+        assert!(!state.syncing);
+        assert_eq!(state.progress.percent, 100.0);
+    }
+
+    #[test]
+    fn sync_error_accepts_legacy_string_and_typed_object_payloads() {
+        assert_eq!(sync_error_message(&serde_json::json!("offline")), "offline");
+        assert_eq!(
+            sync_error_message(&serde_json::json!({
+                "message": "Not connected to a device",
+                "code": "NO_PEER"
+            })),
+            "Not connected to a device"
+        );
+    }
+
+    #[test]
+    fn webrtc_states_map_to_the_vue_connection_values() {
+        assert_eq!(
+            sync_connection_from_state("Peer Connected"),
+            Some(SyncConnection::Connected)
+        );
+        assert_eq!(
+            sync_connection_from_state("Waiting for peer"),
+            Some(SyncConnection::Idle)
+        );
+        assert_eq!(
+            sync_connection_from_state("Peer Offline"),
+            Some(SyncConnection::Offline)
+        );
+        assert_eq!(sync_connection_from_state("Sync started"), None);
     }
 }
