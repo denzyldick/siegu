@@ -6134,25 +6134,36 @@ impl Siegu {
                 } else {
                     i18n::text(cx, "connect.view_only", &[])
                 };
-                view_only_panel = view_only_panel.child(
-                    div()
-                        .rounded(px(8.0))
-                        .border_1()
-                        .border_color(theme.colors.border)
-                        .bg(theme.colors.surface)
-                        .p_4()
-                        .child(
-                            Button::new("devices-view-only", label)
-                                .icon(IconName::Eye)
-                                .on_click(move |_, _, app| {
-                                    if let Some(entity) = weak_view.upgrade() {
-                                        entity.update(app, |state, cx| {
-                                            state.enter_view_only_mode(cx)
-                                        });
-                                    }
-                                }),
-                        ),
-                );
+                let mut panel = div()
+                    .rounded(px(8.0))
+                    .border_1()
+                    .border_color(theme.colors.border)
+                    .bg(theme.colors.surface)
+                    .p_4()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .child(Paragraph::new(i18n::text(
+                        cx,
+                        "devices.sync_description",
+                        &[],
+                    )))
+                    .child(
+                        Button::new("devices-view-only", label)
+                            .icon(IconName::Eye)
+                            .disabled(self.sync_ui.view_only_loading)
+                            .on_click(move |_, _, app| {
+                                if let Some(entity) = weak_view.upgrade() {
+                                    entity.update(app, |state, cx| state.enter_view_only_mode(cx));
+                                }
+                            }),
+                    );
+                if self.sync_ui.media_server_port == 0 {
+                    panel = panel.child(Paragraph::new(
+                        "Media server not ready (thumbnails may be unavailable).",
+                    ));
+                }
+                view_only_panel = view_only_panel.child(panel);
             } else {
                 let weak_exit = cx.entity().downgrade();
                 view_only_panel = view_only_panel.child(
@@ -6181,7 +6192,13 @@ impl Siegu {
                             cx,
                             "connect.view_only_count",
                             &[("count", &self.sync_ui.view_only_photos.len().to_string())],
-                        ))),
+                        )))
+                        .child(if self.sync_ui.view_only_photos.is_empty() {
+                            Paragraph::new("No photos in view-only manifest yet.")
+                                .into_any_element()
+                        } else {
+                            div().into_any_element()
+                        }),
                 );
 
                 let port = self.sync_ui.media_server_port;
