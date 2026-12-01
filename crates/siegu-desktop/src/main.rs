@@ -806,6 +806,7 @@ struct SyncUiState {
     discovered_hosts: Vec<(String, String)>,
     view_only_active: bool,
     view_only_loading: bool,
+    view_only_fetching: Option<String>,
     view_only_photos: Vec<ViewOnlyPhoto>,
     media_server_port: u16,
 }
@@ -5514,6 +5515,7 @@ impl Siegu {
                     self.sync_ui.connection = SyncConnection::Offline;
                     self.sync_ui.view_only_active = false;
                     self.sync_ui.view_only_loading = false;
+                    self.sync_ui.view_only_fetching = None;
                     self.sync_ui.view_only_photos.clear();
                 }
                 "view-manifest" => {
@@ -5745,17 +5747,20 @@ impl Siegu {
         siegu_core::view_only::state().reset_session();
         self.sync_ui.view_only_active = false;
         self.sync_ui.view_only_loading = false;
+        self.sync_ui.view_only_fetching = None;
         self.sync_ui.view_only_photos.clear();
         cx.notify();
     }
 
     fn fetch_view_only_original(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.sync_ui.error = None;
+        self.sync_ui.view_only_fetching = Some(id.to_string());
+        cx.notify();
         if let Err(error) = self.sync_session.fetch_original(id) {
             self.sync_ui.error = Some(error.to_string());
-        } else {
-            self.sync_ui.status = format!("Fetching original {id} (waiting for transfer)");
+            self.sync_ui.view_only_fetching = None;
+            cx.notify();
         }
-        cx.notify();
     }
 
     fn stop_sync(&mut self, cx: &mut Context<Self>) {
@@ -6226,6 +6231,12 @@ impl Siegu {
                     } else {
                         None
                     };
+                    let fetching = self.sync_ui.view_only_fetching.as_deref() == Some(id.as_str());
+                    let btn_label = if fetching {
+                        "Fetching…"
+                    } else {
+                        "Fetch original"
+                    };
                     view_only_panel = view_only_panel.child(
                         div()
                             .rounded(px(8.0))
@@ -6268,15 +6279,15 @@ impl Siegu {
                                     .child(Paragraph::new(created)),
                             )
                             .child(
-                                Button::new(("view-only-fetch", idx), "Fetch original").on_click(
-                                    move |_, _, app| {
+                                Button::new(("view-only-fetch", idx), btn_label)
+                                    .disabled(fetching)
+                                    .on_click(move |_, _, app| {
                                         if let Some(entity) = weak_fetch.upgrade() {
                                             entity.update(app, |state, cx| {
                                                 state.fetch_view_only_original(&id, cx);
                                             });
                                         }
-                                    },
-                                ),
+                                    }),
                             ),
                     );
                 }
