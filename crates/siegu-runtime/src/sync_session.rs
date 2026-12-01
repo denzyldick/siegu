@@ -651,6 +651,41 @@ impl SyncSession {
             .map_err(|_| RuntimeError::other("Not connected to a device"))
     }
 
+    /// Enter view-only mode: ask the peer for a read-only manifest. Binds the
+    /// local view-only cache to this session (mirrors Tauri `enter_view_only`).
+    pub fn enter_view_only(&self) -> RuntimeResult<()> {
+        let tx = self
+            .inner
+            .sync_tx
+            .try_lock()
+            .map_err(|_| RuntimeError::other("sync sender lock busy"))?
+            .clone()
+            .ok_or_else(|| RuntimeError::other("Not connected to a device"))?;
+        siegu_core::view_only::state()
+            .viewing
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        siegu_core::view_only::state().bind_session(tx.clone());
+        tx.send(SyncMessage::EnterViewOnly)
+            .map_err(|_| RuntimeError::other("Not connected to a device"))
+    }
+
+    /// Request the original bytes for an evicted/view-only photo from the peer.
+    pub fn fetch_original(&self, id: &str) -> RuntimeResult<()> {
+        let tx = self
+            .inner
+            .sync_tx
+            .try_lock()
+            .map_err(|_| RuntimeError::other("sync sender lock busy"))?
+            .clone()
+            .ok_or_else(|| RuntimeError::other("Not connected to a device"))?;
+        tx.send(SyncMessage::FetchMediaRequest {
+            id: id.to_string(),
+            thumbnail: false,
+            restore: true,
+        })
+        .map_err(|_| RuntimeError::other("Not connected to a device"))
+    }
+
     /// Explicit disconnect is the only path that tears down the session;
     /// closing a dialog or leaving the page must not call this.
     pub fn stop(&self) {

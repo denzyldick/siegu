@@ -32,9 +32,9 @@ use siegu_core::{
     PersonWithFace, Photo, StoryCard,
 };
 use siegu_runtime::{
-    model_download, scan_library, services::ModelCatalogEntry, LanHostInfo, RuntimeEvent,
-    RuntimeEventChannel, RuntimeResult, ScanEvent, ScanEventSink, ScanRequest, Services,
-    SyncSession,
+    model_download, scan_library, services::ModelCatalogEntry, LanHostInfo, MediaServer,
+    RuntimeEvent, RuntimeEventChannel, RuntimeResult, ScanEvent, ScanEventSink, ScanRequest,
+    Services, SyncSession,
 };
 use siegu_ui::{
     ely::{
@@ -786,6 +786,13 @@ struct SyncProgressUi {
 /// UI-owned view of the runtime sync session. The session itself keeps running
 /// while dialogs close or sections change; only an explicit disconnect stops it.
 #[derive(Clone, Debug, Default)]
+struct ViewOnlyPhoto {
+    id: String,
+    location: String,
+    created: String,
+}
+
+#[derive(Default)]
 struct SyncUiState {
     connection: SyncConnection,
     status: String,
@@ -797,6 +804,10 @@ struct SyncUiState {
     error: Option<String>,
     host_info: Option<LanHostInfo>,
     discovered_hosts: Vec<(String, String)>,
+    view_only_active: bool,
+    view_only_loading: bool,
+    view_only_photos: Vec<ViewOnlyPhoto>,
+    media_server_port: u16,
 }
 
 impl SyncUiState {
@@ -5500,7 +5511,48 @@ impl Siegu {
                 }
                 "peer-connected" => self.sync_ui.connection = SyncConnection::Connected,
                 "peer-disconnected" | "peer-offline" => {
-                    self.sync_ui.connection = SyncConnection::Offline
+                    self.sync_ui.connection = SyncConnection::Offline;
+                    self.sync_ui.view_only_active = false;
+                    self.sync_ui.view_only_loading = false;
+                    self.sync_ui.view_only_photos.clear();
+                }
+                "view-manifest" => {
+                    self.sync_ui.view_only_loading = false;
+                    if let Some(json) = payload.as_str() {
+                        match serde_json::from_str::<Vec<serde_json::Value>>(json) {
+                            Ok(arr) => {
+                                let photos = arr
+                                    .into_iter()
+                                    .filter_map(|v| {
+                                        let id = v.get("id")?.as_str()?.to_string();
+                                        let location = v
+                                            .get("location")
+                                            .and_then(|x| x.as_str())
+                                            .unwrap_or_default()
+                                            .to_string();
+                                        let created = v
+                                            .get("created")
+                                            .and_then(|x| x.as_str())
+                                            .unwrap_or_default()
+                                            .to_string();
+                                        Some(ViewOnlyPhoto {
+                                            id,
+                                            location,
+                                            created,
+                                        })
+                                    })
+                                    .collect::<Vec<_>>();
+                                self.sync_ui.view_only_photos = photos;
+                                self.sync_ui.view_only_active = true;
+                            }
+                            Err(error) => {
+                                self.sync_ui.error =
+                                    Some(format!("Invalid view manifest: {error}"));
+                            }
+                        }
+                    } else {
+                        self.sync_ui.error = Some("Invalid view manifest payload".to_string());
+                    }
                 }
                 // `webrtc-state` is handled by the typed SyncState event.
                 _ => {}
@@ -5674,6 +5726,34 @@ impl Siegu {
     fn request_sync_now(&mut self, cx: &mut Context<Self>) {
         if let Err(error) = self.sync_session.request_start_sync() {
             self.sync_ui.error = Some(error.to_string());
+        }
+        cx.notify();
+    }
+
+    fn enter_view_only_mode(&mut self, cx: &mut Context<Self>) {
+        self.sync_ui.error = None;
+        self.sync_ui.view_only_loading = true;
+        cx.notify();
+        if let Err(error) = self.sync_session.enter_view_only() {
+            self.sync_ui.error = Some(error.to_string());
+            self.sync_ui.view_only_loading = false;
+            cx.notify();
+        }
+    }
+
+    fn exit_view_only_mode(&mut self, cx: &mut Context<Self>) {
+        siegu_core::view_only::state().reset_session();
+        self.sync_ui.view_only_active = false;
+        self.sync_ui.view_only_loading = false;
+        self.sync_ui.view_only_photos.clear();
+        cx.notify();
+    }
+
+    fn fetch_view_only_original(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Err(error) = self.sync_session.fetch_original(id) {
+            self.sync_ui.error = Some(error.to_string());
+        } else {
+            self.sync_ui.status = format!("Fetching original {id} (waiting for transfer)");
         }
         cx.notify();
     }
@@ -6043,6 +6123,149 @@ impl Siegu {
                 .into_any_element()
         });
 
+        // View-only controls (when connected to a peer)
+        let mut view_only_panel = div().flex().flex_col().gap_3();
+        if self.sync_ui.connection == SyncConnection::Connected {
+            let theme = cx.theme();
+            if !self.sync_ui.view_only_active {
+                let weak_view = cx.entity().downgrade();
+                let label = if self.sync_ui.view_only_loading {
+                    i18n::text(cx, "connect.view_only_loading", &[])
+                } else {
+                    i18n::text(cx, "connect.view_only", &[])
+                };
+                view_only_panel = view_only_panel.child(
+                    div()
+                        .rounded(px(8.0))
+                        .border_1()
+                        .border_color(theme.colors.border)
+                        .bg(theme.colors.surface)
+                        .p_4()
+                        .child(
+                            Button::new("devices-view-only", label)
+                                .icon(IconName::Eye)
+                                .on_click(move |_, _, app| {
+                                    if let Some(entity) = weak_view.upgrade() {
+                                        entity.update(app, |state, cx| {
+                                            state.enter_view_only_mode(cx)
+                                        });
+                                    }
+                                }),
+                        ),
+                );
+            } else {
+                let weak_exit = cx.entity().downgrade();
+                view_only_panel = view_only_panel.child(
+                    div()
+                        .rounded(px(8.0))
+                        .border_1()
+                        .border_color(theme.colors.border)
+                        .bg(theme.colors.surface)
+                        .p_4()
+                        .flex()
+                        .flex_col()
+                        .gap_3()
+                        .child(Heading::h3(i18n::text(cx, "connect.view_only", &[])))
+                        .child(
+                            Button::new(
+                                "devices-exit-view-only",
+                                i18n::text(cx, "connect.view_only_exit", &[]),
+                            )
+                            .on_click(move |_, _, app| {
+                                if let Some(entity) = weak_exit.upgrade() {
+                                    entity.update(app, |state, cx| state.exit_view_only_mode(cx));
+                                }
+                            }),
+                        )
+                        .child(Paragraph::new(i18n::text(
+                            cx,
+                            "connect.view_only_count",
+                            &[("count", &self.sync_ui.view_only_photos.len().to_string())],
+                        ))),
+                );
+
+                let port = self.sync_ui.media_server_port;
+                for (idx, photo) in self
+                    .sync_ui
+                    .view_only_photos
+                    .iter()
+                    .take(80)
+                    .cloned()
+                    .enumerate()
+                {
+                    let weak_fetch = cx.entity().downgrade();
+                    let id = photo.id.clone();
+                    let created = if photo.created.is_empty() {
+                        "—".to_string()
+                    } else {
+                        photo.created.clone()
+                    };
+                    let thumb_src = if port > 0 {
+                        let url = format!(
+                            "http://127.0.0.1:{port}/remote/thumb:{}",
+                            urlencoding::encode(&photo.id)
+                        );
+                        Some(ImageSource::from(url.clone()))
+                    } else {
+                        None
+                    };
+                    view_only_panel = view_only_panel.child(
+                        div()
+                            .rounded(px(8.0))
+                            .border_1()
+                            .border_color(theme.colors.border)
+                            .bg(theme.colors.surface)
+                            .p_3()
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .child(if let Some(src) = thumb_src {
+                                div()
+                                    .w(px(64.0))
+                                    .h(px(64.0))
+                                    .rounded(px(6.0))
+                                    .overflow_hidden()
+                                    .child(
+                                        ElyImage::new(("view-only-thumb", idx), src).into_element(),
+                                    )
+                                    .into_any_element()
+                            } else {
+                                div()
+                                    .w(px(64.0))
+                                    .h(px(64.0))
+                                    .rounded(px(6.0))
+                                    .bg(theme.colors.hover)
+                                    .into_any_element()
+                            })
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(Paragraph::new(format!(
+                                        "#{} {}",
+                                        idx + 1,
+                                        &id[..id.len().min(8)]
+                                    )))
+                                    .child(Paragraph::new(created)),
+                            )
+                            .child(
+                                Button::new(("view-only-fetch", idx), "Fetch original").on_click(
+                                    move |_, _, app| {
+                                        if let Some(entity) = weak_fetch.upgrade() {
+                                            entity.update(app, |state, cx| {
+                                                state.fetch_view_only_original(&id, cx);
+                                            });
+                                        }
+                                    },
+                                ),
+                            ),
+                    );
+                }
+            }
+        }
+
         if self.devices.is_empty() {
             return div()
                 .flex()
@@ -6053,6 +6276,7 @@ impl Siegu {
                 .child(toolbar)
                 .children(device_error)
                 .children(sync_error)
+                .child(view_only_panel)
                 .child(empty_state(
                     &i18n::text(cx, "devices.no_devices", &[]),
                     &i18n::text(cx, "devices.no_devices_desc", &[]),
@@ -6074,6 +6298,7 @@ impl Siegu {
             .child(toolbar)
             .children(device_error)
             .children(sync_error)
+            .child(view_only_panel)
             .child(cards)
             .into_any_element()
     }
@@ -8842,6 +9067,20 @@ fn main() {
                     )
                     .detach();
 
+                    let media_server_port =
+                        match MediaServer::start(default_config_dir().to_string_lossy().as_ref()) {
+                            Ok(server) => {
+                                let port = server.port();
+                                // Keep server alive for app lifetime.
+                                std::mem::forget(server);
+                                port
+                            }
+                            Err(error) => {
+                                eprintln!("media server did not start: {error}");
+                                0
+                            }
+                        };
+
                     Siegu {
                         focus,
                         section: Section::Library,
@@ -8892,7 +9131,10 @@ fn main() {
                             sync_events,
                         ),
                         sync_handle: sync_handle_for_window,
-                        sync_ui: SyncUiState::default(),
+                        sync_ui: SyncUiState {
+                            media_server_port,
+                            ..SyncUiState::default()
+                        },
                         person_dialog: None,
                         album_dialog: None,
                         album_error: None,
