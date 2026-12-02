@@ -5556,6 +5556,20 @@ impl Siegu {
                         self.sync_ui.error = Some("Invalid view manifest payload".to_string());
                     }
                 }
+                "photo-received" => {
+                    self.reload_devices(cx);
+                    if let Some(id) = payload
+                        .as_object()
+                        .and_then(|o| o.get("id"))
+                        .and_then(|v| v.as_str())
+                    {
+                        if self.sync_ui.view_only_fetching.as_deref() == Some(id) {
+                            self.sync_ui.view_only_fetching = None;
+                            self.sync_ui.status = format!("Received original for {id}");
+                        }
+                    }
+                    self.reload_library_photos(cx);
+                }
                 // `webrtc-state` is handled by the typed SyncState event.
                 _ => {}
             },
@@ -6199,11 +6213,15 @@ impl Siegu {
                             &[("count", &self.sync_ui.view_only_photos.len().to_string())],
                         )))
                         .child(if self.sync_ui.view_only_photos.is_empty() {
-                            Paragraph::new("No photos in view-only manifest yet.")
+                            Paragraph::new(i18n::text(cx, "connect.view_only_empty", &[]))
                                 .into_any_element()
                         } else {
                             div().into_any_element()
-                        }),
+                        })
+                        .children(
+                            (!self.sync_ui.status.is_empty())
+                                .then(|| Paragraph::new(self.sync_ui.status.clone())),
+                        ),
                 );
 
                 let port = self.sync_ui.media_server_port;
