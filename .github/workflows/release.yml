@@ -48,6 +48,7 @@ jobs:
     outputs:
       should_release: ${{ steps.decide.outputs.should_release }}
       tag_name: ${{ steps.decide.outputs.tag_name }}
+      release_id: ${{ steps.decide.outputs.release_id }}
       release_title: ${{ steps.decide.outputs.release_title }}
       version: ${{ steps.decide.outputs.version }}
       short_sha: ${{ steps.decide.outputs.short_sha }}
@@ -151,8 +152,10 @@ jobs:
 
           # ── Ensure the target release exists so parallel jobs can attach ──
           # On `release: created` it always exists. On a bare tag push it may
-          # not, so create a draft the build jobs append to (prevents the
-          # Android uploader racing ahead and publishing its own release).
+          # not, so create a draft the build jobs append to. Every build job
+          # receives this release's numeric id: looking a *draft* up by tag is
+          # unreliable (tauri-action's tag search can miss it and create a
+          # second draft per platform), so uploads target the id directly.
           if ! gh release view "$TAG" --json id >/dev/null 2>&1; then
             gh release create "$TAG" --draft --target "$HEAD_SHA" \
               --title "$TITLE" \
@@ -161,10 +164,12 @@ jobs:
           else
             echo "Release $TAG already exists — assets will be appended"
           fi
+          RELEASE_ID=$(gh release view "$TAG" --json databaseId --jq .databaseId)
 
           {
             echo "should_release=true"
             echo "tag_name=$TAG"
+            echo "release_id=$RELEASE_ID"
             echo "release_title=$TITLE"
             echo "version=$VERSION"
             echo "short_sha=$SHORT_SHA"
@@ -278,11 +283,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ needs.ci-gate.outputs.tag_name }}
-          releaseName: ${{ needs.ci-gate.outputs.release_title }}
-          releaseBody: 'See the attached assets for the latest release versions.'
-          releaseDraft: true
-          prerelease: false
+          releaseId: ${{ needs.ci-gate.outputs.release_id }}
           args: ${{ matrix.platform == 'ubuntu-24.04' && '--bundles appimage deb' || '' }}
 
       - name: Build Tauri App (unsigned)
@@ -291,11 +292,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ needs.ci-gate.outputs.tag_name }}
-          releaseName: ${{ needs.ci-gate.outputs.release_title }}
-          releaseBody: 'See the attached assets for the latest release versions.'
-          releaseDraft: true
-          prerelease: false
+          releaseId: ${{ needs.ci-gate.outputs.release_id }}
           args: ${{ matrix.platform == 'ubuntu-24.04' && '--bundles appimage deb --no-sign' || '--no-sign' }}
 
   # ── Android APK ─────────────────────────────────────────────────────────
@@ -419,10 +416,12 @@ jobs:
         run: ./gradlew assembleUniversalRelease -PskipRustBuild=true
 
       - name: Upload APK to Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.ci-gate.outputs.tag_name }}
-          files: src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # gh resolves draft releases by tag, unlike the REST "release by tag"
+        # endpoint, so this appends to the shared draft instead of creating
+        # a duplicate release object.
+        run: gh release upload "${{ needs.ci-gate.outputs.tag_name }}" src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk --clobber
 
   # ── iOS (real gate: the app must BUILD; no signed artifact is attached) ─
   # ios.yml already runs the core test suite on a simulator against this
@@ -447,6 +446,23 @@ jobs:
           cache-key-suffix: release-ios
 
       - run: bun install
+
+      # Xcode exports SDKROOT=iphonesimulator to the script phase. ffmpeg's
+      # build compiles host helper programs with the default `cc`, and clang
+      # inherits SDKROOT, emitting simulator binaries that cannot run on the
+      # runner (dyld: "DYLD_ROOT_PATH not set"). Strip it for `make` so the
+      # helpers stay native; the target build gets --sysroot/--target from
+      # ffmpeg-sys-next explicitly.
+      - name: Patch ffmpeg-sys-next host tools for the iOS simulator
+        run: |
+          cargo fetch --manifest-path src-tauri/Cargo.toml
+          BUILD_RS=$(find ~/.cargo/registry/src -path "*/ffmpeg-sys-next-*/build.rs" -print -quit 2>/dev/null || true)
+          if [ -z "$BUILD_RS" ]; then
+            echo "ffmpeg-sys-next build.rs not found, skipping patch"
+            exit 0
+          fi
+          echo "Patching $BUILD_RS"
+          python3 scripts/patch-ffmpeg-ios-sim.py "$BUILD_RS"
 
       # The Xcode project scaffold (src-tauri/gen/apple) is not tracked in
       # the repo, only the Android one is — regenerate it here so the build
