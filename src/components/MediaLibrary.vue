@@ -360,11 +360,9 @@ let analysisPendingIds = new Set<string | number>();
 const isScanning = computed(() => scanStore.isActive);
 
 const useVirtualScroller = computed(() => {
-  // `IntersectionObserver` is a browser baseline; gating virtualisation on it
-  // risks silently falling into the plain `v-for` branch below, which renders
-  // the ENTIRE list (every row, every thumbnail) at once — a multi-GB DOM that
-  // freezes large libraries. Always virtualize above a dozen rows.
-  return virtualItems.value.length > 12;
+  // Always virtualize: even a single group of 50 photos renders 50 thumbnails
+  // at once with plain v-for, which freezes WebKitGTK.
+  return virtualItems.value.length > 0;
 });
 
 const virtualItems = computed(() => {
