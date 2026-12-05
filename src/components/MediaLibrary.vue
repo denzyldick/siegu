@@ -330,7 +330,7 @@ defineEmits<{
 const loading = ref(false);
 const stories = ref<StoryCardData[]>([]);
 const allLoaded = ref(false);
-const paging = ref({ offset: 0, limit: 50 });
+const paging = ref({ offset: 0, limit: 20 });
 const images = ref<MediaItem[]>([]);
 const imagesMap = ref<Record<string, MediaItem>>({});
 const groups = ref<{ name: string; sortKey: string; images: MediaItem[] }[]>([]);
@@ -355,7 +355,6 @@ let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 let reloadPending = false; // Prevent concurrent grid reloads
 let lastLoadTime = 0; // Throttle load-more to avoid rapid-fire RPCs
 let reloadScrollRestore: { scrollY: number; pages: number } | null = null;
-let memInterval: ReturnType<typeof setInterval> | undefined;
 let analysisTimer: ReturnType<typeof setTimeout> | null = null;
 let analysisPendingIds = new Set<string | number>();
 
@@ -881,20 +880,6 @@ onMounted(async () => {
     resizeTimer = setTimeout(updateColumns, 150);
   });
   setupInfiniteScroll();
-
-  // TEMP [MEMDBG] — scroll for ~20s, then report the logged numbers.
-  memInterval = window.setInterval(() => {
-    console.log(
-      '[MEMDBG] imgs=',
-      document.getElementsByTagName('img').length,
-      'cards=',
-      document.querySelectorAll('.media-card-container').length,
-      'videos=',
-      document.querySelectorAll('.media-card-container video').length,
-      'rows=',
-      virtualItems.value.length,
-    );
-  }, 1000);
 });
 
 onUnmounted(() => {
@@ -907,7 +892,6 @@ onUnmounted(() => {
   if (reloadTimer) clearTimeout(reloadTimer);
   if (photoReceivedTimer) clearTimeout(photoReceivedTimer);
   if (analysisTimer) clearTimeout(analysisTimer);
-  if (memInterval !== undefined) clearInterval(memInterval);
 });
 </script>
 

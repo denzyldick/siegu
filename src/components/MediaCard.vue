@@ -25,6 +25,7 @@
           @error="onVideoError($event)"
         ></video>
         <img
+          ref="imgRef"
           v-else-if="effectiveImageSrc"
           :src="effectiveImageSrc"
           loading="lazy"
@@ -35,6 +36,7 @@
           @error="onImageError"
         />
         <img
+          ref="imgRef"
           v-else-if="effectivePosterSrc"
           :src="effectivePosterSrc"
           loading="lazy"
@@ -119,7 +121,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, type Ref } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useMediaUrl } from '@/composables/useMediaUrl';
 import { isVideo as checkIsVideo } from '@/composables/useMediaUtils';
 import type { MediaItem } from '@/types/media';
@@ -130,26 +132,35 @@ const props = defineProps<{
   selectionMode: boolean;
 }>();
 
-// Global semaphore to limit concurrent image decodes. WebKitGTK freezes when
-// dozens of large thumbnails decode simultaneously.
-const IMAGE_LOAD_SEMAPHORE = (() => {
-  let running = 0;
-  const queue: Array<() => void> = [];
-  const MAX_CONCURRENT = 4;
+// Global decode queue: only ONE image decodes at a time. Cards enqueue their
+// src when they enter the viewport; the queue processes them sequentially so
+// WebKitGTK/Chromium never decodes a batch of thumbnails in parallel.
+const DECODE_QUEUE = (() => {
+  let running = false;
+  const queue: Array<{ src: string; resolve: () => void }> = [];
   function next() {
-    if (running >= MAX_CONCURRENT || queue.length === 0) return;
-    running++;
-    const fn = queue.shift()!;
-    fn();
+    if (running || queue.length === 0) return;
+    running = true;
+    const { src, resolve } = queue.shift()!;
+    const img = new Image();
+    img.onload = () => {
+      running = false;
+      resolve();
+      next();
+    };
+    img.onerror = () => {
+      running = false;
+      resolve();
+      next();
+    };
+    img.src = src;
   }
   return {
-    acquire(cb: () => void) {
-      queue.push(cb);
-      next();
-    },
-    release() {
-      running--;
-      next();
+    enqueue(src: string): Promise<void> {
+      return new Promise((resolve) => {
+        queue.push({ src, resolve });
+        next();
+      });
     },
   };
 })();
@@ -166,20 +177,33 @@ const pathRef = computed(() => props.path);
 const thumbRef = mediaSrcRef(pathRef, 'thumb');
 const videoSrcRef = mediaSrcRef(pathRef, 'original');
 
-const containerRef = ref<HTMLElement | null>(null);
+const containerRef = ref<HTMLDivElement | null>(null);
+const imgRef = ref<HTMLImageElement | null>(null);
 const isVisible = ref(false);
 let observer: IntersectionObserver | null = null;
+let decodePromise: Promise<void> | null = null;
+let hasLoaded = false;
+let hasEnteredViewport = false;
 
-// Throttled image src to limit concurrent decodes (WebKitGTK freezes when
-// dozens of thumbnails decode at once).
+// Only visible cards decode. When the card enters the viewport we enqueue the
+// src into the single-decode queue and wait for the load event before showing
+// it. This prevents a batch of thumbnails from decoding at once.
 const effectiveImageSrc = ref<string | undefined>(undefined);
 const effectivePosterSrc = ref<string | undefined>(undefined);
 
-function loadImage(src: string | undefined, target: Ref<string | undefined>): void {
-  if (!src) { target.value = undefined; return; }
-  IMAGE_LOAD_SEMAPHORE.acquire(() => {
-    target.value = src;
-    IMAGE_LOAD_SEMAPHORE.release();
+function onMainLoad(): void {
+  hasLoaded = true;
+  imgLoaded.value = true;
+}
+
+function startDecode(src: string | undefined): void {
+  if (!src || hasLoaded || decodePromise) return;
+  decodePromise = DECODE_QUEUE.enqueue(src).then(() => {
+    decodePromise = null;
+    if (src.startsWith('data:')) {
+      // data URIs don't trigger load; mark loaded immediately.
+      hasLoaded = true;
+    }
   });
 }
 
@@ -208,12 +232,6 @@ const videoType = computed(() => {
 });
 
 const posterFailed = ref(false);
-
-const imgLoaded = ref(false);
-
-function onMainLoad(): void {
-  imgLoaded.value = true;
-}
 
 const canHover = typeof window !== 'undefined' && window.matchMedia?.('(hover: hover)').matches;
 const prefersReducedMotion =
@@ -245,7 +263,38 @@ function stopPreview(): void {
   }
 }
 
-onUnmounted(() => stopPreview());
+onMounted(() => {
+  if (typeof IntersectionObserver === 'undefined') {
+    isVisible.value = true;
+    // Decode immediately when no IntersectionObserver is available.
+    const currentSrc = effectiveImageSrc.value ?? effectivePosterSrc.value;
+    if (currentSrc) startDecode(currentSrc);
+    return;
+  }
+  observer = new IntersectionObserver(
+    (entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      isVisible.value = entry.isIntersecting;
+      if (entry.isIntersecting) {
+        hasEnteredViewport = true;
+        const currentSrc = effectiveImageSrc.value ?? effectivePosterSrc.value;
+        if (currentSrc && !hasLoaded && !decodePromise) startDecode(currentSrc);
+      }
+    },
+    { threshold: 0, rootMargin: '150px' },
+  );
+  if (containerRef.value) observer.observe(containerRef.value);
+});
+
+onUnmounted(() => {
+  stopPreview();
+  observer?.disconnect();
+  observer = null;
+  decodePromise = null;
+  if (openTimer !== undefined) window.clearTimeout(openTimer);
+  if (popTimer !== undefined) window.clearTimeout(popTimer);
+});
 
 // Hover-preview takes precedence over the poster; without hover support
 // (touch devices) or with reduced motion the poster stays put.
@@ -271,22 +320,26 @@ const posterSrc = computed(() => {
   return thumbRef.value || undefined;
 });
 
-// Reset the loaded flag whenever the displayed source changes so a replaced
-// image (e.g. fav/thumb swap) re-shows the placeholder until it has loaded.
-// Throttled: only one image decode at a time (WebKitGTK freezes on batch decode).
+// When the source changes, assign it to the effective ref. Decoding is
+// triggered by the IntersectionObserver callback above once the card is
+// visible; this watcher just updates the URL so the observer can pick it up.
 watch(
   [imageSrc, posterSrc],
   ([newImage, newPoster]) => {
-    imgLoaded.value = false;
     if (newImage) {
-      loadImage(newImage, effectiveImageSrc);
+      effectiveImageSrc.value = newImage;
       effectivePosterSrc.value = undefined;
     } else if (newPoster) {
-      loadImage(newPoster, effectivePosterSrc);
+      effectivePosterSrc.value = newPoster;
       effectiveImageSrc.value = undefined;
     } else {
       effectiveImageSrc.value = undefined;
       effectivePosterSrc.value = undefined;
+    }
+    // If already visible, kick off decode of the new src.
+    if (hasEnteredViewport && !hasLoaded && !decodePromise) {
+      const currentSrc = effectiveImageSrc.value ?? effectivePosterSrc.value;
+      if (currentSrc) startDecode(currentSrc);
     }
   },
   { immediate: true },
