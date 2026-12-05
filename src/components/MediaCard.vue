@@ -521,6 +521,10 @@ onUnmounted(() => {
   cursor: pointer;
   transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform;
+  /* WebKitGTK: skip rendering off-screen cards to prevent main-thread freeze */
+  content-visibility: auto;
+  contain-intrinsic-size: 100px 100px;
+  contain: layout style paint;
 }
 
 .media-card-wrapper {

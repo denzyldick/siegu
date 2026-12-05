@@ -17,25 +17,13 @@ open class RustPlugin : Plugin<Project> {
     override fun apply(project: Project) = with(project) {
         config = extensions.create("rust", Config::class.java)
 
-        val defaultAbiList = listOf("arm64-v8a", "x86_64")
-        val defaultArchList = listOf("arm64", "x86_64")
-        val defaultTargetsList = listOf("aarch64", "x86_64")
-
+        val defaultAbiList = listOf("arm64-v8a")
         val abiList = (findProperty("abiList") as? String)?.split(',') ?: defaultAbiList
+
+        val defaultArchList = listOf("arm64")
         val archList = (findProperty("archList") as? String)?.split(',') ?: defaultArchList
-        val targetsList = (findProperty("targetList") as? String)?.split(',') ?: defaultTargetsList
 
-        // Find indices of architectures we want to support (64-bit only)
-        val supportedIndices = mutableListOf<Int>()
-        for (i in archList.indices) {
-            if (archList[i] == "arm64" || archList[i] == "x86_64") {
-                supportedIndices.add(i)
-            }
-        }
-
-        val finalAbiList = supportedIndices.map { abiList[it] }
-        val finalArchList = supportedIndices.map { archList[it] }
-        val finalTargetsList = supportedIndices.map { targetsList[it] }
+        val targetsList = listOf("aarch64")
 
         extensions.configure<ApplicationExtension> {
             @Suppress("UnstableApiUsage")
@@ -44,14 +32,14 @@ open class RustPlugin : Plugin<Project> {
                 create("universal") {
                     dimension = "abi"
                     ndk {
-                        abiFilters += finalAbiList
+                        abiFilters += abiList
                     }
                 }
-                finalArchList.forEachIndexed { index, arch ->
+                defaultArchList.forEachIndexed { index, arch ->
                     create(arch) {
                         dimension = "abi"
                         ndk {
-                            abiFilters.add(finalAbiList[index])
+                            abiFilters.add(defaultAbiList[index])
                         }
                     }
                 }
@@ -71,17 +59,18 @@ open class RustPlugin : Plugin<Project> {
 
                 tasks["mergeUniversal${profileCapitalized}JniLibFolders"].dependsOn(buildTask)
 
-                for (targetPair in finalTargetsList.withIndex()) {
+                for (targetPair in targetsList.withIndex()) {
                     val targetName = targetPair.value
-                    val targetArch = finalArchList[targetPair.index]
+                    val targetArch = archList[targetPair.index]
                     val targetArchCapitalized = targetArch.replaceFirstChar { it.uppercase() }
-                    val targetBuildTask = project.tasks.maybeCreate(
+                    val targetBuildTask = project.tasks.register(
                         "rustBuild$targetArchCapitalized$profileCapitalized",
                         BuildTask::class.java
-                    ).apply {
+                    ) {
                         group = TASK_GROUP
                         description = "Build dynamic library in $profile mode for $targetArch"
                         rootDirRel = config.rootDirRel
+                        projectDir = project.projectDir.path
                         target = targetName
                         release = profile == "release"
                     }

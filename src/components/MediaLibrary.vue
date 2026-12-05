@@ -330,7 +330,7 @@ defineEmits<{
 const loading = ref(false);
 const stories = ref<StoryCardData[]>([]);
 const allLoaded = ref(false);
-const paging = ref({ offset: 0, limit: 20 });
+const paging = ref({ offset: 0, limit: 10 });
 const images = ref<MediaItem[]>([]);
 const imagesMap = ref<Record<string, MediaItem>>({});
 const groups = ref<{ name: string; sortKey: string; images: MediaItem[] }[]>([]);
@@ -772,7 +772,8 @@ watch(
   () => props.searchQuery,
   () => {
     // Typing fires many updates; debounce harder to avoid an RPC/render storm.
-    scheduleReload({ debounceMs: 700 });
+    // WebKitGTK is particularly sensitive to batch decode, so we debounce longer.
+    scheduleReload({ debounceMs: 1000 });
     if (storyTimer) clearTimeout(storyTimer);
     storyTimer = setTimeout(loadStories, 350);
   },
