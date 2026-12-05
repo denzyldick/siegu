@@ -52,9 +52,10 @@ pub fn spawn_background_thumbnail_warmup(app: &AppHandle) {
 /// Sample up to this many files of each kind for calibration timing.
 const CALIBRATION_SAMPLE_SIZE: usize = 3;
 /// Thumbnail generation concurrency budget (decoders, not threads).
-const THUMB_CONCURRENCY: usize = 3;
+/// Kept at 1 so warm-up never starves the UI thread during search/scroll.
+const THUMB_CONCURRENCY: usize = 1;
 /// How long to pause after each batch so the pass yields to scans/AI indexing.
-const THUMB_BATCH_PACE_MS: u64 = 150;
+const THUMB_BATCH_PACE_MS: u64 = 1000;
 /// Ms/photo below which a calibration sample is treated as noise (keeps the
 /// estimate from collapsing on tiny/rescaled test libraries).
 const CALIBRATION_FLOOR_MS: f64 = 5.0;
@@ -64,6 +65,9 @@ async fn run_thumbnail_prep(app: &AppHandle) {
     if cp.is_empty() {
         return;
     }
+
+    // Let the initial scan and the UI settle before decoding media.
+    tokio::time::sleep(std::time::Duration::from_secs(10)).await;
 
     // Calibrate per-kind decode cost on this machine first. Warm the filesystem
     // cache with the first pass and average a few samples so the base estimate
@@ -129,7 +133,7 @@ async fn run_thumbnail_prep(app: &AppHandle) {
         }
         let batch = Services::with_config_dir(cp.clone())
             .maintenance()
-            .photos_missing_thumbnails(200)
+            .photos_missing_thumbnails(25)
             .unwrap_or_default();
         if batch.is_empty() {
             break;
