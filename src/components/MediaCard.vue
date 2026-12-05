@@ -180,6 +180,7 @@ const videoSrcRef = mediaSrcRef(pathRef, 'original');
 const containerRef = ref<HTMLDivElement | null>(null);
 const imgRef = ref<HTMLImageElement | null>(null);
 const isVisible = ref(false);
+const imgLoaded = ref(false);
 let observer: IntersectionObserver | null = null;
 let decodePromise: Promise<void> | null = null;
 let hasLoaded = false;
