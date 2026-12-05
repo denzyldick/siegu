@@ -195,49 +195,49 @@ fn to_group(
 /// Pure business logic — testable without Tauri.
 pub fn do_get_search_facets(db: &Database) -> SearchFacets {
     let people = db
-        .get_search_people(20)
+        .get_search_people(10)
         .into_iter()
         .map(|p| {
             to_group(
                 p.id,
                 Some(p.name),
                 p.representative_crop,
-                p.encoded,
+                None, // omit base64 encoded thumbnail; frontend falls back to file path
                 p.photo_count,
             )
         })
         .collect();
     let unnamed_faces = db
-        .get_anonymous_people_groups_limit(Some(12))
+        .get_anonymous_people_groups_limit(Some(6))
         .into_iter()
         .map(|g| {
             to_group(
                 g.id,
                 None,
                 g.representative_crop,
-                g.encoded,
+                None, // omit base64 encoded thumbnail; frontend falls back to file path
                 g.face_count as i64,
             )
         })
         .collect();
-    let locations = db.get_location_groups(25);
+    let locations = db.get_location_groups(15);
     let tags = db
-        .get_tag_counts(40)
+        .get_tag_counts(25)
         .into_iter()
         .map(|(name, count)| SearchFacetCount { name, count })
         .collect();
     let papers = db
-        .get_paper_counts(8)
+        .get_paper_counts(6)
         .into_iter()
         .map(|(name, count)| SearchFacetCount { name, count })
         .collect();
     let cameras = db
-        .get_camera_counts(12)
+        .get_camera_counts(8)
         .into_iter()
         .map(|(name, count)| SearchFacetCount { name, count })
         .collect();
     let months = db
-        .get_month_counts(12)
+        .get_month_counts(8)
         .into_iter()
         .map(|(name, count)| SearchFacetCount { name, count })
         .collect();
@@ -250,10 +250,10 @@ pub fn do_get_search_facets(db: &Database) -> SearchFacets {
         papers,
         cameras,
         months,
-        best_photos: db.get_best_photos(8),
-        favorite_photos: db.get_favorite_photos(8),
-        recent_photos: db.get_recent_photos(8),
-        videos_worth_watching: db.get_videos_worth_watching(8),
+        best_photos: db.get_best_photos(4),
+        favorite_photos: db.get_favorite_photos(4),
+        recent_photos: db.get_recent_photos(4),
+        videos_worth_watching: db.get_videos_worth_watching(4),
         stats: db.get_search_stats(),
     }
 }
