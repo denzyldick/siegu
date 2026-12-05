@@ -351,6 +351,7 @@ let unlistenRefreshed: UnlistenFn | null = null;
 let reloadTimer: ReturnType<typeof setTimeout> | null = null;
 let photoReceivedTimer: ReturnType<typeof setTimeout> | null = null;
 let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+let reloadPending = false; // Prevent concurrent grid reloads
 let reloadScrollRestore: { scrollY: number; pages: number } | null = null;
 let memInterval: ReturnType<typeof setInterval> | undefined;
 let analysisTimer: ReturnType<typeof setTimeout> | null = null;
@@ -564,10 +565,29 @@ function setupInfiniteScroll(): void {
 let listLoadGeneration = 0;
 
 async function loadFiles(): Promise<void> {
-  if (loading.value) return;
+  if (loading.value || reloadPending) return;
   const generation = ++listLoadGeneration;
+  reloadPending = true;
   loading.value = true;
   const requestOffset = paging.value.offset;
+  // Keep previous results visible while fetching; swap atomically when data
+  // arrives so the grid never goes blank and the virtual scroller doesn't
+  // thrash between empty and populated states.
+  let oldImages: MediaItem[] | null = null;
+  let oldImagesMap: Record<string, MediaItem> | null = null;
+  let oldGroups: { name: string; sortKey: string; images: MediaItem[] }[] | null = null;
+  let oldGroupsMap: Record<string, { name: string; sortKey: string; images: MediaItem[] }> | null = null;
+  if (requestOffset === 0) {
+    oldImages = images.value;
+    oldImagesMap = imagesMap.value;
+    oldGroups = groups.value;
+    oldGroupsMap = groupsMap.value;
+    imagesMap.value = {};
+    groupsMap.value = {};
+    groups.value = [];
+    images.value = [];
+    analysisPendingIds.clear();
+  }
   try {
     let response: string;
     if (props.isPersonFilter && props.searchQuery) {
@@ -612,19 +632,31 @@ async function loadFiles(): Promise<void> {
     }
 
     // A newer reload was requested while this RPC was in flight; drop stale data.
-    if (generation !== listLoadGeneration) return;
+    if (generation !== listLoadGeneration) {
+      // Restore previous results so the user isn't left with a blank grid.
+      if (requestOffset === 0) {
+        imagesMap.value = oldImagesMap!;
+        groupsMap.value = oldGroupsMap!;
+        groups.value = oldGroups!;
+        images.value = oldImages!;
+      }
+      return;
+    }
 
     const newImages: MediaItem[] = JSON.parse(response);
 
     // If state changed unexpectedly, don't merge into the wrong page.
-    if (requestOffset !== paging.value.offset) return;
+    if (requestOffset !== paging.value.offset) {
+      if (requestOffset === 0) {
+        imagesMap.value = oldImagesMap!;
+        groupsMap.value = oldGroupsMap!;
+        groups.value = oldGroups!;
+        images.value = oldImages!;
+      }
+      return;
+    }
 
     if (paging.value.offset === 0) {
-      imagesMap.value = {};
-      groupsMap.value = {};
-      groups.value = [];
-      images.value = [];
-      analysisPendingIds.clear();
       updateGroups(newImages);
     } else {
       updateGroups(newImages);
@@ -637,12 +669,23 @@ async function loadFiles(): Promise<void> {
     }
   } catch (err) {
     console.error('Failed to list files:', err);
+    // Restore previous results on error too.
+    if (requestOffset === 0) {
+      imagesMap.value = oldImagesMap!;
+      groupsMap.value = oldGroupsMap!;
+      groups.value = oldGroups!;
+      images.value = oldImages!;
+    }
   } finally {
-    if (generation === listLoadGeneration) loading.value = false;
+    if (generation === listLoadGeneration) {
+      loading.value = false;
+      reloadPending = false;
+    }
   }
 }
 
 function scheduleReload(options?: { preserveScroll?: boolean; debounceMs?: number }): void {
+  if (reloadPending) return; // A reload is already in flight; don't stack another.
   if (reloadTimer) clearTimeout(reloadTimer);
   // Background refreshes (new photos arriving mid-browse) keep the user's spot;
   // explicit filter/search changes reset to the top.
@@ -747,7 +790,7 @@ watch(
   () => props.searchQuery,
   () => {
     // Typing fires many updates; debounce harder to avoid an RPC/render storm.
-    scheduleReload({ debounceMs: 450 });
+    scheduleReload({ debounceMs: 700 });
     if (storyTimer) clearTimeout(storyTimer);
     storyTimer = setTimeout(loadStories, 350);
   },
