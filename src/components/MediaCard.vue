@@ -25,8 +25,8 @@
           @error="onVideoError($event)"
         ></video>
         <img
-          v-else-if="imageSrc"
-          :src="imageSrc"
+          v-else-if="effectiveImageSrc"
+          :src="effectiveImageSrc"
           loading="lazy"
           decoding="async"
           :alt="$t('media_card.alt_photo')"
@@ -35,8 +35,8 @@
           @error="onImageError"
         />
         <img
-          v-else-if="posterSrc"
-          :src="posterSrc"
+          v-else-if="effectivePosterSrc"
+          :src="effectivePosterSrc"
           loading="lazy"
           :alt="$t('media_card.alt_photo')"
           class="media-card-img"
@@ -130,6 +130,30 @@ const props = defineProps<{
   selectionMode: boolean;
 }>();
 
+// Global semaphore to limit concurrent image decodes. WebKitGTK freezes when
+// dozens of large thumbnails decode simultaneously.
+const IMAGE_LOAD_SEMAPHORE = (() => {
+  let running = 0;
+  const queue: Array<() => void> = [];
+  const MAX_CONCURRENT = 4;
+  function next() {
+    if (running >= MAX_CONCURRENT || queue.length === 0) return;
+    running++;
+    const fn = queue.shift()!;
+    fn();
+  }
+  return {
+    acquire(cb: () => void) {
+      queue.push(cb);
+      next();
+    },
+    release() {
+      running--;
+      next();
+    },
+  };
+})();
+
 const emit = defineEmits<{
   'toggle-favorite': [id: string | number];
   'not-synced': [];
@@ -145,6 +169,19 @@ const videoSrcRef = mediaSrcRef(pathRef, 'original');
 const containerRef = ref<HTMLElement | null>(null);
 const isVisible = ref(false);
 let observer: IntersectionObserver | null = null;
+
+// Throttled image src to limit concurrent decodes (WebKitGTK freezes when
+// dozens of thumbnails decode at once).
+const effectiveImageSrc = ref<string | undefined>(undefined);
+const effectivePosterSrc = ref<string | undefined>(undefined);
+
+function loadImage(src: string | undefined, set: (v: string | undefined) => void): void {
+  if (!src) { set(undefined); return; }
+  IMAGE_LOAD_SEMAPHORE.acquire(() => {
+    set(src);
+    IMAGE_LOAD_SEMAPHORE.release();
+  });
+}
 
 const isVideo = computed(() => {
   if (!props.path?.location) return false;
@@ -236,9 +273,24 @@ const posterSrc = computed(() => {
 
 // Reset the loaded flag whenever the displayed source changes so a replaced
 // image (e.g. fav/thumb swap) re-shows the placeholder until it has loaded.
-watch([imageSrc, posterSrc], () => {
-  imgLoaded.value = false;
-});
+// Throttled: only one image decode at a time (WebKitGTK freezes on batch decode).
+watch(
+  [imageSrc, posterSrc],
+  ([newImage, newPoster]) => {
+    imgLoaded.value = false;
+    if (newImage) {
+      loadImage(newImage, effectiveImageSrc);
+      effectivePosterSrc.value = undefined;
+    } else if (newPoster) {
+      loadImage(newPoster, effectivePosterSrc);
+      effectiveImageSrc.value = undefined;
+    } else {
+      effectiveImageSrc.value = undefined;
+      effectivePosterSrc.value = undefined;
+    }
+  },
+  { immediate: true },
+);
 const notSynced = computed((): boolean => !!props.path?.sync_needed && !props.path?.received);
 
 const NSFW_THRESHOLD = 0.8;

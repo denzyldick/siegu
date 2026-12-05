@@ -6,6 +6,7 @@ import { useAlbumsStore } from '@/stores/albums';
 import { getFaceImageSrc, getMediaThumbnailSrc } from '@/composables/useMediaUtils';
 import { listFiles } from '@/services/tauri';
 import DateRangePicker from '@/components/search/DateRangePicker.vue';
+import LazyThumbnail from '@/components/search/LazyThumbnail.vue';
 import BrandIcon from '@/components/search/BrandIcon.vue';
 import PersonMatchControls from '@/components/search/PersonMatchControls.vue';
 import { brandMeta } from '@/components/search/brands';
@@ -790,9 +791,9 @@ function iconForFilter(type: string): string {
                 class="inline-thumb"
                 @click="runSearch"
               >
-                <v-img
+                <LazyThumbnail
                   :src="getMediaThumbnailSrc(photo.location, photo.encoded ?? '', true)"
-                  cover
+                  :alt="photo.location"
                 />
               </div>
             </div>
