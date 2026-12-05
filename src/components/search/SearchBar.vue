@@ -6,7 +6,6 @@ import { useAlbumsStore } from '@/stores/albums';
 import { getFaceImageSrc, getMediaThumbnailSrc } from '@/composables/useMediaUtils';
 import { listFiles } from '@/services/tauri';
 import DateRangePicker from '@/components/search/DateRangePicker.vue';
-import LazyThumbnail from '@/components/search/LazyThumbnail.vue';
 import BrandIcon from '@/components/search/BrandIcon.vue';
 import PersonMatchControls from '@/components/search/PersonMatchControls.vue';
 import { brandMeta } from '@/components/search/brands';
@@ -105,11 +104,11 @@ function faceSrc(person: FacetGroup): string {
 }
 
 function tileSrc(tile: PhotoTile): string {
-  return getMediaThumbnailSrc(tile.location, tile.encoded, true);
+  return tile.encoded ? getMediaThumbnailSrc(tile.location, tile.encoded, true) : '';
 }
 
 function locationSrc(group: LocationGroup): string {
-  return getMediaThumbnailSrc(group.photo_location ?? '', group.encoded ?? '', true);
+  return group.encoded ? getMediaThumbnailSrc(group.photo_location ?? '', group.encoded ?? '', true) : '';
 }
 
 function repositionDropdown(): void {
@@ -395,14 +394,14 @@ watch(q, () => {
       }
       inlineLoading.value = true;
       try {
-        const results = await listFiles({ offset: 0, limit: 12, query: term });
+        const results = await listFiles({ offset: 0, limit: 6, query: term });
         inlineResults.value = results;
       } catch (e) {
         console.error('[SearchBar] inline results failed:', e);
       } finally {
         inlineLoading.value = false;
       }
-    }, 180);
+    }, 800);
   }, 120);
 });
 
@@ -788,13 +787,10 @@ function iconForFilter(type: string): string {
               <div
                 v-for="photo in inlineResults"
                 :key="photo.id"
-                class="inline-thumb"
+                class="inline-chip"
                 @click="runSearch"
               >
-                <LazyThumbnail
-                  :src="getMediaThumbnailSrc(photo.location, photo.encoded ?? '', true)"
-                  :alt="photo.location"
-                />
+                {{ photo.location }}
               </div>
             </div>
 
@@ -1429,6 +1425,26 @@ function iconForFilter(type: string): string {
 .inline-thumb :deep(.v-img) {
   width: 100%;
   height: 100%;
+}
+
+.inline-chip {
+  aspect-ratio: 1;
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  padding: 4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  background: rgba(var(--v-theme-surface-variant), 0.3);
+  /* WebKitGTK: isolate rendering to prevent freeze */
+  content-visibility: auto;
+  contain-intrinsic-size: 84px 84px;
+  contain: layout style paint;
 }
 
 .see-all-btn {

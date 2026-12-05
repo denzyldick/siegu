@@ -13,7 +13,7 @@
       <template v-if="isVisible">
         <div class="media-card-shimmer" :class="{ 'is-hidden': imgLoaded }"></div>
         <video
-          v-if="showHoverPreview"
+          v-if="showHoverPreview && showThumbnail"
           :src="computedVideoUrl"
           :type="videoType"
           class="media-card-img"
@@ -26,7 +26,7 @@
         ></video>
         <img
           ref="imgRef"
-          v-else-if="effectiveImageSrc"
+          v-else-if="effectiveImageSrc && showThumbnail"
           :src="effectiveImageSrc"
           loading="lazy"
           decoding="async"
@@ -37,7 +37,7 @@
         />
         <img
           ref="imgRef"
-          v-else-if="effectivePosterSrc"
+          v-else-if="effectivePosterSrc && showThumbnail"
           :src="effectivePosterSrc"
           loading="lazy"
           :alt="$t('media_card.alt_photo')"
@@ -46,7 +46,7 @@
           @error="onPosterErrorHandler"
         />
         <video
-          v-else-if="isVideo && !path.encoded && computedVideoUrl"
+          v-else-if="isVideo && !path.encoded && computedVideoUrl && showThumbnail"
           :src="computedVideoUrl"
           :type="videoType"
           class="media-card-img"
@@ -124,42 +124,19 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useMediaUrl } from '@/composables/useMediaUrl';
 import { isVideo as checkIsVideo } from '@/composables/useMediaUtils';
+import { acquireDecodeSlot, releaseDecodeSlot } from '@/composables/useDecodeQueue';
 import type { MediaItem } from '@/types/media';
 
 const props = defineProps<{
   path: MediaItem;
   selected: boolean;
   selectionMode: boolean;
+  // When false (default), no thumbnails are rendered — WebKitGTK caches
+  // decoded images in memory and never releases them, causing multi-GB
+  // RSS growth and freezes on large libraries. Thumbnails only load when
+  // explicitly enabled (e.g., when not searching).
+  showThumbnail?: boolean;
 }>();
-
-// Global decode controller: limits concurrent image decodes to prevent
-// main-thread freeze. Cards request a decode slot when they enter the
-// viewport; the slot is released on load/error so the next queued card can go.
-const DECODE_STATE = (() => {
-  let running = 0;
-  const MAX_CONCURRENT = 2;
-  const queue: Array<{ resolve: (ok: boolean) => void }> = [];
-  return {
-    acquire(): Promise<boolean> {
-      return new Promise((resolve) => {
-        if (running < MAX_CONCURRENT) {
-          running++;
-          resolve(true);
-        } else {
-          queue.push({ resolve });
-        }
-      });
-    },
-    release(ok: boolean): void {
-      running--;
-      const next = queue.shift();
-      if (next) {
-        running++;
-        next.resolve(true);
-      }
-    },
-  };
-})();
 
 const emit = defineEmits<{
   'toggle-favorite': [id: string | number];
@@ -195,14 +172,14 @@ function onMainLoad(): void {
   imgLoaded.value = true;
   // Release decode slot so the next queued card can decode.
   if (decodeSlot) {
-    DECODE_STATE.release(true);
+    releaseDecodeSlot(true);
     decodeSlot = false;
   }
 }
 
 function onImageErrorHandler(): void {
   if (decodeSlot) {
-    DECODE_STATE.release(false);
+    releaseDecodeSlot(false);
     decodeSlot = false;
   }
 }
@@ -210,16 +187,16 @@ function onImageErrorHandler(): void {
 function onPosterErrorHandler(): void {
   posterFailed.value = true;
   if (decodeSlot) {
-    DECODE_STATE.release(false);
+    releaseDecodeSlot(false);
     decodeSlot = false;
   }
 }
 
 // Request a decode slot and assign the pending src to the DOM. Only one card
-// at a time may hold a slot; others wait in DECODE_STATE's queue.
+// at a time may hold a slot; others wait in the shared decode queue.
 function attemptDecode(src: string | undefined): void {
   if (!src || decodeSlot) return;
-  DECODE_STATE.acquire().then(() => {
+  acquireDecodeSlot().then(() => {
     decodeSlot = true;
     if (pendingImageSrc.value) {
       effectiveImageSrc.value = pendingImageSrc.value;
@@ -331,7 +308,14 @@ onMounted(() => {
       if (!entry) return;
       isVisible.value = entry.isIntersecting;
       if (entry.isIntersecting) {
+        hasEnteredViewport = true;
         onViewportEnter();
+      } else {
+        // Card left viewport: clear decoded image src so WebKit can release
+        // decoded image data from memory. Prevents memory growth during scroll.
+        effectiveImageSrc.value = undefined;
+        effectivePosterSrc.value = undefined;
+        releaseSlot();
       }
     },
     { threshold: 0, rootMargin: '150px' },
@@ -344,7 +328,7 @@ onUnmounted(() => {
   observer?.disconnect();
   observer = null;
   if (decodeSlot) {
-    DECODE_STATE.release(false);
+    releaseDecodeSlot(false);
     decodeSlot = false;
   }
   if (openTimer !== undefined) window.clearTimeout(openTimer);

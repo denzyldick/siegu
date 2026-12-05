@@ -214,7 +214,7 @@ pub fn dispatch(ctx: &RpcContext, name: &str, payload: &Value) -> Result<Value, 
     match name {
         // ── library browsing ──────────────────────────────────────────────
         "list_files" => {
-            let photos = library::do_list_files_filtered(
+            let mut photos = library::do_list_files_filtered(
                 &db,
                 &payload.opt_str("query")?.unwrap_or_default(),
                 payload.opt_usize("offset")?.unwrap_or(0),
@@ -239,20 +239,31 @@ pub fn dispatch(ctx: &RpcContext, name: &str, payload: &Value) -> Result<Value, 
                 payload.opt_str("order_by")?,
                 payload.opt_str("album_id")?,
             );
+            // Strip base64-encoded thumbnails from list responses to keep payloads
+            // small and prevent WebKit from caching decoded images in memory.
+            // Thumbnails load separately through /thumb URLs on demand.
+            for photo in &mut photos {
+                photo.encoded = String::new();
+            }
             Ok(to_json(&photos, json!([])))
         }
         "get_photo_by_id" => {
             let id = payload
                 .str_field("id")?
                 .ok_or_else(|| "missing field 'id'".to_string())?;
-            Ok(to_json(&library::do_get_photo_by_id(&db, &id), json!(null)))
+            let mut photo = library::do_get_photo_by_id(&db, &id);
+            if let Some(p) = &mut photo {
+                p.encoded = String::new();
+            }
+            Ok(to_json(&photo, json!(null)))
         }
         "get_photos_by_ids" => {
             let ids = payload.string_vec("ids")?;
-            Ok(to_json(
-                &library::do_get_photos_by_ids(&db, &ids),
-                json!([]),
-            ))
+            let mut photos = library::do_get_photos_by_ids(&db, &ids);
+            for p in &mut photos {
+                p.encoded = String::new();
+            }
+            Ok(to_json(&photos, json!([])))
         }
         "get_photo_encoded_batch" => {
             let ids = payload.string_vec("ids")?;
@@ -314,18 +325,27 @@ pub fn dispatch(ctx: &RpcContext, name: &str, payload: &Value) -> Result<Value, 
             let person_id = payload.must_str("person_id")?;
             let offset = payload.opt_usize("offset")?.unwrap_or(0);
             let limit = payload.opt_usize("limit")?.unwrap_or(200);
-            Ok(to_json(
-                &db.get_photos_for_person(&person_id, offset, limit),
-                json!([]),
-            ))
+            let mut photos = db.get_photos_for_person(&person_id, offset, limit);
+            for p in &mut photos {
+                p.encoded = String::new();
+            }
+            Ok(to_json(&photos, json!([])))
         }
         "get_person_faces" => {
             let person_id = payload.must_str("person_id")?;
-            Ok(to_json(&db.get_person_faces(&person_id), json!([])))
+            let mut faces = db.get_person_faces(&person_id);
+            for f in &mut faces {
+                f.encoded = String::new();
+            }
+            Ok(to_json(&faces, json!([])))
         }
         "get_faces_for_photo" => {
             let photo_id = payload.must_str("photo_id")?;
-            Ok(to_json(&db.get_faces_for_photo(&photo_id), json!([])))
+            let mut faces = db.get_faces_for_photo(&photo_id);
+            for f in &mut faces {
+                f.encoded = String::new();
+            }
+            Ok(to_json(&faces, json!([])))
         }
         "get_top_tags" => Ok(to_json(&library::do_get_top_tags(&db), json!([]))),
 

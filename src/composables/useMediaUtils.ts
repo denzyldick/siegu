@@ -60,7 +60,7 @@ function toFileSrc(path: string): string {
 
 export function getFaceImageSrc(cropPath: string | null, encoded: string | null): string {
   if (encoded) return encoded;
-  return toFileSrc(cropPath ?? '');
+  return '';
 }
 
 export function getMediaThumbnailSrc(
@@ -69,7 +69,6 @@ export function getMediaThumbnailSrc(
   useFileSrc: boolean = false,
 ): string {
   if (encoded) return encoded;
-  if (useFileSrc) return toFileSrc(location);
   return '';
 }
 
