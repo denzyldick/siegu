@@ -401,16 +401,32 @@ function updateColumns(): void {
   else columns.value = 5;
 }
 
-function updateGroups(newImages: MediaItem[]): void {
+function updateGroups(newImages: MediaItem[], replace = false): void {
   const locale = localStorage.getItem('siegu_language') || 'en';
   const sortBy = props.filters?.orderBy ?? 'newest';
   const flat = sortBy === 'best' || sortBy === 'random';
-  const affectedGroups = new Set<{ name: string; sortKey: string; images: MediaItem[] }>();
 
-  newImages.forEach((image) => {
-    if (imagesMap.value[image.id]) return;
-    imagesMap.value[image.id] = image;
-    images.value.push(image);
+  // Build everything in local variables to avoid per-image reactive
+  // notifications (push/sort on reactive arrays inside a loop blocks the
+  // main thread). Assign to reactive state once at the end.
+  // When replace is true (page 1 / new search), start from empty state.
+  const imagesMapCopy = replace ? {} : { ...imagesMap.value };
+  const imagesArrayCopy = replace ? [] : [...images.value];
+
+  // Deep-copy groups so mutating images arrays doesn't trigger reactivity.
+  const groupsMapCopy: Record<string, { name: string; sortKey: string; images: MediaItem[] }> = {};
+  const sourceGroups = replace ? {} : groupsMap.value;
+  for (const [key, group] of Object.entries(sourceGroups)) {
+    groupsMapCopy[key] = { ...group, images: [...group.images] };
+  }
+  const groupsArrayCopy = replace ? [] : [...groups.value].map((g) => groupsMapCopy[g.name]);
+
+  if (replace) analysisPendingIds.clear();
+
+  for (const image of newImages) {
+    if (imagesMapCopy[image.id]) continue;
+    imagesMapCopy[image.id] = image;
+    imagesArrayCopy.push(image);
 
     if (!image._groupKey) {
       if (flat) {
@@ -437,23 +453,27 @@ function updateGroups(newImages: MediaItem[]): void {
       }
     }
 
-    let group = groupsMap.value[image._groupKey];
+    let group = groupsMapCopy[image._groupKey];
     if (!group) {
       group = { name: image._groupKey, sortKey: image._sortKey ?? '', images: [] };
-      groupsMap.value[image._groupKey] = group;
-      groups.value.push(group);
-      groups.value.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+      groupsMapCopy[image._groupKey] = group;
+      groupsArrayCopy.push(group);
     }
     group.images.push(image);
-    affectedGroups.add(group);
-  });
+  }
 
-  affectedGroups.forEach((group) => {
-    if (flat) return;
-    group.images.sort((a, b) => (b.created || '').localeCompare(a.created || ''));
-  });
+  if (!flat) {
+    groupsArrayCopy.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+    for (const group of groupsArrayCopy) {
+      group.images.sort((a, b) => (b.created || '').localeCompare(a.created || ''));
+    }
+  }
 
-  groups.value = [...groups.value];
+  // Single reactive update — Vue re-renders once instead of ~40 times.
+  imagesMap.value = imagesMapCopy;
+  images.value = imagesArrayCopy;
+  groupsMap.value = groupsMapCopy;
+  groups.value = groupsArrayCopy;
 }
 
 function handlePhotoUpdated(updatedPhoto: MediaItem): void {
@@ -574,24 +594,10 @@ async function loadFiles(): Promise<void> {
   reloadPending = true;
   loading.value = true;
   const requestOffset = paging.value.offset;
-  // Keep previous results visible while fetching; swap atomically when data
-  // arrives so the grid never goes blank and the virtual scroller doesn't
-  // thrash between empty and populated states.
-  let oldImages: MediaItem[] | null = null;
-  let oldImagesMap: Record<string, MediaItem> | null = null;
-  let oldGroups: { name: string; sortKey: string; images: MediaItem[] }[] | null = null;
-  let oldGroupsMap: Record<string, { name: string; sortKey: string; images: MediaItem[] }> | null = null;
-  if (requestOffset === 0) {
-    oldImages = images.value;
-    oldImagesMap = imagesMap.value;
-    oldGroups = groups.value;
-    oldGroupsMap = groupsMap.value;
-    imagesMap.value = {};
-    groupsMap.value = {};
-    groups.value = [];
-    images.value = [];
-    analysisPendingIds.clear();
-  }
+  // Keep previous results visible while fetching; updateGroups swaps in the
+  // new data atomically when the RPC returns. No reactive clear → no blank
+  // flash, no double re-render.
+  const replace = requestOffset === 0;
   try {
     let response: string;
     if (props.isPersonFilter && props.searchQuery) {
@@ -636,35 +642,14 @@ async function loadFiles(): Promise<void> {
     }
 
     // A newer reload was requested while this RPC was in flight; drop stale data.
-    if (generation !== listLoadGeneration) {
-      // Restore previous results so the user isn't left with a blank grid.
-      if (requestOffset === 0) {
-        imagesMap.value = oldImagesMap!;
-        groupsMap.value = oldGroupsMap!;
-        groups.value = oldGroups!;
-        images.value = oldImages!;
-      }
-      return;
-    }
+    if (generation !== listLoadGeneration) return;
 
     const newImages: MediaItem[] = JSON.parse(response);
 
     // If state changed unexpectedly, don't merge into the wrong page.
-    if (requestOffset !== paging.value.offset) {
-      if (requestOffset === 0) {
-        imagesMap.value = oldImagesMap!;
-        groupsMap.value = oldGroupsMap!;
-        groups.value = oldGroups!;
-        images.value = oldImages!;
-      }
-      return;
-    }
+    if (requestOffset !== paging.value.offset) return;
 
-    if (paging.value.offset === 0) {
-      updateGroups(newImages);
-    } else {
-      updateGroups(newImages);
-    }
+    updateGroups(newImages, replace);
 
     if (newImages.length < paging.value.limit) {
       allLoaded.value = true;
@@ -673,13 +658,6 @@ async function loadFiles(): Promise<void> {
     }
   } catch (err) {
     console.error('Failed to list files:', err);
-    // Restore previous results on error too.
-    if (requestOffset === 0) {
-      imagesMap.value = oldImagesMap!;
-      groupsMap.value = oldGroupsMap!;
-      groups.value = oldGroups!;
-      images.value = oldImages!;
-    }
   } finally {
     if (generation === listLoadGeneration) {
       loading.value = false;

@@ -33,7 +33,7 @@
           :alt="$t('media_card.alt_photo')"
           class="media-card-img"
           @load="onMainLoad"
-          @error="onImageError"
+          @error="onImageErrorHandler"
         />
         <img
           ref="imgRef"
@@ -43,7 +43,7 @@
           :alt="$t('media_card.alt_photo')"
           class="media-card-img"
           @load="onMainLoad"
-          @error="onPosterError"
+          @error="onPosterErrorHandler"
         />
         <video
           v-else-if="isVideo && !path.encoded && computedVideoUrl"
@@ -132,35 +132,31 @@ const props = defineProps<{
   selectionMode: boolean;
 }>();
 
-// Global decode queue: only ONE image decodes at a time. Cards enqueue their
-// src when they enter the viewport; the queue processes them sequentially so
-// WebKitGTK/Chromium never decodes a batch of thumbnails in parallel.
-const DECODE_QUEUE = (() => {
-  let running = false;
-  const queue: Array<{ src: string; resolve: () => void }> = [];
-  function next() {
-    if (running || queue.length === 0) return;
-    running = true;
-    const { src, resolve } = queue.shift()!;
-    const img = new Image();
-    img.onload = () => {
-      running = false;
-      resolve();
-      next();
-    };
-    img.onerror = () => {
-      running = false;
-      resolve();
-      next();
-    };
-    img.src = src;
-  }
+// Global decode controller: limits concurrent image decodes to prevent
+// main-thread freeze. Cards request a decode slot when they enter the
+// viewport; the slot is released on load/error so the next queued card can go.
+const DECODE_STATE = (() => {
+  let running = 0;
+  const MAX_CONCURRENT = 2;
+  const queue: Array<{ resolve: (ok: boolean) => void }> = [];
   return {
-    enqueue(src: string): Promise<void> {
+    acquire(): Promise<boolean> {
       return new Promise((resolve) => {
-        queue.push({ src, resolve });
-        next();
+        if (running < MAX_CONCURRENT) {
+          running++;
+          resolve(true);
+        } else {
+          queue.push({ resolve });
+        }
       });
+    },
+    release(ok: boolean): void {
+      running--;
+      const next = queue.shift();
+      if (next) {
+        running++;
+        next.resolve(true);
+      }
     },
   };
 })();
@@ -182,31 +178,88 @@ const imgRef = ref<HTMLImageElement | null>(null);
 const isVisible = ref(false);
 const imgLoaded = ref(false);
 let observer: IntersectionObserver | null = null;
-let decodePromise: Promise<void> | null = null;
-let hasLoaded = false;
 let hasEnteredViewport = false;
+let decodeSlot = false; // true while this card holds a decode slot
 
-// Only visible cards decode. When the card enters the viewport we enqueue the
-// src into the single-decode queue and wait for the load event before showing
-// it. This prevents a batch of thumbnails from decoding at once.
+// Pending (desired) image sources — kept in sync with props by the watcher
+// below. Effective sources are only assigned to the DOM when the card is
+// visible and a decode slot is available, preventing batch thumbnail decode
+// freezes.
+const pendingImageSrc = ref<string | undefined>(undefined);
+const pendingPosterSrc = ref<string | undefined>(undefined);
+
 const effectiveImageSrc = ref<string | undefined>(undefined);
 const effectivePosterSrc = ref<string | undefined>(undefined);
 
 function onMainLoad(): void {
-  hasLoaded = true;
   imgLoaded.value = true;
+  // Release decode slot so the next queued card can decode.
+  if (decodeSlot) {
+    DECODE_STATE.release(true);
+    decodeSlot = false;
+  }
 }
 
-function startDecode(src: string | undefined): void {
-  if (!src || hasLoaded || decodePromise) return;
-  decodePromise = DECODE_QUEUE.enqueue(src).then(() => {
-    decodePromise = null;
-    if (src.startsWith('data:')) {
-      // data URIs don't trigger load; mark loaded immediately.
-      hasLoaded = true;
+function onImageErrorHandler(): void {
+  if (decodeSlot) {
+    DECODE_STATE.release(false);
+    decodeSlot = false;
+  }
+}
+
+function onPosterErrorHandler(): void {
+  posterFailed.value = true;
+  if (decodeSlot) {
+    DECODE_STATE.release(false);
+    decodeSlot = false;
+  }
+}
+
+// Request a decode slot and assign the pending src to the DOM. Only one card
+// at a time may hold a slot; others wait in DECODE_STATE's queue.
+function attemptDecode(src: string | undefined): void {
+  if (!src || decodeSlot) return;
+  DECODE_STATE.acquire().then(() => {
+    decodeSlot = true;
+    if (pendingImageSrc.value) {
+      effectiveImageSrc.value = pendingImageSrc.value;
+      effectivePosterSrc.value = undefined;
+    } else if (pendingPosterSrc.value) {
+      effectivePosterSrc.value = pendingPosterSrc.value;
+      effectiveImageSrc.value = undefined;
     }
   });
 }
+
+// When the card enters the viewport, try to decode its image.
+function onViewportEnter(): void {
+  hasEnteredViewport = true;
+  const src = pendingImageSrc.value ?? pendingPosterSrc.value;
+  if (src) attemptDecode(src);
+}
+
+// If the pending src changes while we already hold a slot, swap the DOM src.
+// Otherwise if visible and not yet decoding, try to acquire a slot.
+watch(
+  [pendingImageSrc, pendingPosterSrc],
+  ([newImage, newPoster]) => {
+    if (decodeSlot) {
+      if (newImage) {
+        effectiveImageSrc.value = newImage;
+        effectivePosterSrc.value = undefined;
+      } else if (newPoster) {
+        effectivePosterSrc.value = newPoster;
+        effectiveImageSrc.value = undefined;
+      } else {
+        effectiveImageSrc.value = undefined;
+        effectivePosterSrc.value = undefined;
+      }
+    } else if (hasEnteredViewport) {
+      const src = newImage ?? newPoster;
+      if (src) attemptDecode(src);
+    }
+  },
+);
 
 const isVideo = computed(() => {
   if (!props.path?.location) return false;
@@ -268,8 +321,8 @@ onMounted(() => {
   if (typeof IntersectionObserver === 'undefined') {
     isVisible.value = true;
     // Decode immediately when no IntersectionObserver is available.
-    const currentSrc = effectiveImageSrc.value ?? effectivePosterSrc.value;
-    if (currentSrc) startDecode(currentSrc);
+    const src = pendingImageSrc.value ?? pendingPosterSrc.value;
+    if (src) attemptDecode(src);
     return;
   }
   observer = new IntersectionObserver(
@@ -278,9 +331,7 @@ onMounted(() => {
       if (!entry) return;
       isVisible.value = entry.isIntersecting;
       if (entry.isIntersecting) {
-        hasEnteredViewport = true;
-        const currentSrc = effectiveImageSrc.value ?? effectivePosterSrc.value;
-        if (currentSrc && !hasLoaded && !decodePromise) startDecode(currentSrc);
+        onViewportEnter();
       }
     },
     { threshold: 0, rootMargin: '150px' },
@@ -292,7 +343,10 @@ onUnmounted(() => {
   stopPreview();
   observer?.disconnect();
   observer = null;
-  decodePromise = null;
+  if (decodeSlot) {
+    DECODE_STATE.release(false);
+    decodeSlot = false;
+  }
   if (openTimer !== undefined) window.clearTimeout(openTimer);
   if (popTimer !== undefined) window.clearTimeout(popTimer);
 });
@@ -321,30 +375,33 @@ const posterSrc = computed(() => {
   return thumbRef.value || undefined;
 });
 
-// When the source changes, assign it to the effective ref. Decoding is
-// triggered by the IntersectionObserver callback above once the card is
-// visible; this watcher just updates the URL so the observer can pick it up.
+// Keep pending refs in sync with the computed sources. Effective refs are
+// only assigned from pending when the card is visible and a decode slot is
+// free.
 watch(
   [imageSrc, posterSrc],
   ([newImage, newPoster]) => {
-    if (newImage) {
-      effectiveImageSrc.value = newImage;
-      effectivePosterSrc.value = undefined;
-    } else if (newPoster) {
-      effectivePosterSrc.value = newPoster;
-      effectiveImageSrc.value = undefined;
+    pendingImageSrc.value = newImage;
+    pendingPosterSrc.value = newPoster;
+    if (!hasEnteredViewport) return;
+    if (decodeSlot) {
+      if (newImage) {
+        effectiveImageSrc.value = newImage;
+        effectivePosterSrc.value = undefined;
+      } else if (newPoster) {
+        effectivePosterSrc.value = newPoster;
+        effectiveImageSrc.value = undefined;
+      } else {
+        effectiveImageSrc.value = undefined;
+        effectivePosterSrc.value = undefined;
+      }
     } else {
-      effectiveImageSrc.value = undefined;
-      effectivePosterSrc.value = undefined;
-    }
-    // If already visible, kick off decode of the new src.
-    if (hasEnteredViewport && !hasLoaded && !decodePromise) {
-      const currentSrc = effectiveImageSrc.value ?? effectivePosterSrc.value;
-      if (currentSrc) startDecode(currentSrc);
+      const src = newImage ?? newPoster;
+      if (src) attemptDecode(src);
     }
   },
-  { immediate: true },
 );
+
 const notSynced = computed((): boolean => !!props.path?.sync_needed && !props.path?.received);
 
 const NSFW_THRESHOLD = 0.8;
