@@ -226,6 +226,7 @@
         </div>
         <v-btn
           v-else-if="!allLoaded && groups.length > 0"
+          :disabled="loading.value"
           @click="loadFiles"
           variant="outlined"
           class="px-10 py-6"
@@ -352,6 +353,7 @@ let reloadTimer: ReturnType<typeof setTimeout> | null = null;
 let photoReceivedTimer: ReturnType<typeof setTimeout> | null = null;
 let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 let reloadPending = false; // Prevent concurrent grid reloads
+let lastLoadTime = 0; // Throttle load-more to avoid rapid-fire RPCs
 let reloadScrollRestore: { scrollY: number; pages: number } | null = null;
 let memInterval: ReturnType<typeof setInterval> | undefined;
 let analysisTimer: ReturnType<typeof setTimeout> | null = null;
@@ -564,6 +566,11 @@ let listLoadGeneration = 0;
 
 async function loadFiles(): Promise<void> {
   if (loading.value || reloadPending) return;
+  // Throttle load-more: don't start a new fetch within 800ms of the last one,
+  // so rapid sentinel firings or double-clicks don't stack RPCs.
+  const now = Date.now();
+  if (now - lastLoadTime < 800) return;
+  lastLoadTime = now;
   const generation = ++listLoadGeneration;
   reloadPending = true;
   loading.value = true;
