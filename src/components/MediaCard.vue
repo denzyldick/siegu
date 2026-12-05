@@ -119,7 +119,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted, type Ref } from 'vue';
 import { useMediaUrl } from '@/composables/useMediaUrl';
 import { isVideo as checkIsVideo } from '@/composables/useMediaUtils';
 import type { MediaItem } from '@/types/media';
@@ -175,10 +175,10 @@ let observer: IntersectionObserver | null = null;
 const effectiveImageSrc = ref<string | undefined>(undefined);
 const effectivePosterSrc = ref<string | undefined>(undefined);
 
-function loadImage(src: string | undefined, set: (v: string | undefined) => void): void {
-  if (!src) { set(undefined); return; }
+function loadImage(src: string | undefined, target: Ref<string | undefined>): void {
+  if (!src) { target.value = undefined; return; }
   IMAGE_LOAD_SEMAPHORE.acquire(() => {
-    set(src);
+    target.value = src;
     IMAGE_LOAD_SEMAPHORE.release();
   });
 }
