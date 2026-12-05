@@ -48,18 +48,18 @@ export const useSearchStore = defineStore('search', () => {
 
   async function loadFacets(): Promise<void> {
     if (facetsLoading.value) return;
-    if (!locationsResolved) {
-      locationsResolved = true;
-      resolvePhotoLocations()
-        .catch((error) => {
-          console.error('[SearchStore] Failed to resolve photo locations:', error);
-        })
-        .finally(() => {
-          if (facets.value) void loadFacets();
-        });
-    }
     facetsLoading.value = true;
     try {
+      // Resolve location names once (populates place data), then fetch facets.
+      // Awaiting avoids a second search_facets round-trip after resolve.
+      if (!locationsResolved) {
+        locationsResolved = true;
+        try {
+          await resolvePhotoLocations();
+        } catch (error) {
+          console.error('[SearchStore] Failed to resolve photo locations:', error);
+        }
+      }
       facets.value = await searchFacets();
     } catch (error) {
       console.error('[SearchStore] Failed to load search facets:', error);

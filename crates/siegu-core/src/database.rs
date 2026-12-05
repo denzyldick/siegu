@@ -3496,10 +3496,9 @@ impl Database {
     /// List all named people with a representative face and face count.
     pub fn get_people(&self) -> Vec<PersonWithFace> {
         let mut people = Vec::new();
-        if let Ok(mut stmt) = self.connection.prepare("SELECT p.id, p.name, f.crop_path, f.face_id, f.encoded, p.embedding, (SELECT COUNT(*) FROM faces WHERE person_id = p.id) FROM people p LEFT JOIN faces f ON p.id = f.person_id WHERE p.name IS NOT NULL GROUP BY p.id") {
+        if let Ok(mut stmt) = self.connection.prepare("SELECT p.id, p.name, f.crop_path, f.face_id, f.encoded, (SELECT COUNT(*) FROM faces WHERE person_id = p.id) FROM people p LEFT JOIN faces f ON p.id = f.person_id WHERE p.name IS NOT NULL GROUP BY p.id") {
             if let Ok(iter) = stmt.query_map([], |row| {
-                let embedding: Option<Vec<f32>> = row.get::<_, Option<Vec<u8>>>(5).ok().flatten().map(|bytes| bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect());
-                Ok(PersonWithFace { id: row.get(0)?, name: row.get(1)?, representative_crop: row.get(2).ok(), representative_face_id: row.get(3).ok(), encoded: row.get(4).ok(), embedding, face_count: row.get(6)? })
+                Ok(PersonWithFace { id: row.get(0)?, name: row.get(1)?, representative_crop: row.get(2).ok(), representative_face_id: row.get(3).ok(), encoded: row.get(4).ok(), embedding: None, face_count: row.get(5)? })
             }) {
                 for p in iter.flatten() { people.push(p); }
             }
@@ -3648,30 +3647,30 @@ impl Database {
 
     /// List all unnamed people grouped by face similarity, ordered by face count.
     pub fn get_anonymous_people_groups(&self) -> Vec<PersonWithFace> {
+        self.get_anonymous_people_groups_limit(None)
+    }
+
+    /// List unnamed people groups, optionally limited. Embeddings are not loaded
+    /// because API responses skip them and UI does not need them.
+    pub fn get_anonymous_people_groups_limit(&self, limit: Option<usize>) -> Vec<PersonWithFace> {
         let mut results = Vec::new();
-        let sql = "SELECT p.id, f.crop_path, f.face_id, f.encoded, p.embedding, COUNT(*) \
+        let mut sql = "SELECT p.id, f.crop_path, f.face_id, f.encoded, COUNT(*) \
             FROM people p JOIN faces f ON p.id = f.person_id \
-            WHERE p.name IS NULL GROUP BY p.id ORDER BY COUNT(*) DESC";
-        if let Ok(mut stmt) = self.connection.prepare(sql) {
+            WHERE p.name IS NULL GROUP BY p.id ORDER BY COUNT(*) DESC"
+            .to_string();
+        if let Some(limit) = limit {
+            sql.push_str(&format!(" LIMIT {limit}"));
+        }
+        if let Ok(mut stmt) = self.connection.prepare(&sql) {
             if let Ok(iter) = stmt.query_map([], |row| {
-                let embedding: Option<Vec<f32>> = row
-                    .get::<_, Option<Vec<u8>>>(4)
-                    .ok()
-                    .flatten()
-                    .map(|bytes| {
-                        bytes
-                            .chunks_exact(4)
-                            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-                            .collect()
-                    });
                 Ok(PersonWithFace {
                     id: row.get(0)?,
                     name: "Unnamed Person".to_string(),
                     representative_crop: row.get(1).ok(),
                     representative_face_id: row.get(2).ok(),
                     encoded: row.get(3).ok(),
-                    embedding,
-                    face_count: row.get(5)?,
+                    embedding: None,
+                    face_count: row.get(4)?,
                 })
             }) {
                 for p in iter.flatten() {
@@ -5179,6 +5178,8 @@ pub struct PersonWithFace {
     pub representative_crop: Option<String>,
     pub representative_face_id: Option<String>,
     pub encoded: Option<String>,
+    /// Raw face embedding; omitted from API responses to keep payloads small.
+    #[serde(skip_serializing)]
     pub embedding: Option<Vec<f32>>,
     pub face_count: i32,
 }

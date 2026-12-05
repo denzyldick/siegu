@@ -963,6 +963,8 @@ const viewerOpen = ref(false);
 const currentPhotoIndex = ref(0);
 const selectedIds = ref<(string | number)[]>([]);
 const columns = ref(3);
+let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+let resizeListener: (() => void) | null = null;
 
 const newAlbumDialog = ref(false);
 const newAlbumName = ref('');
@@ -1619,7 +1621,14 @@ let unlistenShareOneTime: (() => void) | null = null;
 
 onMounted(async () => {
   computeColumns();
-  window.addEventListener('resize', computeColumns);
+  // Debounce resize so dragging the window edge doesn't re-layout the whole
+  // grid on every pixel event.
+  const debouncedComputeColumns = () => {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(computeColumns, 150);
+  };
+  resizeListener = debouncedComputeColumns;
+  window.addEventListener('resize', debouncedComputeColumns);
   void albumsStore.loadSections();
   unlistenRefreshed = await listen('photos-refreshed', () => {
     void albumsStore.loadSections();
@@ -1643,7 +1652,8 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
-  window.removeEventListener('resize', computeColumns);
+  if (resizeTimer) clearTimeout(resizeTimer);
+  if (resizeListener) window.removeEventListener('resize', resizeListener);
   if (searchTimer) clearTimeout(searchTimer);
   unlistenRefreshed?.();
   unlistenShareOneTime?.();

@@ -208,9 +208,8 @@ pub fn do_get_search_facets(db: &Database) -> SearchFacets {
         })
         .collect();
     let unnamed_faces = db
-        .get_anonymous_people_groups()
+        .get_anonymous_people_groups_limit(Some(12))
         .into_iter()
-        .take(12)
         .map(|g| {
             to_group(
                 g.id,

@@ -350,6 +350,7 @@ let unlistenPhotoReceived: UnlistenFn | null = null;
 let unlistenRefreshed: UnlistenFn | null = null;
 let reloadTimer: ReturnType<typeof setTimeout> | null = null;
 let photoReceivedTimer: ReturnType<typeof setTimeout> | null = null;
+let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 let reloadScrollRestore: { scrollY: number; pages: number } | null = null;
 let memInterval: ReturnType<typeof setInterval> | undefined;
 let analysisTimer: ReturnType<typeof setTimeout> | null = null;
@@ -550,8 +551,8 @@ function setupInfiniteScroll(): void {
   if (typeof IntersectionObserver === 'undefined') return;
   observer = new IntersectionObserver(
     (entries) => {
-      if (entries[0].isIntersecting && !loading.value && !allLoaded.value) {
-        loadFiles();
+      if (entries[0].isIntersecting && !loading.value && !allLoaded.value && !reloadTimer) {
+        void loadFiles();
       }
     },
     { threshold: 0.01, rootMargin: '600px' },
@@ -560,9 +561,13 @@ function setupInfiniteScroll(): void {
   if (sentinel) observer.observe(sentinel);
 }
 
+let listLoadGeneration = 0;
+
 async function loadFiles(): Promise<void> {
   if (loading.value) return;
+  const generation = ++listLoadGeneration;
   loading.value = true;
+  const requestOffset = paging.value.offset;
   try {
     let response: string;
     if (props.isPersonFilter && props.searchQuery) {
@@ -606,7 +611,13 @@ async function loadFiles(): Promise<void> {
       });
     }
 
+    // A newer reload was requested while this RPC was in flight; drop stale data.
+    if (generation !== listLoadGeneration) return;
+
     const newImages: MediaItem[] = JSON.parse(response);
+
+    // If state changed unexpectedly, don't merge into the wrong page.
+    if (requestOffset !== paging.value.offset) return;
 
     if (paging.value.offset === 0) {
       imagesMap.value = {};
@@ -627,18 +638,22 @@ async function loadFiles(): Promise<void> {
   } catch (err) {
     console.error('Failed to list files:', err);
   } finally {
-    loading.value = false;
+    if (generation === listLoadGeneration) loading.value = false;
   }
 }
 
-function scheduleReload(options?: { preserveScroll?: boolean }): void {
+function scheduleReload(options?: { preserveScroll?: boolean; debounceMs?: number }): void {
   if (reloadTimer) clearTimeout(reloadTimer);
   // Background refreshes (new photos arriving mid-browse) keep the user's spot;
   // explicit filter/search changes reset to the top.
   reloadScrollRestore = options?.preserveScroll
     ? { scrollY: window.scrollY, pages: paging.value.offset }
     : null;
+  const debounceMs = options?.debounceMs ?? 200;
   reloadTimer = setTimeout(async () => {
+    reloadTimer = null;
+    // Invalidate any in-flight list request so stale responses are ignored.
+    listLoadGeneration++;
     loading.value = false;
     paging.value.offset = 0;
     allLoaded.value = false;
@@ -653,7 +668,7 @@ function scheduleReload(options?: { preserveScroll?: boolean }): void {
       window.scrollTo(0, restore.scrollY);
       reloadScrollRestore = null;
     }
-  }, 200);
+  }, debounceMs);
 }
 
 async function handleToggleFavorite(id: string | number): Promise<void> {
@@ -731,9 +746,10 @@ function openViewerByPhoto(photo: MediaItem): void {
 watch(
   () => props.searchQuery,
   () => {
-    scheduleReload();
+    // Typing fires many updates; debounce harder to avoid an RPC/render storm.
+    scheduleReload({ debounceMs: 450 });
     if (storyTimer) clearTimeout(storyTimer);
-    storyTimer = setTimeout(loadStories, 200);
+    storyTimer = setTimeout(loadStories, 350);
   },
 );
 
@@ -810,7 +826,12 @@ onMounted(async () => {
 
   void albumsStore.loadSections();
   updateColumns();
-  window.addEventListener('resize', updateColumns);
+  // Debounce resize so dragging the window edge doesn't re-layout the whole
+  // grid on every pixel event.
+  window.addEventListener('resize', () => {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(updateColumns, 150);
+  });
   setupInfiniteScroll();
 
   // TEMP [MEMDBG] — scroll for ~20s, then report the logged numbers.
@@ -829,6 +850,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  if (resizeTimer) clearTimeout(resizeTimer);
   window.removeEventListener('resize', updateColumns);
   observer?.disconnect();
   unlistenAnalysisResult?.();

@@ -306,7 +306,10 @@ pub fn dispatch(ctx: &RpcContext, name: &str, payload: &Value) -> Result<Value, 
 
         // ── people (read) ────────────────────────────────────────────────
         "get_people" => Ok(to_json(&db.get_people(), json!([]))),
-        "get_unnamed_faces" => Ok(to_json(&db.get_anonymous_people_groups(), json!([]))),
+        "get_unnamed_faces" => Ok(to_json(
+            &db.get_anonymous_people_groups_limit(Some(50)),
+            json!([]),
+        )),
         "get_person_photos" => {
             let person_id = payload.must_str("person_id")?;
             let offset = payload.opt_usize("offset")?.unwrap_or(0);

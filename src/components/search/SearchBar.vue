@@ -40,6 +40,7 @@ const inlineResults = ref<MediaItem[]>([]);
 const inlineLoading = ref(false);
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let fetchTimer: ReturnType<typeof setTimeout> | null = null;
+let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 
 const facets = computed(() => searchStore.facets);
 const stats = computed(() => facets.value?.stats ?? null);
@@ -375,7 +376,8 @@ function onDocumentClick(event: MouseEvent): void {
 
 function onScroll(): void {
   if (dropdownOpen.value) {
-    repositionDropdown();
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(repositionDropdown, 150);
   }
 }
 
@@ -404,7 +406,9 @@ watch(q, () => {
 });
 
 onMounted(() => {
-  searchStore.loadFacets();
+  // Facets are loaded when the discover dropdown opens (openDropdown) or when a
+  // saved smart-album rule needs them. Avoid fetching the heavy facets payload
+  // on every app mount.
   document.addEventListener('click', onDocumentClick);
   window.addEventListener('resize', onScroll);
   window.addEventListener('scroll', onScroll, true);

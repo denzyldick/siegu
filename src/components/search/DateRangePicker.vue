@@ -18,6 +18,10 @@ const viewYear = ref<number>(new Date().getFullYear());
 const viewMonth = ref<number>(new Date().getMonth());
 const counts = ref<DayCount[]>([]);
 let fetchTimer: ReturnType<typeof setTimeout> | null = null;
+let fetchGen = 0;
+
+// Shared across duplicate DateRangePicker instances in the same dropdown.
+const monthCache = ((globalThis as any).__sieguDayCountsCache ??= new Map<string, Promise<DayCount[]>>()) as Map<string, Promise<DayCount[]>>;
 
 const locale = localStorage.getItem('siegu_language') || 'en';
 
@@ -154,15 +158,29 @@ function goToday(): void {
   viewMonth.value = now.getMonth();
 }
 
-async function fetchCounts(): Promise<void> {
-  const first = `${viewYear.value}-${String(viewMonth.value + 1).padStart(2, '0')}-01`;
-  const last = `${viewYear.value}-${String(viewMonth.value + 1).padStart(2, '0')}-31`;
-  try {
-    counts.value = await dayCounts(first, last);
-  } catch (error) {
-    console.error('[DateRangePicker] Failed to load day counts:', error);
-    counts.value = [];
+async function fetchCounts(force = false): Promise<void> {
+  const monthKey = `${viewYear.value}-${String(viewMonth.value + 1).padStart(2, '0')}`;
+  const gen = ++fetchGen;
+  const first = `${monthKey}-01`;
+  const last = `${monthKey}-31`;
+  if (force) monthCache.delete(monthKey);
+  let req = monthCache.get(monthKey);
+  if (!req) {
+    req = dayCounts(first, last).catch((error) => {
+      monthCache.delete(monthKey);
+      throw error;
+    });
+    monthCache.set(monthKey, req);
   }
+  return req
+    .then((result) => {
+      if (gen !== fetchGen) return;
+      counts.value = result;
+    })
+    .catch((error) => {
+      console.error('[DateRangePicker] Failed to load day counts:', error);
+      if (gen === fetchGen) counts.value = [];
+    });
 }
 
 watch([viewYear, viewMonth], () => {
@@ -173,7 +191,10 @@ watch([viewYear, viewMonth], () => {
 });
 
 onMounted(() => {
-  void fetchCounts();
+  // Defer so opening the discover dropdown doesn't block on this RPC.
+  fetchTimer = setTimeout(() => {
+    void fetchCounts();
+  }, 0);
 });
 
 onUnmounted(() => {
