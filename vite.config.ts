@@ -46,13 +46,11 @@ export default defineConfig(async () => ({
     // Browser (webHost) dev ergonomics: proxy the Rust host's data-plane routes
     // so the full app in a browser resolves /session, /rpc, /thumb and /media
     // same-origin for webHost mode. Desktop (Tauri) is unaffected.
-    proxy: process.env.SIEGU_WEB_HOST
-      ? {
-          '/session': { target: process.env.SIEGU_WEB_HOST },
-          '/rpc': { target: process.env.SIEGU_WEB_HOST },
-          '/thumb': { target: process.env.SIEGU_WEB_HOST },
-          '/media': { target: process.env.SIEGU_WEB_HOST },
-        }
-      : undefined,
+    proxy: {
+        '/session': { target: process.env.SIEGU_WEB_HOST || 'http://localhost:8877' },
+        '/rpc': { target: process.env.SIEGU_WEB_HOST || 'http://localhost:8877' },
+        '/thumb': { target: process.env.SIEGU_WEB_HOST || 'http://localhost:8877' },
+        '/media': { target: process.env.SIEGU_WEB_HOST || 'http://localhost:8877' },
+    },
   },
 }));
