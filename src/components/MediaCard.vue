@@ -121,24 +121,27 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, withDefaults } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useMediaUrl } from '@/composables/useMediaUrl';
 import { isVideo as checkIsVideo } from '@/composables/useMediaUtils';
 import { acquireDecodeSlot, releaseDecodeSlot } from '@/composables/useDecodeQueue';
 import type { MediaItem } from '@/types/media';
 
-const props = withDefaults(defineProps<{
-  path: MediaItem;
-  selected: boolean;
-  selectionMode: boolean;
-  // When false, no thumbnails are rendered — WebKitGTK caches decoded images
-  // in memory and never releases them, causing multi-GB RSS growth and
-  // freezes on large libraries. Defaults to true so thumbnails show by
-  // default; MediaLibrary passes it explicitly when needed.
-  showThumbnail?: boolean;
-}>(), {
-  showThumbnail: true,
-});
+const props = withDefaults(
+  defineProps<{
+    path: MediaItem;
+    selected: boolean;
+    selectionMode: boolean;
+    // When false, no thumbnails are rendered — WebKitGTK caches decoded images
+    // in memory and never releases them, causing multi-GB RSS growth and
+    // freezes on large libraries. Defaults to true so thumbnails show by
+    // default; MediaLibrary passes it explicitly when needed.
+    showThumbnail?: boolean;
+  }>(),
+  {
+    showThumbnail: true,
+  },
+);
 
 const emit = defineEmits<{
   'toggle-favorite': [id: string | number];
@@ -239,26 +242,23 @@ function onViewportEnter(): void {
 
 // If the pending src changes while we already hold a slot, swap the DOM src.
 // Otherwise if visible and not yet decoding, try to acquire a slot.
-watch(
-  [pendingImageSrc, pendingPosterSrc],
-  ([newImage, newPoster]) => {
-    if (decodeSlot) {
-      if (newImage) {
-        effectiveImageSrc.value = newImage;
-        effectivePosterSrc.value = undefined;
-      } else if (newPoster) {
-        effectivePosterSrc.value = newPoster;
-        effectiveImageSrc.value = undefined;
-      } else {
-        effectiveImageSrc.value = undefined;
-        effectivePosterSrc.value = undefined;
-      }
-    } else if (hasEnteredViewport) {
-      const src = newImage ?? newPoster;
-      if (src) attemptDecode(src);
+watch([pendingImageSrc, pendingPosterSrc], ([newImage, newPoster]) => {
+  if (decodeSlot) {
+    if (newImage) {
+      effectiveImageSrc.value = newImage;
+      effectivePosterSrc.value = undefined;
+    } else if (newPoster) {
+      effectivePosterSrc.value = newPoster;
+      effectiveImageSrc.value = undefined;
+    } else {
+      effectiveImageSrc.value = undefined;
+      effectivePosterSrc.value = undefined;
     }
-  },
-);
+  } else if (hasEnteredViewport) {
+    const src = newImage ?? newPoster;
+    if (src) attemptDecode(src);
+  }
+});
 
 const isVideo = computed(() => {
   if (!props.path?.location) return false;
@@ -381,29 +381,26 @@ const posterSrc = computed(() => {
 // Keep pending refs in sync with the computed sources. Effective refs are
 // only assigned from pending when the card is visible and a decode slot is
 // free.
-watch(
-  [imageSrc, posterSrc],
-  ([newImage, newPoster]) => {
-    pendingImageSrc.value = newImage;
-    pendingPosterSrc.value = newPoster;
-    if (!hasEnteredViewport) return;
-    if (decodeSlot) {
-      if (newImage) {
-        effectiveImageSrc.value = newImage;
-        effectivePosterSrc.value = undefined;
-      } else if (newPoster) {
-        effectivePosterSrc.value = newPoster;
-        effectiveImageSrc.value = undefined;
-      } else {
-        effectiveImageSrc.value = undefined;
-        effectivePosterSrc.value = undefined;
-      }
+watch([imageSrc, posterSrc], ([newImage, newPoster]) => {
+  pendingImageSrc.value = newImage;
+  pendingPosterSrc.value = newPoster ?? undefined;
+  if (!hasEnteredViewport) return;
+  if (decodeSlot) {
+    if (newImage) {
+      effectiveImageSrc.value = newImage;
+      effectivePosterSrc.value = undefined;
+    } else if (newPoster) {
+      effectivePosterSrc.value = newPoster;
+      effectiveImageSrc.value = undefined;
     } else {
-      const src = newImage ?? newPoster;
-      if (src) attemptDecode(src);
+      effectiveImageSrc.value = undefined;
+      effectivePosterSrc.value = undefined;
     }
-  },
-);
+  } else {
+    const src = newImage ?? newPoster;
+    if (src) attemptDecode(src);
+  }
+});
 
 const notSynced = computed((): boolean => !!props.path?.sync_needed && !props.path?.received);
 
@@ -490,10 +487,6 @@ function onVideoError(event: Event): void {
     code: target?.error?.code ?? null,
     location: props.path?.location,
   });
-}
-
-function onPosterError(): void {
-  posterFailed.value = true;
 }
 
 onUnmounted(() => {

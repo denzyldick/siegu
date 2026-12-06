@@ -1,5 +1,3 @@
-import { ref } from 'vue';
-
 /**
  * Shared decode queue: limits concurrent image decodes to prevent WebKitGTK
  * main-thread freezes. All image components (MediaCard, LazyThumbnail) use
@@ -58,7 +56,7 @@ export function acquireDecodeSlot(): Promise<boolean> {
   });
 }
 
-export function releaseDecodeSlot(ok: boolean): void {
+export function releaseDecodeSlot(_ok: boolean): void {
   running--;
   if (running < 0) running = 0;
   tryGrantNext();

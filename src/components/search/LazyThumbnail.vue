@@ -50,6 +50,18 @@ function releaseSlot(): void {
   }
 }
 
+function onImgLoad(): void {
+  loaded.value = true;
+  releaseSlot();
+  emit('load');
+}
+
+function onImgError(): void {
+  errored.value = true;
+  releaseSlot();
+  emit('error');
+}
+
 onMounted(() => {
   if (!img.value || typeof IntersectionObserver === 'undefined') {
     void loadSrc(props.src);
@@ -104,8 +116,8 @@ watch(
       width: props.width ? `${props.width}px` : '',
       height: props.height ? `${props.height}px` : '',
     }"
-    @load="() => { loaded.value = true; releaseSlot(); emit('load'); }"
-    @error="() => { errored.value = true; releaseSlot(); emit('error'); }"
+    @load="onImgLoad"
+    @error="onImgError"
     :width="props.width ?? 100"
     :height="props.height ?? 100"
     loading="lazy"
