@@ -226,7 +226,7 @@
         </div>
         <v-btn
           v-else-if="!allLoaded && groups.length > 0"
-          :disabled="loading.value"
+          :disabled="loading"
           @click="loadFiles"
           variant="outlined"
           class="px-10 py-6"

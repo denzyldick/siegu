@@ -157,6 +157,7 @@ const videoSrcRef = mediaSrcRef(pathRef, 'original');
 
 const containerRef = ref<HTMLDivElement | null>(null);
 const imgRef = ref<HTMLImageElement | null>(null);
+void imgRef;
 const isVisible = ref(false);
 const imgLoaded = ref(false);
 let observer: IntersectionObserver | null = null;
@@ -472,12 +473,6 @@ function handleClick(): void {
     openTimer = undefined;
     emit('click');
   }, TAP_DELAY);
-}
-
-function onImageError(): void {
-  const ext = props.path?.location?.split('.').pop()?.toLowerCase();
-  if (['heic', 'heif'].includes(ext ?? '') && !props.path?.encoded) return;
-  console.error('[MediaCard] Failed to load:', props.path?.location);
 }
 
 function onVideoError(event: Event): void {
