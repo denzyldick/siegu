@@ -156,8 +156,6 @@ const thumbRef = mediaSrcRef(pathRef, 'thumb');
 const videoSrcRef = mediaSrcRef(pathRef, 'original');
 
 const containerRef = ref<HTMLDivElement | null>(null);
-const imgRef = ref<HTMLImageElement | null>(null);
-void imgRef;
 const isVisible = ref(false);
 const imgLoaded = ref(false);
 let observer: IntersectionObserver | null = null;
@@ -179,14 +177,14 @@ function onMainLoad(): void {
   imgLoaded.value = true;
   // Release decode slot so the next queued card can decode.
   if (decodeSlot) {
-    releaseDecodeSlot(true);
+    releaseDecodeSlot();
     decodeSlot = false;
   }
 }
 
 function onImageErrorHandler(): void {
   if (decodeSlot) {
-    releaseDecodeSlot(false);
+    releaseDecodeSlot();
     decodeSlot = false;
   }
 }
@@ -194,7 +192,7 @@ function onImageErrorHandler(): void {
 function onPosterErrorHandler(): void {
   posterFailed.value = true;
   if (decodeSlot) {
-    releaseDecodeSlot(false);
+    releaseDecodeSlot();
     decodeSlot = false;
   }
 }
@@ -203,7 +201,7 @@ function onPosterErrorHandler(): void {
 // card decode. Safe to call when no slot is held.
 function releaseSlot(): void {
   if (decodeSlot) {
-    releaseDecodeSlot(false);
+    releaseDecodeSlot();
     decodeSlot = false;
   }
 }
@@ -218,7 +216,7 @@ function attemptDecode(src: string | undefined): void {
     // The card may have unmounted while queued; don't leak a slot nobody
     // will ever release.
     if (unmounted) {
-      releaseDecodeSlot(false);
+      releaseDecodeSlot();
       return;
     }
     decodeSlot = true;

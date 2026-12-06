@@ -43,7 +43,7 @@ let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let fetchTimer: ReturnType<typeof setTimeout> | null = null;
 let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 let queryDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-let localQuery = ref(searchStore.query);
+const localQuery = ref(searchStore.query);
 
 const facets = computed(() => searchStore.facets);
 const stats = computed(() => facets.value?.stats ?? null);
@@ -116,11 +116,11 @@ function faceSrc(person: FacetGroup): string {
 }
 
 function tileSrc(tile: PhotoTile): string {
-  return tile.encoded ? getMediaThumbnailSrc(tile.location, tile.encoded, true) : '';
+  return tile.encoded ? getMediaThumbnailSrc(tile.location, tile.encoded) : '';
 }
 
 function locationSrc(group: LocationGroup): string {
-  return group.encoded ? getMediaThumbnailSrc(group.photo_location ?? '', group.encoded ?? '', true) : '';
+  return group.encoded ? getMediaThumbnailSrc(group.photo_location ?? '', group.encoded ?? '') : '';
 }
 
 function repositionDropdown(): void {
@@ -618,7 +618,14 @@ function iconForFilter(type: string): string {
                   class="best-card"
                   @click="searchStore.setAestheticsMin(0.6)"
                 >
-                  <LazyThumbnail v-if="tileSrc(photo)" :src="tileSrc(photo)" :alt="photo.location" :width="92" :height="122" class="best-img" />
+                  <LazyThumbnail
+                    v-if="tileSrc(photo)"
+                    :src="tileSrc(photo)"
+                    :alt="photo.location"
+                    :width="92"
+                    :height="122"
+                    class="best-img"
+                  />
                   <div class="best-badge" :title="t('search.best_shot')">
                     <v-icon size="12">mdi-star-four-points</v-icon>
                   </div>
@@ -649,7 +656,14 @@ function iconForFilter(type: string): string {
                   :title="t('search.videos_worth_watching')"
                   @click="toggleMedia('videos')"
                 >
-                  <LazyThumbnail v-if="tileSrc(video)" :src="tileSrc(video)" :alt="video.location" :width="92" :height="122" class="best-img" />
+                  <LazyThumbnail
+                    v-if="tileSrc(video)"
+                    :src="tileSrc(video)"
+                    :alt="video.location"
+                    :width="92"
+                    :height="122"
+                    class="best-img"
+                  />
                   <div class="best-badge">
                     <v-icon size="12">mdi-play</v-icon>
                   </div>
@@ -676,7 +690,13 @@ function iconForFilter(type: string): string {
                 >
                   <div class="face-avatar-wrap">
                     <v-avatar size="56" rounded="xl" class="face-avatar">
-                      <LazyThumbnail v-if="faceSrc(person)" :src="faceSrc(person)" :alt="person.name || 'person'" :width="56" :height="56" />
+                      <LazyThumbnail
+                        v-if="faceSrc(person)"
+                        :src="faceSrc(person)"
+                        :alt="person.name || 'person'"
+                        :width="56"
+                        :height="56"
+                      />
                       <v-icon v-else>mdi-account</v-icon>
                     </v-avatar>
                     <div v-if="!person.name" class="face-unnamed-badge">
@@ -703,7 +723,14 @@ function iconForFilter(type: string): string {
                   :class="{ 'facet-active': isActive('location', loc.name) }"
                   @click="selectLocation(loc.name)"
                 >
-                  <LazyThumbnail v-if="locationSrc(loc)" :src="locationSrc(loc)" :alt="loc.name" :width="150" :height="96" class="place-img" />
+                  <LazyThumbnail
+                    v-if="locationSrc(loc)"
+                    :src="locationSrc(loc)"
+                    :alt="loc.name"
+                    :width="150"
+                    :height="96"
+                    class="place-img"
+                  />
                   <div v-else class="place-img place-img--empty">
                     <v-icon size="22" color="rgba(255,255,255,0.7)">mdi-map-marker</v-icon>
                   </div>
@@ -842,7 +869,13 @@ function iconForFilter(type: string): string {
                 >
                   <div class="face-avatar-wrap">
                     <v-avatar size="48" rounded="xl" class="face-avatar">
-                      <LazyThumbnail v-if="faceSrc(person)" :src="faceSrc(person)" :alt="person.name || 'person'" :width="48" :height="48" />
+                      <LazyThumbnail
+                        v-if="faceSrc(person)"
+                        :src="faceSrc(person)"
+                        :alt="person.name || 'person'"
+                        :width="48"
+                        :height="48"
+                      />
                       <v-icon v-else>mdi-account</v-icon>
                     </v-avatar>
                     <div v-if="!person.name" class="face-unnamed-badge">

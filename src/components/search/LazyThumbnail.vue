@@ -44,7 +44,7 @@ async function loadSrc(src: string): Promise<void> {
 
 function releaseSlot(): void {
   if (holding || decodeSlot) {
-    releaseDecodeSlot(false);
+    releaseDecodeSlot();
     holding = false;
     decodeSlot = false;
   }

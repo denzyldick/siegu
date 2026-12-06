@@ -21,7 +21,10 @@ let fetchTimer: ReturnType<typeof setTimeout> | null = null;
 let fetchGen = 0;
 
 // Shared across duplicate DateRangePicker instances in the same dropdown.
-const monthCache = ((globalThis as any).__sieguDayCountsCache ??= new Map<string, Promise<DayCount[]>>()) as Map<string, Promise<DayCount[]>>;
+const monthCache = ((globalThis as Record<string, unknown>).__sieguDayCountsCache ??= new Map<
+  string,
+  Promise<DayCount[]>
+>()) as Map<string, Promise<DayCount[]>>;
 
 const locale = localStorage.getItem('siegu_language') || 'en';
 

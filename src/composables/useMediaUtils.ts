@@ -51,11 +51,7 @@ export function getFaceImageSrc(_cropPath: string | null, encoded: string | null
   return '';
 }
 
-export function getMediaThumbnailSrc(
-  _location: string,
-  encoded: string | null,
-  _useFileSrc: boolean = false,
-): string {
+export function getMediaThumbnailSrc(_location: string, encoded: string | null): string {
   if (encoded) return encoded;
   return '';
 }

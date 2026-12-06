@@ -56,7 +56,7 @@ export function acquireDecodeSlot(): Promise<boolean> {
   });
 }
 
-export function releaseDecodeSlot(_ok: boolean): void {
+export function releaseDecodeSlot(): void {
   running--;
   if (running < 0) running = 0;
   tryGrantNext();
