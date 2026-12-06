@@ -9,6 +9,33 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/*
+ * WebKitGTK cannot composite Vuetify's indeterminate circular spinner: the
+ * rotating SVG plus animated stroke-dasharray force continuous full repaints
+ * and drop the UI process to a few frames per second (measured ~2 fps) for as
+ * long as any scan, sync or AI-indexing banner is on screen. Freeze the ring
+ * into a static loading indicator instead. Determinate progress rings are
+ * unaffected because they don't use these animations.
+ */
+.v-progress-circular--indeterminate > svg,
+.v-progress-circular--indeterminate .v-progress-circular__overlay {
+  animation: none !important;
+}
+
+/*
+ * Freeze all infinite CSS animations on WebKitGTK. Continuous opacity/transform
+ * animations force the GPU compositor to repaint every frame; on results pages
+ * with many cards this can peg WebKitWebProcess at 100% CPU and crash it.
+ * Non-infinite animations (fade-ins, etc.) are unaffected.
+ */
+.indexing-dot,
+.duplicates-dot,
+.animate-pulse,
+.animate-spin,
+.animate-shimmer {
+  animation: none !important;
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;

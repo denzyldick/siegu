@@ -121,22 +121,24 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted, withDefaults } from 'vue';
 import { useMediaUrl } from '@/composables/useMediaUrl';
 import { isVideo as checkIsVideo } from '@/composables/useMediaUtils';
 import { acquireDecodeSlot, releaseDecodeSlot } from '@/composables/useDecodeQueue';
 import type { MediaItem } from '@/types/media';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   path: MediaItem;
   selected: boolean;
   selectionMode: boolean;
-  // When false (default), no thumbnails are rendered — WebKitGTK caches
-  // decoded images in memory and never releases them, causing multi-GB
-  // RSS growth and freezes on large libraries. Thumbnails only load when
-  // explicitly enabled (e.g., when not searching).
+  // When false, no thumbnails are rendered — WebKitGTK caches decoded images
+  // in memory and never releases them, causing multi-GB RSS growth and
+  // freezes on large libraries. Defaults to true so thumbnails show by
+  // default; MediaLibrary passes it explicitly when needed.
   showThumbnail?: boolean;
-}>();
+}>(), {
+  showThumbnail: true,
+});
 
 const emit = defineEmits<{
   'toggle-favorite': [id: string | number];
@@ -157,6 +159,7 @@ const imgLoaded = ref(false);
 let observer: IntersectionObserver | null = null;
 let hasEnteredViewport = false;
 let decodeSlot = false; // true while this card holds a decode slot
+let unmounted = false;
 
 // Pending (desired) image sources — kept in sync with props by the watcher
 // below. Effective sources are only assigned to the DOM when the card is
@@ -192,11 +195,28 @@ function onPosterErrorHandler(): void {
   }
 }
 
+// Release the shared decode slot held by this card, letting the next queued
+// card decode. Safe to call when no slot is held.
+function releaseSlot(): void {
+  if (decodeSlot) {
+    releaseDecodeSlot(false);
+    decodeSlot = false;
+  }
+}
+
 // Request a decode slot and assign the pending src to the DOM. Only one card
 // at a time may hold a slot; others wait in the shared decode queue.
+// Always queues for a slot (even if another card holds one) so the card
+// retries when the slot frees up instead of staying grey forever.
 function attemptDecode(src: string | undefined): void {
-  if (!src || decodeSlot) return;
+  if (!src) return;
   acquireDecodeSlot().then(() => {
+    // The card may have unmounted while queued; don't leak a slot nobody
+    // will ever release.
+    if (unmounted) {
+      releaseDecodeSlot(false);
+      return;
+    }
     decodeSlot = true;
     if (pendingImageSrc.value) {
       effectiveImageSrc.value = pendingImageSrc.value;
@@ -211,6 +231,8 @@ function attemptDecode(src: string | undefined): void {
 // When the card enters the viewport, try to decode its image.
 function onViewportEnter(): void {
   hasEnteredViewport = true;
+  // If the image is already loaded, nothing to do.
+  if (effectiveImageSrc.value || effectivePosterSrc.value) return;
   const src = pendingImageSrc.value ?? pendingPosterSrc.value;
   if (src) attemptDecode(src);
 }
@@ -311,26 +333,23 @@ onMounted(() => {
         hasEnteredViewport = true;
         onViewportEnter();
       } else {
-        // Card left viewport: clear decoded image src so WebKit can release
-        // decoded image data from memory. Prevents memory growth during scroll.
-        effectiveImageSrc.value = undefined;
-        effectivePosterSrc.value = undefined;
+        // Card left viewport: release the decode slot so other cards can use
+        // it, but keep the image visible so it doesn't go grey when scrolling
+        // back. The decoded image stays in the DOM; we just free the slot.
         releaseSlot();
       }
     },
-    { threshold: 0, rootMargin: '150px' },
+    { threshold: 0, rootMargin: '0px' },
   );
   if (containerRef.value) observer.observe(containerRef.value);
 });
 
 onUnmounted(() => {
+  unmounted = true;
   stopPreview();
   observer?.disconnect();
   observer = null;
-  if (decodeSlot) {
-    releaseDecodeSlot(false);
-    decodeSlot = false;
-  }
+  releaseSlot();
   if (openTimer !== undefined) window.clearTimeout(openTimer);
   if (popTimer !== undefined) window.clearTimeout(popTimer);
 });
@@ -477,20 +496,6 @@ function onPosterError(): void {
   posterFailed.value = true;
 }
 
-onMounted(() => {
-  if (typeof IntersectionObserver === 'undefined') {
-    isVisible.value = true;
-    return;
-  }
-  observer = new IntersectionObserver(
-    (entries) => {
-      isVisible.value = entries[0].isIntersecting;
-    },
-    { rootMargin: '200px', threshold: 0.01 },
-  );
-  if (containerRef.value) observer.observe(containerRef.value);
-});
-
 onUnmounted(() => {
   observer?.disconnect();
   if (openTimer !== undefined) window.clearTimeout(openTimer);
@@ -538,8 +543,11 @@ onUnmounted(() => {
   transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Shimmering skeleton shown until the thumbnail has loaded so the card keeps
-   a stable, pleasant sized square instead of a shrinking/flashing placeholder. */
+/* Static skeleton shown until the thumbnail has loaded so the card keeps a
+   stable, pleasant sized square instead of a shrinking/flashing placeholder.
+   Deliberately NOT animated: WebKitGTK cannot composite a moving gradient and
+   repaints the whole card every frame, which pegs a core and freezes the UI
+   while the grid is populated. */
 .media-card-shimmer {
   position: absolute;
   inset: 0;
@@ -549,22 +557,11 @@ onUnmounted(() => {
     rgba(var(--v-theme-primary), 0.06) 50%,
     transparent 70%
   );
-  background-size: 200% 100%;
-  animation: media-card-shimmer 1.5s ease-in-out infinite;
   transition: opacity 0.3s ease;
 }
 
 .media-card-shimmer.is-hidden {
   opacity: 0;
-}
-
-@keyframes media-card-shimmer {
-  0% {
-    background-position: 130% 0;
-  }
-  100% {
-    background-position: -30% 0;
-  }
 }
 
 .scrim-overlay {
@@ -616,7 +613,6 @@ onUnmounted(() => {
   border-radius: 50%;
   border: 2px solid white;
   background: rgba(0, 0, 0, 0.2);
-  backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -635,7 +631,6 @@ onUnmounted(() => {
   width: 32px;
   height: 32px;
   background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(8px);
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -655,7 +650,6 @@ onUnmounted(() => {
   font-weight: 700;
   color: white;
   background: color-mix(in srgb, rgb(var(--v-theme-error)) 90%, transparent);
-  backdrop-filter: blur(8px);
   border-radius: 9999px;
   padding: 3px 8px;
   z-index: 5;
@@ -677,7 +671,6 @@ onUnmounted(() => {
   font-weight: 700;
   color: white;
   background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(8px);
   border-radius: 9999px;
   padding: 3px 8px;
   z-index: 5;
@@ -691,7 +684,6 @@ onUnmounted(() => {
   height: 32px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.2);
-  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -750,7 +742,6 @@ onUnmounted(() => {
   height: 28px;
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(8px);
   opacity: 1;
   transform: none;
   z-index: 6;

@@ -54,6 +54,8 @@ const CALIBRATION_SAMPLE_SIZE: usize = 3;
 /// Thumbnail generation concurrency budget (decoders, not threads).
 /// Kept at 1 so warm-up never starves the UI thread during search/scroll.
 const THUMB_CONCURRENCY: usize = 1;
+/// How many missing thumbnails to attempt per batch.
+const THUMB_BATCH_SIZE: usize = 25;
 /// How long to pause after each batch so the pass yields to scans/AI indexing.
 const THUMB_BATCH_PACE_MS: u64 = 1000;
 /// Ms/photo below which a calibration sample is treated as noise (keeps the
@@ -123,6 +125,10 @@ async fn run_thumbnail_prep(app: &AppHandle) {
     let mut processed_total = 0usize;
     let mut last_logged_total = 0usize;
     let mut last_eta_emit = std::time::Instant::now();
+    // Files whose thumbnail could not be generated (corrupt, unsupported codec,
+    // unreadable path). They never leave the "missing" query, so without this
+    // set the warm-up would re-attempt the same batch forever.
+    let mut failed: std::collections::HashSet<String> = std::collections::HashSet::new();
     loop {
         // Yield while a manual scan is running so thumbnails never compete with
         // the discovery pass for disk/CPU. Re-checked every loop iteration.
@@ -131,48 +137,56 @@ async fn run_thumbnail_prep(app: &AppHandle) {
             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
             continue;
         }
-        let batch = Services::with_config_dir(cp.clone())
+        // Widen the query window to see past files that already failed, so a
+        // run of unsupported files at the front never starves the ones behind.
+        let fetch_limit = (THUMB_BATCH_SIZE + failed.len()) as i64;
+        let batch: Vec<(String, String)> = Services::with_config_dir(cp.clone())
             .maintenance()
-            .photos_missing_thumbnails(25)
-            .unwrap_or_default();
+            .photos_missing_thumbnails(fetch_limit)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|(id, _)| !failed.contains(id))
+            .take(THUMB_BATCH_SIZE)
+            .collect();
         if batch.is_empty() {
             break;
         }
         let mut handles = Vec::with_capacity(batch.len());
-        let mut batch_kinds = [0usize; 3];
-        for (_, location) in &batch {
-            batch_kinds[siegu_core::thumbnail::classify(location) as usize] += 1;
-        }
         for (id, location) in batch {
             let permit = Arc::clone(&semaphore);
             let cp_clone = cp.clone();
+            let kind = siegu_core::thumbnail::classify(&location) as usize;
             handles.push(tauri::async_runtime::spawn(async move {
                 let _permit = match permit.acquire_owned().await {
                     Ok(p) => p,
-                    Err(_) => return,
+                    Err(_) => return None,
                 };
                 tauri::async_runtime::spawn_blocking(move || {
-                    if let Some(thumb) = siegu_core::thumbnail::generate_thumbnail(&location) {
-                        let _ = Services::with_config_dir(cp_clone)
-                            .maintenance()
-                            .update_photo_thumbnail(&id, &thumb);
+                    match siegu_core::thumbnail::generate_thumbnail(&location) {
+                        Some(thumb) => {
+                            let _ = Services::with_config_dir(cp_clone)
+                                .maintenance()
+                                .update_photo_thumbnail(&id, &thumb);
+                            (id, kind, true)
+                        }
+                        None => (id, kind, false),
                     }
                 })
                 .await
-                .ok();
+                .ok()
             }));
         }
         for handle in handles {
-            let _ = handle.await;
+            if let Ok(Some((id, kind, ok))) = handle.await {
+                if !ok {
+                    failed.insert(id);
+                }
+                // Count every attempt as processed so the ETA still falls even
+                // when some files can never produce a thumbnail.
+                remaining_by_kind[kind] = remaining_by_kind[kind].saturating_sub(1);
+            }
         }
         processed_total += 1;
-
-        // Track per-kind progress from the batch actually processed so the ETA
-        // stays honest as the mix shifts (e.g. all HEIC first, then cheap
-        // stills) without re-querying the whole table every batch.
-        for (kind, count) in batch_kinds.iter().enumerate() {
-            remaining_by_kind[kind] = remaining_by_kind[kind].saturating_sub(*count);
-        }
 
         if last_eta_emit.elapsed().as_millis() >= 500 {
             last_eta_emit = std::time::Instant::now();

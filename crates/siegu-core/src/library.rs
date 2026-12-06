@@ -220,7 +220,7 @@ pub fn do_get_search_facets(db: &Database) -> SearchFacets {
             )
         })
         .collect();
-    let locations = db.get_location_groups(15);
+    let locations = db.get_location_groups_light(15);
     let tags = db
         .get_tag_counts(25)
         .into_iter()

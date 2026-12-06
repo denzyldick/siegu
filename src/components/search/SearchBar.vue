@@ -7,6 +7,7 @@ import { getFaceImageSrc, getMediaThumbnailSrc } from '@/composables/useMediaUti
 import { listFiles } from '@/services/tauri';
 import DateRangePicker from '@/components/search/DateRangePicker.vue';
 import BrandIcon from '@/components/search/BrandIcon.vue';
+import LazyThumbnail from '@/components/search/LazyThumbnail.vue';
 import PersonMatchControls from '@/components/search/PersonMatchControls.vue';
 import { brandMeta } from '@/components/search/brands';
 import type { FacetGroup, LocationGroup, PhotoTile } from '@/types/search';
@@ -41,11 +42,22 @@ const inlineLoading = ref(false);
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let fetchTimer: ReturnType<typeof setTimeout> | null = null;
 let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+let queryDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+let localQuery = ref(searchStore.query);
 
 const facets = computed(() => searchStore.facets);
 const stats = computed(() => facets.value?.stats ?? null);
 
-const q = computed(() => searchStore.query.trim().toLowerCase());
+const q = computed(() => localQuery.value.trim().toLowerCase());
+
+// Keep localQuery in sync when searchStore.query changes externally
+// (e.g. selectRecent, clearAll, runSearch) so the input reflects the store.
+watch(
+  () => searchStore.query,
+  (val) => {
+    localQuery.value = val;
+  },
+);
 
 function matches(value: string): boolean {
   return value.toLowerCase().includes(q.value);
@@ -242,6 +254,7 @@ function labelFromPaper(name: string): string {
 }
 
 function runSearch(): void {
+  searchStore.query = localQuery.value;
   const term = searchStore.query.trim();
   if (!term) return;
   searchStore.addRecentSearch(term);
@@ -285,7 +298,7 @@ function buildRule(): Record<string, unknown> {
     tag: tag ? tag.value : null,
     date_from: month ? `${month.value}-01` : dateRange ? dateRange[0] : null,
     date_to: month ? `${month.value}-31` : dateRange ? dateRange[1] : null,
-    query: searchStore.query.trim() || null,
+    query: localQuery.value.trim() || null,
     videos: searchStore.mediaFilters.videosOnly || null,
     favorite: searchStore.mediaFilters.favoritesOnly,
     has_faces: searchStore.mediaFilters.facesOnly,
@@ -366,6 +379,15 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
+function onQueryInput(event: Event): void {
+  const target = event.target as HTMLInputElement;
+  if (queryDebounceTimer) clearTimeout(queryDebounceTimer);
+  queryDebounceTimer = setTimeout(() => {
+    localQuery.value = target.value;
+    queryDebounceTimer = null;
+  }, 100);
+}
+
 function onDocumentClick(event: MouseEvent): void {
   if (!dropdownOpen.value) return;
   const target = event.target as Node;
@@ -387,7 +409,7 @@ watch(q, () => {
   searchTimer = setTimeout(() => {
     if (fetchTimer) clearTimeout(fetchTimer);
     fetchTimer = setTimeout(async () => {
-      const term = searchStore.query.trim();
+      const term = localQuery.value.trim();
       if (!term) {
         inlineResults.value = [];
         return;
@@ -420,6 +442,7 @@ onUnmounted(() => {
   window.removeEventListener('scroll', onScroll, true);
   if (searchTimer) clearTimeout(searchTimer);
   if (fetchTimer) clearTimeout(fetchTimer);
+  if (queryDebounceTimer) clearTimeout(queryDebounceTimer);
 });
 
 function iconForFilter(type: string): string {
@@ -443,14 +466,15 @@ function iconForFilter(type: string): string {
         >mdi-magnify</v-icon
       >
       <input
-        v-model="searchStore.query"
+        :value="localQuery"
         class="search-input"
         :placeholder="t('search.placeholder')"
         @focus="openDropdown"
+        @input="onQueryInput"
         @keydown="onKeydown"
       />
       <v-icon
-        v-if="searchStore.query || searchStore.hasFilters"
+        v-if="localQuery || searchStore.hasFilters"
         size="18"
         color="rgba(var(--v-theme-on-surface), 0.7)"
         class="cursor-pointer"
@@ -462,8 +486,13 @@ function iconForFilter(type: string): string {
 
     <Teleport to="body">
       <div v-if="dropdownOpen" class="search-dropdown" :style="dropdownStyle" @click.stop>
-        <div v-if="!facets" class="pa-6 d-flex justify-center">
-          <v-progress-circular indeterminate size="24" width="2" />
+        <div v-if="!facets" class="pa-6">
+          <!-- Static skeleton, deliberately not an animated spinner: WebKitGTK
+               cannot composite Vuetify's indeterminate SVG spinner and drops to
+               ~2 fps while it is on screen, which is the search freeze. -->
+          <div class="dropdown-skeleton" />
+          <div class="dropdown-skeleton dropdown-skeleton--short" />
+          <div class="dropdown-skeleton" />
         </div>
 
         <template v-else>
@@ -589,7 +618,7 @@ function iconForFilter(type: string): string {
                   class="best-card"
                   @click="searchStore.setAestheticsMin(0.6)"
                 >
-                  <v-img :src="tileSrc(photo)" cover class="best-img" />
+                  <LazyThumbnail v-if="tileSrc(photo)" :src="tileSrc(photo)" :alt="photo.location" :width="92" :height="122" class="best-img" />
                   <div class="best-badge" :title="t('search.best_shot')">
                     <v-icon size="12">mdi-star-four-points</v-icon>
                   </div>
@@ -620,7 +649,7 @@ function iconForFilter(type: string): string {
                   :title="t('search.videos_worth_watching')"
                   @click="toggleMedia('videos')"
                 >
-                  <v-img :src="tileSrc(video)" cover class="best-img" />
+                  <LazyThumbnail v-if="tileSrc(video)" :src="tileSrc(video)" :alt="video.location" :width="92" :height="122" class="best-img" />
                   <div class="best-badge">
                     <v-icon size="12">mdi-play</v-icon>
                   </div>
@@ -647,7 +676,7 @@ function iconForFilter(type: string): string {
                 >
                   <div class="face-avatar-wrap">
                     <v-avatar size="56" rounded="xl" class="face-avatar">
-                      <v-img v-if="faceSrc(person)" :src="faceSrc(person)" cover />
+                      <LazyThumbnail v-if="faceSrc(person)" :src="faceSrc(person)" :alt="person.name || 'person'" :width="56" :height="56" />
                       <v-icon v-else>mdi-account</v-icon>
                     </v-avatar>
                     <div v-if="!person.name" class="face-unnamed-badge">
@@ -674,7 +703,7 @@ function iconForFilter(type: string): string {
                   :class="{ 'facet-active': isActive('location', loc.name) }"
                   @click="selectLocation(loc.name)"
                 >
-                  <v-img v-if="locationSrc(loc)" :src="locationSrc(loc)" cover class="place-img" />
+                  <LazyThumbnail v-if="locationSrc(loc)" :src="locationSrc(loc)" :alt="loc.name" :width="150" :height="96" class="place-img" />
                   <div v-else class="place-img place-img--empty">
                     <v-icon size="22" color="rgba(255,255,255,0.7)">mdi-map-marker</v-icon>
                   </div>
@@ -770,7 +799,7 @@ function iconForFilter(type: string): string {
             <div class="discover-header">
               <div>
                 <div class="text-overline font-weight-black text-disabled mb-1">
-                  {{ t('search.results_for', { query: searchStore.query.trim() }) }}
+                  {{ t('search.results_for', { query: localQuery.trim() }) }}
                 </div>
               </div>
               <v-btn class="see-all-btn" @click="runSearch">
@@ -779,8 +808,10 @@ function iconForFilter(type: string): string {
               </v-btn>
             </div>
 
-            <div v-if="inlineLoading" class="pa-4 d-flex justify-center">
-              <v-progress-circular indeterminate size="20" width="2" />
+            <div v-if="inlineLoading" class="pa-4">
+              <!-- Static placeholder instead of an animated spinner (see the
+                   facets skeleton above for why). -->
+              <div class="dropdown-skeleton dropdown-skeleton--short" />
             </div>
 
             <div v-else-if="inlineResults.length" class="inline-grid">
@@ -811,7 +842,7 @@ function iconForFilter(type: string): string {
                 >
                   <div class="face-avatar-wrap">
                     <v-avatar size="48" rounded="xl" class="face-avatar">
-                      <v-img v-if="faceSrc(person)" :src="faceSrc(person)" cover />
+                      <LazyThumbnail v-if="faceSrc(person)" :src="faceSrc(person)" :alt="person.name || 'person'" :width="48" :height="48" />
                       <v-icon v-else>mdi-account</v-icon>
                     </v-avatar>
                     <div v-if="!person.name" class="face-unnamed-badge">
@@ -897,13 +928,13 @@ function iconForFilter(type: string): string {
               class="pa-3 text-center"
             >
               <div class="text-body-2 text-disabled">
-                {{ t('search.no_matches', { query: searchStore.query.trim() }) }}
+                {{ t('search.no_matches', { query: localQuery.trim() }) }}
               </div>
               <v-btn class="run-search-item mx-auto" @click="runSearch">
                 <v-icon size="18" class="mr-2" color="rgb(var(--v-theme-primary))"
                   >mdi-text-search</v-icon
                 >
-                {{ t('search.enter_to_search', { query: searchStore.query.trim() }) }}
+                {{ t('search.enter_to_search', { query: localQuery.trim() }) }}
               </v-btn>
             </div>
           </template>
@@ -1026,9 +1057,6 @@ function iconForFilter(type: string): string {
 .search-dropdown {
   background: rgb(var(--v-theme-surface));
   border-radius: 24px;
-  box-shadow:
-    0px 4px 4px 0px rgba(var(--v-shadow-color), 0.3),
-    0px 8px 12px 6px rgba(var(--v-shadow-color), 0.15);
   overflow-y: auto;
   max-height: min(76vh, 640px);
   padding: 10px 0;
@@ -1039,6 +1067,17 @@ function iconForFilter(type: string): string {
   border: none;
   -webkit-appearance: none;
   appearance: none;
+}
+
+.dropdown-skeleton {
+  height: 14px;
+  border-radius: 7px;
+  margin: 10px 0;
+  background: rgba(var(--v-theme-on-surface), 0.08);
+}
+
+.dropdown-skeleton--short {
+  width: 55%;
 }
 
 .discover-header {
@@ -1241,7 +1280,6 @@ function iconForFilter(type: string): string {
   font-weight: 700;
   color: #fff;
   background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(6px);
   border-radius: 9999px;
   padding: 2px 7px;
 }
@@ -1324,11 +1362,6 @@ function iconForFilter(type: string): string {
 
 .chip-cloud::-webkit-scrollbar {
   display: none;
-}
-
-.edge-scroll {
-  -webkit-mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
-  mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
 }
 
 .cloud-chip {
@@ -1441,10 +1474,6 @@ function iconForFilter(type: string): string {
   white-space: nowrap;
   overflow: hidden;
   background: rgba(var(--v-theme-surface-variant), 0.3);
-  /* WebKitGTK: isolate rendering to prevent freeze */
-  content-visibility: auto;
-  contain-intrinsic-size: 84px 84px;
-  contain: layout style paint;
 }
 
 .see-all-btn {

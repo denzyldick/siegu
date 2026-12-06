@@ -5,6 +5,8 @@ import { acquireDecodeSlot, releaseDecodeSlot } from '@/composables/useDecodeQue
 const props = defineProps<{
   src: string;
   alt?: string;
+  width?: number;
+  height?: number;
 }>();
 
 const emit = defineEmits<{
@@ -17,30 +19,40 @@ const loaded = ref(false);
 const errored = ref(false);
 let observer: IntersectionObserver | null = null;
 let decodeSlot = false;
+let queued = false; // true while waiting for a decode slot
+let holding = false; // true between acquireDecodeSlot() and load/error
 
-// Only ONE image decodes at a time globally. Cards request a decode slot when
+// Only TWO images decode at a time globally. Cards request a decode slot when
 // they enter the viewport; the slot is released on load/error so the next
 // queued card can go. This prevents WebKitGTK from freezing when a batch of
 // thumbnails decodes simultaneously.
 async function loadSrc(src: string): Promise<void> {
-  if (loaded.value || errored.value || !img.value) return;
+  if (loaded.value || errored.value || !img.value || decodeSlot || queued) return;
+  queued = true;
   await acquireDecodeSlot();
+  queued = false;
+  holding = true;
+  // The element may have unmounted (or a newer src may have arrived) while we
+  // waited in the queue. Release the slot instead of leaking it.
+  if (!img.value || loaded.value || errored.value) {
+    releaseSlot();
+    return;
+  }
   decodeSlot = true;
   img.value.src = src;
 }
 
 function releaseSlot(): void {
-  if (decodeSlot) {
+  if (holding || decodeSlot) {
     releaseDecodeSlot(false);
+    holding = false;
     decodeSlot = false;
   }
 }
 
 onMounted(() => {
   if (!img.value || typeof IntersectionObserver === 'undefined') {
-    if (img.value) {
-      img.value.src = props.src;
-    }
+    void loadSrc(props.src);
     return;
   }
   observer = new IntersectionObserver(
@@ -48,7 +60,7 @@ onMounted(() => {
       const entry = entries[0];
       if (!entry) return;
       if (entry.isIntersecting) {
-        loadSrc(props.src).catch(() => {});
+        void loadSrc(props.src);
         observer?.disconnect();
         observer = null;
       }
@@ -74,8 +86,9 @@ watch(
     errored.value = false;
     releaseSlot();
     if (img.value && newSrc) {
-      img.value.src = newSrc;
-      // Decode will be triggered by load event or the next viewport enter.
+      // Route the new src through the shared queue instead of assigning
+      // img.src directly, which bypassed the decode limiter.
+      void loadSrc(newSrc);
     }
   },
 );
@@ -87,10 +100,14 @@ watch(
     :alt="alt"
     class="lazy-thumb"
     :class="{ 'is-loaded': loaded, 'has-error': errored }"
+    :style="{
+      width: props.width ? `${props.width}px` : '',
+      height: props.height ? `${props.height}px` : '',
+    }"
     @load="() => { loaded.value = true; releaseSlot(); emit('load'); }"
     @error="() => { errored.value = true; releaseSlot(); emit('error'); }"
-    width="100"
-    height="100"
+    :width="props.width ?? 100"
+    :height="props.height ?? 100"
     loading="lazy"
     decoding="async"
   />
@@ -98,8 +115,6 @@ watch(
 
 <style scoped>
 .lazy-thumb {
-  width: 100px;
-  height: 100px;
   object-fit: cover;
   background: rgba(var(--v-theme-surface-variant), 0.3);
   border-radius: 8px;
