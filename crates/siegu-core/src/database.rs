@@ -1265,6 +1265,12 @@ fn migration_v1(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
             INSERT INTO fts_transcript(fts_transcript, rowid, text) VALUES ('delete', old.rowid, old.text);
             INSERT INTO fts_transcript(rowid, text) VALUES (new.rowid, new.text);
         END;
+
+        -- Backfill existing rows into the external-content FTS5 indexes so
+        -- pre-upgrade photos are immediately searchable via MATCH.
+        INSERT INTO fts_caption(fts_caption) VALUES('rebuild');
+        INSERT INTO fts_ocr(fts_ocr) VALUES('rebuild');
+        INSERT INTO fts_transcript(fts_transcript) VALUES('rebuild');
         "#
     );
     conn.execute_batch(&ddl)?;
@@ -1277,7 +1283,9 @@ fn migration_v1(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
 
 /// Migration 2: index the remaining searchable text — tag/object names, place
 /// names and person names — so free-text search no longer has to LIKE-scan the
-/// dictionary tables for every photo.
+/// dictionary tables for every photo. Also ensures the external-content FTS5
+/// tables created in migration v1 are populated with existing rows, since the
+/// original v1 migration created them empty.
 fn migration_v2(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
     conn.execute_batch(
         r#"
@@ -1285,10 +1293,23 @@ fn migration_v2(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
         CREATE VIRTUAL TABLE IF NOT EXISTS fts_place USING fts5(name, content='place', content_rowid='id', tokenize='porter');
         CREATE VIRTUAL TABLE IF NOT EXISTS fts_person USING fts5(name, person_id UNINDEXED, tokenize='porter');
 
+        -- Ensure external-content FTS5 tables from migration v1 exist
+        -- (they may have been dropped or never created on very old DBs).
+        CREATE VIRTUAL TABLE IF NOT EXISTS fts_caption USING fts5(caption, content='photo', content_rowid='rowid', tokenize='porter');
+        CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr USING fts5(text, content='ocr', content_rowid='rowid', tokenize='porter');
+        CREATE VIRTUAL TABLE IF NOT EXISTS fts_transcript USING fts5(text, content='transcript', content_rowid='rowid', tokenize='porter');
+
         INSERT INTO fts_tag(fts_tag) VALUES('rebuild');
         INSERT INTO fts_place(fts_place) VALUES('rebuild');
         DELETE FROM fts_person;
         INSERT INTO fts_person(rowid, name, person_id) SELECT rowid, COALESCE(name, ''), id FROM people;
+
+        -- Backfill external-content FTS5 indexes created in migration v1 so
+        -- databases upgraded from v1 have their existing captions, OCR and
+        -- transcripts searchable via MATCH.
+        INSERT INTO fts_caption(fts_caption) VALUES('rebuild');
+        INSERT INTO fts_ocr(fts_ocr) VALUES('rebuild');
+        INSERT INTO fts_transcript(fts_transcript) VALUES('rebuild');
 
         CREATE TRIGGER IF NOT EXISTS fts_tag_ai AFTER INSERT ON tag BEGIN
             INSERT INTO fts_tag(rowid, name) VALUES (new.id, new.name);
@@ -6685,6 +6706,86 @@ mod tests {
         ] {
             let count: i64 = db.connection.query_row(sql, [], |r| r.get(0)).unwrap();
             assert!(count > 0, "migration did not backfill {label} index");
+        }
+    }
+
+    #[test]
+    fn test_migration_v1_backfills_external_content_fts() {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("siegu_test_v1_{}_{}", std::process::id(), id));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let db = Database::new(&dir.display().to_string());
+
+        // Insert source rows directly into content tables (simulating a
+        // pre-FTS database where rows were added before FTS indexes existed).
+        db.connection
+            .execute(
+                "INSERT INTO photo (id, location, caption, created) VALUES ('p1', '/a/img.jpg', 'sunset at the beach', '2026-01-01')",
+                (),
+            )
+            .unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO ocr (photo_id, n, text) VALUES ('p1', 0, 'VACATION PHOTOS 2026')",
+                (),
+            )
+            .unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO transcript (photo_id, text) VALUES ('p1', 'a video about beaches')",
+                (),
+            )
+            .unwrap();
+
+        // Simulate a v1 database: drop the external-content FTS5 tables and
+        // their triggers, then roll user_version back to 1. On reopen,
+        // migration v2 recreates them and runs 'rebuild' to backfill.
+        db.connection
+            .execute_batch(
+                r#"
+            DROP TRIGGER IF EXISTS fts_caption_ai;
+            DROP TRIGGER IF EXISTS fts_caption_ad;
+            DROP TRIGGER IF EXISTS fts_caption_au;
+            DROP TRIGGER IF EXISTS fts_ocr_ai;
+            DROP TRIGGER IF EXISTS fts_ocr_ad;
+            DROP TRIGGER IF EXISTS fts_ocr_au;
+            DROP TRIGGER IF EXISTS fts_transcript_ai;
+            DROP TRIGGER IF EXISTS fts_transcript_ad;
+            DROP TRIGGER IF EXISTS fts_transcript_au;
+            DROP TABLE IF EXISTS fts_caption;
+            DROP TABLE IF EXISTS fts_ocr;
+            DROP TABLE IF EXISTS fts_transcript;
+            PRAGMA user_version = 1;
+            "#,
+            )
+            .unwrap();
+        drop(db);
+
+        // Reopen: migration v2 runs, recreating fts_caption/fts_ocr/fts_transcript
+        // and backfilling them from the content tables.
+        let db = Database::new(&dir.display().to_string());
+        let version: i64 = db
+            .connection
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, DB_SCHEMA_VERSION as i64);
+        for (sql, label) in [
+            (
+                "SELECT COUNT(*) FROM fts_caption WHERE fts_caption MATCH 'sunset'",
+                "caption",
+            ),
+            (
+                "SELECT COUNT(*) FROM fts_ocr WHERE fts_ocr MATCH 'vacation'",
+                "ocr",
+            ),
+            (
+                "SELECT COUNT(*) FROM fts_transcript WHERE fts_transcript MATCH 'beaches'",
+                "transcript",
+            ),
+        ] {
+            let count: i64 = db.connection.query_row(sql, [], |r| r.get(0)).unwrap();
+            assert!(count > 0, "migration v2 did not backfill {label} index");
         }
     }
 
