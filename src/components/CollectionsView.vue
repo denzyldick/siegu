@@ -215,13 +215,11 @@
         >
           <div class="tile-preview">
             <img
-              v-if="tileSrcVal(item)"
               :src="tileSrcVal(item)"
               :alt="item.name"
-              loading="lazy"
               class="tile-cover-img"
             />
-            <div v-else class="tile-cover-placeholder d-flex align-center justify-center">
+            <div v-if="!tileSrcVal(item)" class="tile-cover-placeholder d-flex align-center justify-center">
               <v-icon size="44" color="rgba(var(--v-theme-on-surface), 0.25)">{{
                 itemIcon(item)
               }}</v-icon>
