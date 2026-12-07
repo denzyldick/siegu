@@ -7,7 +7,7 @@
   <meta name="description" content="Your photos, on your machine, with AI that never phones home. Siegu is a private, local-first photo library with on-device search, syncing and sharing. Nothing is uploaded." />
   <script>
     // Apply the saved theme before first paint to avoid a flash of the wrong
-    // palette. Mirrors applyTheme() in js/main.js?v=mxd8jcyh (light | dark | system).
+    // palette. Mirrors applyTheme() in js/main.js?v=mxdaeoj5 (light | dark | system).
     (function () {
       try {
         var v = localStorage.getItem('siegu_theme');
@@ -290,14 +290,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="css/styles.css?v=mxd8jcyh" />
+  <link rel="stylesheet" href="css/styles.css?v=mxdaeoj5" />
 
   <!--
     MARKETING / TRACKER HOOK
     Drop vendor scripts (Plausible, Fathom, GA, Meta Pixel, Hotjar, …) here.
     Each snippet can live in its own file under /trackers/*.js and be included
     with a <script src> tag, or added inline below. They load only after the
-    cookie-consent banner has been accepted (see js/main.js?v=mxd8jcyh `trackersOn`).
+    cookie-consent banner has been accepted (see js/main.js?v=mxdaeoj5 `trackersOn`).
   -->
 </head>
 <body>
@@ -312,12 +312,12 @@
     <div class="container header-inner">
       <a href="#top" class="brand"><img src="logo.png" alt="siegu" /><span>siegu</span></a>
       <nav class="nav" aria-label="Primary">
-        <a href="index.html#features" data-i18n="nav.features">Features</a>
-        <a href="pricing.html" aria-current="page" data-i18n="nav.pricing">Pricing</a>
-        <a href="faq.html" data-i18n="nav.faq">FAQ</a>
-        <a href="docs.html" data-i18n="nav.docs">Docs</a>
-        <a href="download.html" data-i18n="nav.download">Download</a>
-        <a href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="nav.demo">Live demo</a>
+        <a href="index.html#features" data-i18n="nav.features"><span class="nav-icon">🔥</span><span>Features</span></a>
+        <a href="pricing.html" aria-current="page" data-i18n="nav.pricing"><span class="nav-icon">💰</span><span>Pricing</span></a>
+        <a href="faq.html" data-i18n="nav.faq"><span class="nav-icon">❓</span><span>FAQ</span></a>
+        <a href="docs.html" data-i18n="nav.docs"><span class="nav-icon">📚</span><span>Docs</span></a>
+        <a href="download.html" data-i18n="nav.download"><span class="nav-icon">⬇️</span><span>Download</span></a>
+        <a href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="nav.demo"><span class="nav-icon">🖥️</span><span>Live demo</span></a>
       </nav>
       <div class="header-actions">
         <button class="search-trigger" id="searchTrigger" type="button" aria-label="Search (Ctrl+K)" data-i18n-aria="search.trigger_label">
@@ -341,12 +341,12 @@
   <div id="navOverlay" class="nav-overlay" aria-hidden="true">
     <button class="nav-close" type="button" aria-label="Close menu">✕</button>
     <nav class="nav" aria-label="Primary">
-      <a href="index.html#features" data-i18n="nav.features">Features</a>
-      <a href="pricing.html" aria-current="page" data-i18n="nav.pricing">Pricing</a>
-      <a href="faq.html" data-i18n="nav.faq">FAQ</a>
-      <a href="docs.html" data-i18n="nav.docs">Docs</a>
-      <a href="download.html" data-i18n="nav.download">Download</a>
-      <a href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="nav.demo">Live demo</a>
+      <a href="index.html#features" data-i18n="nav.features"><span class="nav-icon">🔥</span><span>Features</span></a>
+      <a href="pricing.html" aria-current="page" data-i18n="nav.pricing"><span class="nav-icon">💰</span><span>Pricing</span></a>
+      <a href="faq.html" data-i18n="nav.faq"><span class="nav-icon">❓</span><span>FAQ</span></a>
+      <a href="docs.html" data-i18n="nav.docs"><span class="nav-icon">📚</span><span>Docs</span></a>
+      <a href="download.html" data-i18n="nav.download"><span class="nav-icon">⬇️</span><span>Download</span></a>
+      <a href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="nav.demo"><span class="nav-icon">🖥️</span><span>Live demo</span></a>
     </nav>
   </div>
 
@@ -355,6 +355,7 @@
     <!-- Hero -->
     <section class="hero" id="top">
       <div class="hero-bg" id="heroBg"></div>
+      <div class="hero-overlay" id="heroOverlay"></div>
       <video class="hero-video" autoplay muted loop playsinline preload="metadata" poster="video/video-cover.jpg" aria-hidden="true">
         <source src="video/siegu-intro.mp4" type="video/mp4" />
       </video>
@@ -393,7 +394,7 @@
       </div>
       <div class="container">
         <div class="pricing-grid" id="pricingGrid">
-          <!-- Plan cards injected by js/main.js?v=mxd8jcyh -->
+          <!-- Plan cards injected by js/main.js?v=mxdaeoj5 -->
         <div class="plan ">
           
           <p class="plan-name">Free</p>
@@ -828,6 +829,6 @@
     </div>
   </div>
 
-  <script src="js/main.js?v=mxd8jcyh"></script>
+  <script src="js/main.js?v=mxdaeoj5"></script>
 </body>
 </html>
