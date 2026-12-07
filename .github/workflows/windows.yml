@@ -14,9 +14,11 @@ permissions:
 
 env:
   RUST_BACKTRACE: 1
-  # Tell ort-sys to build ONNX Runtime with static CRT (/MT) to match
-  # Rust's default on Windows MSVC, avoiding LNK2038 CRT mismatches.
-  ORT_STATIC_RUNTIME: "1"
+  # ONNX Runtime (ort-sys) prebuilt Windows binaries use dynamic CRT (/MD),
+  # while CEF and Rust default to static CRT (/MT). Tell Rust to use dynamic
+  # CRT to match ONNX Runtime, and ignore the CRT mismatch linker warning
+  # since CEF's public ABI doesn't expose CRT-dependent symbols.
+  RUSTFLAGS: "-C target-feature=-crt-static -C link-arg=/IGNORE:4098"
 
 jobs:
   ci:
