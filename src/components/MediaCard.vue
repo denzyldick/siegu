@@ -564,11 +564,11 @@ onUnmounted(() => {
 }
 
 .media-card-container:hover .scrim-overlay {
-  opacity: 1;
+  opacity: 0;
 }
 
 .media-card-container:hover .media-card-img {
-  transform: scale(1.08);
+  transform: scale(1.02);
 }
 
 .media-card-container:active {

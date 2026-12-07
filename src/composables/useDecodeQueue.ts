@@ -14,15 +14,13 @@
  * texture uploads over time and gives the compositor breathing room.
  */
 let running = 0;
-const MAX_CONCURRENT = 3;
+const MAX_CONCURRENT = 8;
 const queue: Array<{ resolve: (ok: boolean) => void }> = [];
 
-// Minimum ms between granting decode slots. When a results grid mounts many
-// cards at once, we space texture uploads so WebKitGTK's GPU compositor in
-// Mesa gallium isn't overwhelmed (observed as a WebKitWebProcess SIGABRT on
-// results pages). 100 ms keeps the grid responsive while spreading texture
-// uploads over time.
-const DECODE_INTERVAL_MS = 100;
+// Minimum ms between granting decode slots. Spaced slightly to avoid
+// GPU texture upload bursts, but fast enough that a grid of cards
+// decodes in well under a second.
+const DECODE_INTERVAL_MS = 30;
 let lastGrantTime = 0;
 
 function tryGrantNext(): void {
