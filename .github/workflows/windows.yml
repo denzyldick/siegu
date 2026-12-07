@@ -14,10 +14,9 @@ permissions:
 
 env:
   RUST_BACKTRACE: 1
-  # ONNX Runtime (ort-sys) on Windows is built with dynamic CRT (/MD).
-  # Match it so the linker doesn't complain about MT_StaticRelease vs
-  # MD_DynamicRelease mismatches.
-  RUSTFLAGS: "-C link-arg=/MD"
+  # Tell ort-sys to build ONNX Runtime with static CRT (/MT) to match
+  # Rust's default on Windows MSVC, avoiding LNK2038 CRT mismatches.
+  ORT_STATIC_RUNTIME: "1"
 
 jobs:
   ci:
