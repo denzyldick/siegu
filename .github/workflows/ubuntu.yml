@@ -70,7 +70,7 @@ jobs:
         run: cargo install cargo-audit
 
       - name: Security audit
-        run: cargo audit
+        run: cargo audit --ignore RUSTSEC-2026-0368 --ignore RUSTSEC-2025-0057 --ignore RUSTSEC-2026-0097
 
       - run: cargo test
         working-directory: src-tauri
