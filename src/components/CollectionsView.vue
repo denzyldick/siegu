@@ -97,13 +97,11 @@
                 <div class="tile-mosaic">
                   <template v-for="(mosaicItem, i) in section.items.slice(0, 4)" :key="i">
                     <img
-                      v-if="tileSrcVal(mosaicItem)"
                       :src="tileSrcVal(mosaicItem)"
                       :alt="mosaicItem.name"
-                      loading="lazy"
                       class="mosaic-img"
                     />
-                    <div v-else class="mosaic-placeholder d-flex align-center justify-center">
+                    <div v-if="!tileSrcVal(mosaicItem)" class="mosaic-placeholder d-flex align-center justify-center">
                       <v-icon size="24" color="rgba(var(--v-theme-on-surface), 0.25)">{{
                         tileIcon(section.id)
                       }}</v-icon>
@@ -113,13 +111,11 @@
               </template>
               <template v-else-if="section.items.length > 0">
                 <img
-                  v-if="tileSrcVal(section.items[0])"
                   :src="tileSrcVal(section.items[0])"
                   :alt="section.items[0].name"
-                  loading="lazy"
                   class="tile-cover-img"
                 />
-                <div v-else class="tile-cover-placeholder d-flex align-center justify-center">
+                <div v-if="!tileSrcVal(section.items[0])" class="tile-cover-placeholder d-flex align-center justify-center">
                   <v-icon size="44" color="rgba(var(--v-theme-on-surface), 0.25)">{{
                     tileIcon(section.id)
                   }}</v-icon>
