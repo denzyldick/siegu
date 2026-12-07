@@ -106,6 +106,7 @@ img { max-width: 100%; display: block; }
 .brand img { width: 32px; height: 32px; object-fit: contain; border-radius: 7px; }
 .nav { display: flex; align-items: center; gap: 26px; }
 .nav a { font-size: 14.5px; font-weight: 600; color: var(--text-2); }
+.nav .nav-icon { display: none; }
 .nav a:hover { color: var(--text); }
 .nav a.is-active { color: var(--text); }
 .header-actions { display: flex; align-items: center; gap: 14px; }
@@ -136,7 +137,8 @@ img { max-width: 100%; display: block; }
 }
 .nav-overlay.open { opacity: 1; pointer-events: auto; }
 .nav-overlay .nav { flex-direction: column; gap: 22px; }
-.nav-overlay .nav a { font-size: 22px; font-weight: 800; }
+.nav-overlay .nav a { font-size: 22px; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+.nav-overlay .nav .nav-icon { font-size: 24px; flex: none; }
 .nav-overlay .nav-close {
   position: absolute; top: 16px; right: 16px; width: 40px; height: 40px;
   border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
@@ -297,6 +299,8 @@ img { max-width: 100%; display: block; }
   background: #0b0d13;
 }
 .hero-bg { position: absolute; inset: 0; z-index: 0; }
+/* Dark scrim so white hero text stays readable over bright video/slides. */
+.hero-overlay { position: absolute; inset: 0; z-index: 2; background: #000; opacity: .45; }
 .hero-video {
   display: block; width: 100%; height: auto;
   max-height: 62vh; object-fit: cover; object-position: center;
@@ -772,6 +776,7 @@ img { max-width: 100%; display: block; }
   .section { padding: 68px 0; }
   /* single-column feature cards get a bit more breathing room on tablets */
   .feature { padding: 30px 24px; }
+  .nav .nav-icon { display: inline-block; }
 }
 @media (max-width: 640px) {
   .feature { padding: 26px 22px; }
