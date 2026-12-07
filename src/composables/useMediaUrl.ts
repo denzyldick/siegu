@@ -1,4 +1,5 @@
 import { ref, watch, type Ref } from 'vue';
+import { convertFileSrc } from '@tauri-apps/api/core';
 import { getMediaServerPort } from '@/services/tauri';
 import { isVideoFile } from '@/types/media';
 import { resolveBackendMedia } from '@/services/backend/mediaRegistry';
@@ -124,6 +125,17 @@ export function useMediaUrl() {
     await ensurePort();
     const location = item.location;
     if (!location) return null;
+    // Tauri desktop: media server port may be 0 (not running). Fall back to
+    // convertFileSrc so local file paths load directly via asset:// URL.
+    if (!sharedPort.value) {
+      try {
+        const url = convertFileSrc(location);
+        cacheSet(item, kind, url);
+        return url;
+      } catch {
+        return null;
+      }
+    }
     const url = (kind === 'thumb' ? thumbUrl(location) : imageUrl(location)) ?? null;
     if (url) cacheSet(item, kind, url);
     return url;
@@ -131,6 +143,14 @@ export function useMediaUrl() {
 
   function thumbSrc(item: MediaItem | null | undefined): Promise<string | null> {
     return mediaSrc(item as MediaItem, 'thumb');
+  }
+
+  // Pre-resolve URLs for a batch of media items so they're cached and ready
+  // when the corresponding MediaCard mounts. Call this when scrolling near
+  // the bottom of the grid so thumbnails are already loaded by the time
+  // they become visible.
+  async function prefetchUrls(items: MediaItem[], kind: MediaKind): Promise<void> {
+    await Promise.all(items.map((item) => mediaSrc(item, kind)));
   }
 
   function originalSrc(item: MediaItem | null | undefined): Promise<string | null> {
@@ -173,5 +193,6 @@ export function useMediaUrl() {
     originalSrc,
     videoSrc,
     mediaSrcRef,
+    prefetchUrls,
   };
 }

@@ -406,14 +406,14 @@
         {{ $t('albums.reorder_hint') }}
       </div>
 
-      <DynamicScroller
-        v-if="displayItems.length > 0 && useVirtualScroller"
-        class="animate-fade-in"
-        :items="virtualItems"
-        :min-item-size="240"
-        key-field="key"
-        page-mode
-        v-slot="{ item, active }"
+      <div v-if="displayItems.length > 0 && useVirtualScroller">
+        <DynamicScroller
+          class="animate-fade-in"
+          :items="virtualItems"
+          :min-item-size="240"
+          key-field="key"
+          page-mode
+          v-slot="{ item, active }"
       >
         <DynamicScrollerItem :item="item" :active="active">
           <div
@@ -444,6 +444,8 @@
           </div>
         </DynamicScrollerItem>
       </DynamicScroller>
+      <div ref="prefetchSentinel" style="height: 1px;"></div>
+      </div>
 
       <div
         v-else
@@ -472,6 +474,7 @@
           />
         </div>
       </div>
+      <div ref="prefetchSentinel" style="height: 1px;"></div>
 
       <div
         v-if="!searching && items.length === 0 && !loadingContents"
@@ -858,7 +861,7 @@ const { t } = useI18n();
 const albumsStore = useAlbumsStore();
 const searchStore = useSearchStore();
 const uiStore = useUiStore();
-const { mediaSrcRef } = useMediaUrl();
+const { mediaSrcRef, prefetchUrls } = useMediaUrl();
 const {
   people,
   unnamedFaces,
@@ -982,6 +985,7 @@ const activeFace = ref<Person | null>(null);
 const activePerson = ref<Person | null>(null);
 const activeCluster = ref<Person | null>(null);
 const clusterFaces = ref<UnnamedFace[]>([]);
+const prefetchSentinel = ref<HTMLDivElement | null>(null);
 const hasPeopleSection = computed(() => sections.value.some((s) => s.id === 'people'));
 const showPeopleManageFallback = computed(
   () => !hasPeopleSection.value && (unnamedFaces.value.length > 0 || indexingCount.value > 0),
@@ -1648,6 +1652,25 @@ onMounted(async () => {
   void listen('album-share-viewed', () => {
     void albumsStore.loadSections();
   });
+
+  // Prefetch thumbnail URLs for upcoming cards as the user scrolls near the
+  // bottom of the grid, so thumbnails are already resolved when vue-virtual-scroller
+  // mounts them.
+  if (prefetchSentinel.value) {
+    const prefetchObserver = new IntersectionObserver(
+      async (entries) => {
+        const entry = entries[0];
+        if (!entry || !entry.isIntersecting) return;
+        const start = displayItems.value.length;
+        const batch = displayItems.value.slice(start, start + 10);
+        if (batch.length > 0) {
+          await prefetchUrls(batch, 'thumb');
+        }
+      },
+      { threshold: 0, rootMargin: '1500px' },
+    );
+    prefetchObserver.observe(prefetchSentinel.value);
+  }
 });
 
 onUnmounted(() => {

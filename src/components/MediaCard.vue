@@ -336,7 +336,7 @@ onMounted(() => {
         releaseSlot();
       }
     },
-    { threshold: 0, rootMargin: '0px' },
+    { threshold: 0, rootMargin: '1500px' },
   );
   if (containerRef.value) observer.observe(containerRef.value);
 });
