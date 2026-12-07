@@ -7,7 +7,7 @@
   <meta name="description" content="Your photos, on your machine, with AI that never phones home. Siegu is a private, local-first photo library with on-device search, syncing and sharing. Nothing is uploaded." />
   <script>
     // Apply the saved theme before first paint to avoid a flash of the wrong
-    // palette. Mirrors applyTheme() in js/main.js?v=mxd7yo3f (light | dark | system).
+    // palette. Mirrors applyTheme() in js/main.js?v=mxd8jcyh (light | dark | system).
     (function () {
       try {
         var v = localStorage.getItem('siegu_theme');
@@ -290,14 +290,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="css/styles.css?v=mxd7yo3f" />
+  <link rel="stylesheet" href="css/styles.css?v=mxd8jcyh" />
 
   <!--
     MARKETING / TRACKER HOOK
     Drop vendor scripts (Plausible, Fathom, GA, Meta Pixel, Hotjar, …) here.
     Each snippet can live in its own file under /trackers/*.js and be included
     with a <script src> tag, or added inline below. They load only after the
-    cookie-consent banner has been accepted (see js/main.js?v=mxd7yo3f `trackersOn`).
+    cookie-consent banner has been accepted (see js/main.js?v=mxd8jcyh `trackersOn`).
   -->
 </head>
 <body>
@@ -354,10 +354,24 @@
     <h1 class="sr-only">Siegu — your photos, on your machine, with AI that never phones home. A private, local-first photo library with on-device search.</h1>
     <!-- Hero -->
     <section class="hero" id="top">
+      <div class="hero-bg" id="heroBg"></div>
       <video class="hero-video" autoplay muted loop playsinline preload="metadata" poster="video/video-cover.jpg" aria-hidden="true">
         <source src="video/siegu-intro.mp4" type="video/mp4" />
       </video>
-      </section>
+      <div class="hero-content">
+        <span class="hero-badge"><span class="dot" aria-hidden="true"></span> Private by design</span>
+        <h1>Your photos, on your machine.<br><span class="dim">AI that never phones home.</span></h1>
+        <p class="sub">A private, local-first photo library with on-device search, sync and sharing. Nothing is uploaded — ever.</p>
+        <div class="hero-cta">
+          <a class="btn btn-ink btn-lg btn-hero-pulse" href="#" data-track="cta_get_started" data-i18n="cta.button">Get siegu free</a>
+          <a class="btn btn-ghost btn-lg" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="cta.demo">Try the live demo</a>
+        </div>
+        <p class="hero-note">Runs on Windows, macOS, Linux and Android. Fully open source (MIT).</p>
+        <p class="hero-trust">MIT-licensed · <a href="https://github.com/denzyldick/siegu" target="_blank" rel="noopener">View on GitHub</a></p>
+      </div>
+      <div class="hero-dots" id="carouselDots" aria-label="Hero slides"></div>
+      <span class="sr-only" id="heroSlideAnnouncer" aria-live="polite"></span>
+    </section>
 
     <!-- Pricing (payment cards) -->
     <section class="section" id="pricing">
@@ -379,7 +393,7 @@
       </div>
       <div class="container">
         <div class="pricing-grid" id="pricingGrid">
-          <!-- Plan cards injected by js/main.js?v=mxd7yo3f -->
+          <!-- Plan cards injected by js/main.js?v=mxd8jcyh -->
         <div class="plan ">
           
           <p class="plan-name">Free</p>
@@ -814,6 +828,6 @@
     </div>
   </div>
 
-  <script src="js/main.js?v=mxd7yo3f"></script>
+  <script src="js/main.js?v=mxd8jcyh"></script>
 </body>
 </html>
