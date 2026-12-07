@@ -62,10 +62,7 @@ impl Default for ShutdownState {
 }
 
 #[cfg(desktop)]
-use tauri::{
-    menu::{Menu, MenuItem},
-    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-};
+use tauri::{};
 
 /// Best-effort config dir resolution for the panic hook (no AppHandle available there).
 pub(crate) fn config_dir_fallback() -> Option<std::path::PathBuf> {
@@ -127,6 +124,16 @@ pub fn run() {
     }));
 
     let builder = tauri::Builder::default();
+
+    // Desktop ships Chromium (CEF); mobile keeps the system webview (wry).
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let builder = builder.runtime(
+        tauri_runtime_cef::Cef::default()
+            // A photo manager has no use for spellcheck squiggles in search fields.
+            .profile_preference("spellcheck.enabled", false),
+    );
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let builder = builder.runtime(tauri_runtime_wry::Wry::default());
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -145,7 +152,6 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(wallpaper_plugin::init())
         .plugin(mdns_plugin::init())
@@ -160,61 +166,8 @@ pub fn run() {
 
             #[cfg(desktop)]
             {
-                let show_i = MenuItem::with_id(app, "show", "Show Window", true, None::<&str>)?;
-                let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-                let menu = Menu::with_items(app, &[&show_i, &quit_i])?;
-
-                let _tray = TrayIconBuilder::new()
-                    .menu(&menu)
-                    .icon(
-                        app.default_window_icon()
-                            .ok_or("default window icon missing")?
-                            .clone(),
-                    )
-                    .on_menu_event(|app, event| match event.id.as_ref() {
-                        "quit" => {
-                            if let Some(state) = app.try_state::<ShutdownState>() {
-                                state.coordinator.signal();
-                            }
-                            app.exit(0);
-                        }
-                        "show" => {
-                            if let Some(window) = app.get_webview_window("main") {
-                                let _ = window.show();
-                                let _ = window.set_focus();
-                            }
-                        }
-                        _ => {}
-                    })
-                    .on_tray_icon_event(|tray, event| {
-                        if let TrayIconEvent::Click {
-                            button: MouseButton::Left,
-                            button_state: MouseButtonState::Up,
-                            ..
-                        } = event
-                        {
-                            let app = tray.app_handle();
-                            if let Some(window) = app.get_webview_window("main") {
-                                let _ = window.show();
-                                let _ = window.set_focus();
-                            }
-                        }
-                    })
-                    .build(app)?;
-
-                #[cfg(target_os = "linux")]
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.with_webview(|webview| {
-                        use webkit2gtk::{WebContextExt, WebViewExt};
-                        let wv = webview.inner();
-                        if let Some(ctx) = wv.context() {
-                            ctx.set_spell_checking_enabled(false);
-                        }
-                    });
-                }
+                crate::common::debug_log("App is setting up background tasks...".to_string());
             }
-
-            crate::common::debug_log("App is setting up background tasks...".to_string());
             startup::spawn_background_notification(app.handle());
             startup::spawn_startup_temp_cleanup(app.handle());
 

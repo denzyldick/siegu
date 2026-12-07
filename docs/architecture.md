@@ -31,8 +31,8 @@ the contract; TypeScript is generated from it.
 | Layer            | Technology                                   |
 | ---------------- | -------------------------------------------- |
 | Frontend         | Vue 3, Vuetify 3, Vite, TypeScript           |
-| Desktop Shell    | Tauri v2 (Rust)                              |
-| Mobile Shell     | Tauri Android (Kotlin + WebView)             |
+| Desktop Shell    | Tauri v3 with the embedded Chromium (CEF) runtime |
+| Mobile Shell     | Tauri Android (Kotlin + WebView, wry runtime)     |
 | Core Library     | Rust (siegu-core)                            |
 | Database         | SQLite via rusqlite                          |
 | ML Runtime       | ONNX Runtime via ort crate                   |

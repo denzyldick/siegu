@@ -49,3 +49,17 @@ runs:
       with:
         key: ${{ inputs.cache-key-suffix }}
         workspaces: ${{ inputs.workspaces }}
+
+    # Desktop builds use the Chromium Embedded Framework runtime, whose crate
+    # downloads a ~1 GB binary distribution per platform. Mobile jobs keep wry
+    # and never touch it. The distribution is immutable for a given `cef`
+    # version, so key the cache on the lockfile instead of re-downloading.
+    - name: Cache CEF distribution
+      if: ${{ !contains(inputs.rust-targets, 'android') && !contains(inputs.rust-targets, 'ios') }}
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cache/tauri-cef
+          ~/Library/Caches/tauri-cef
+          ~/AppData/Local/tauri-cef
+        key: cef-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}

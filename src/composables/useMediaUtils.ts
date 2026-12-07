@@ -1,3 +1,4 @@
+import { convertFileSrc } from '@tauri-apps/api/core';
 import { isVideoFile, VIDEO_EXTENSIONS, IMAGE_EXTENSIONS } from '@/types/media';
 
 export const VIDEO_EXTENSIONS_LIST = [...VIDEO_EXTENSIONS] as readonly string[];
@@ -46,8 +47,17 @@ export function normalizeIndexingCount(value: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-export function getFaceImageSrc(_cropPath: string | null, encoded: string | null): string {
+export function getFaceImageSrc(cropPath: string | null, encoded: string | null): string {
   if (encoded) return encoded;
+  // Face crop images are stored as files on disk (cover_crop / representative_crop).
+  // convertFileSrc turns the local path into a URL the CEF/webview can load.
+  if (cropPath) {
+    try {
+      return convertFileSrc(cropPath);
+    } catch {
+      return '';
+    }
+  }
   return '';
 }
 

@@ -42,6 +42,15 @@ jobs:
         shell: pwsh
         run: choco install nasm -y --no-progress
 
+      # The CEF runtime compiles Chromium's C++ wrapper (libcef_dll_wrapper)
+      # with CMake + Ninja on Windows. Both ship with the GitHub-hosted image;
+      # fail here with a clear message instead of deep inside a cef build script.
+      - name: Verify CEF build tools (CMake + Ninja)
+        shell: pwsh
+        run: |
+          cmake --version
+          ninja --version
+
       # ffmpeg-sys-next builds FFmpeg from source by driving `sh configure
       # --toolchain=msvc` + GNU make. Mixing the runner's Git-Bash sh/gawk with a
       # standalone make corrupts common.mak's awk dep-generation snippet
