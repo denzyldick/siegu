@@ -9,7 +9,6 @@
     "core:default",
     "opener:default",
     "fs:default",
-    "dialog:default",
     "notification:default",
     "mdns:default",
     "permission:default",

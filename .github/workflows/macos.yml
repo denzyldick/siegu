@@ -28,7 +28,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          brew install pkg-config nasm
+          brew install pkg-config nasm cmake ninja
 
       - run: bun install
 

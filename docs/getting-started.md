@@ -54,23 +54,29 @@ a Windows PC — over your own network.
 
 ```bash
 sudo apt-get install -y \
-  pkg-config libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev \
-  libsoup-3.0-dev libjs-mathjax build-essential curl wget file \
-  libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
+  pkg-config libgtk-4-dev build-essential curl wget file \
+  libxdo-dev libssl-dev librsvg2-dev \
   libavformat-dev libavcodec-dev libavutil-dev libswscale-dev \
   libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev
 ```
 
+Desktop builds use the Chromium Embedded Framework runtime, so the WebKitGTK
+development packages are no longer required. The first build downloads the CEF
+binary distribution (~1 GB) into `~/.cache/tauri-cef`.
+
+On Wayland desktops the runtime currently forces Chromium's X11 backend, so the
+app runs through XWayland; keep XWayland enabled.
+
 ### macOS
 
 ```bash
-brew install ffmpeg
+brew install ffmpeg cmake ninja
 ```
 
 ### Windows
 
 - [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022) with "Desktop development with C++" workload
-- [WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) (included in Windows 11)
+- [CMake](https://cmake.org/download/) and [Ninja](https://ninja-build.org/) — compile CEF's C++ wrapper
 - FFmpeg via vcpkg: `vcpkg install ffmpeg:x64-windows`
 
 ---

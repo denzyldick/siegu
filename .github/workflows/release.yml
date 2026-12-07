@@ -207,12 +207,12 @@ jobs:
         if: matrix.platform == 'ubuntu-24.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev libsoup-3.0-dev libjs-mathjax build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev nasm
+          sudo apt-get install -y pkg-config build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libgtk-4-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev nasm
 
       - name: Install dependencies (macOS only)
         if: matrix.platform == 'macos-latest'
         run: |
-          brew install nasm
+          brew install nasm cmake ninja
 
       # Mirror of windows.yml CI setup: ffmpeg-sys-next builds FFmpeg from
       # source (features = ["build"]) and needs the full MSVC dev environment,
@@ -227,6 +227,15 @@ jobs:
         if: matrix.platform == 'windows-latest'
         shell: pwsh
         run: choco install nasm -y --no-progress
+
+      # The CEF runtime compiles Chromium's C++ wrapper (libcef_dll_wrapper)
+      # with CMake + Ninja on Windows.
+      - name: Verify CEF build tools (Windows)
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          cmake --version
+          ninja --version
 
       - name: Set up MSYS2 (make + gawk for the ffmpeg source build) (Windows)
         if: matrix.platform == 'windows-latest'

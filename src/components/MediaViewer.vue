@@ -613,7 +613,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { invoke } from '@/services/invoke';
-import { revealItemInDir, openPath } from '@tauri-apps/plugin-opener';
+import { revealItemsInDir, openPath } from '@tauri-apps/plugin-opener';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import { listen } from '@/services/invoke';
 import MediaThumbnail from './MediaThumbnail.vue';
@@ -1264,7 +1264,7 @@ async function handleSetWallpaper(): Promise<void> {
 async function handleShowInExplorer(): Promise<void> {
   if (!currentPhoto.value) return;
   try {
-    await revealItemInDir(currentPhoto.value.location);
+    await revealItemsInDir(currentPhoto.value.location);
     snackbar.value = { show: true, text: 'Opened in explorer', error: false };
   } catch {
     snackbar.value = { show: true, text: 'Failed to open explorer', error: true };
