@@ -354,10 +354,24 @@
     <h1 class="sr-only">Siegu — your photos, on your machine, with AI that never phones home. A private, local-first photo library with on-device search.</h1>
     <!-- Hero -->
     <section class="hero" id="top">
+      <div class="hero-bg" id="heroBg"></div>
       <video class="hero-video" autoplay muted loop playsinline preload="metadata" poster="video/video-cover.jpg" aria-hidden="true">
         <source src="video/siegu-intro.mp4" type="video/mp4" />
       </video>
-      </section>
+      <div class="hero-content">
+        <span class="hero-badge"><span class="dot" aria-hidden="true"></span> Private by design</span>
+        <h1>Your photos, on your machine.<br><span class="dim">AI that never phones home.</span></h1>
+        <p class="sub">A private, local-first photo library with on-device search, sync and sharing. Nothing is uploaded — ever.</p>
+        <div class="hero-cta">
+          <a class="btn btn-ink btn-lg btn-hero-pulse" href="#" data-track="cta_get_started" data-i18n="cta.button">Get siegu free</a>
+          <a class="btn btn-ghost btn-lg" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="cta.demo">Try the live demo</a>
+        </div>
+        <p class="hero-note">Runs on Windows, macOS, Linux and Android. Fully open source (MIT).</p>
+        <p class="hero-trust">MIT-licensed · <a href="https://github.com/denzyldick/siegu" target="_blank" rel="noopener">View on GitHub</a></p>
+      </div>
+      <div class="hero-dots" id="carouselDots" aria-label="Hero slides"></div>
+      <span class="sr-only" id="heroSlideAnnouncer" aria-live="polite"></span>
+    </section>
 
     <!-- Pricing (payment cards) -->
     <section class="section" id="pricing">
