@@ -70,7 +70,9 @@ function inlineMd(s, ctx) {
       }
       return `<a href="${t}">${text}</a>`;
     });
-  out = out.replace(/\u0000(\d+)\u0000/g, (m, i) => `<code>${esc(codes[+i])}</code>`);
+  // `codes` were captured after esc() ran on the whole string, so they are
+  // already escaped; escaping again would turn `&&` into `&amp;amp;&amp;amp;`.
+  out = out.replace(/\u0000(\d+)\u0000/g, (m, i) => `<code>${codes[+i]}</code>`);
   return out;
 }
 
@@ -281,7 +283,8 @@ ${body}
 
     const sub = ctx.toc
       .filter((e) => e.level === 3)
-      .map((e) => `            <li><a href="${e.href}">${esc(e.hrefText)}</a></li>`)
+      // hrefText is already escaped by inlineText(); re-escaping doubles `&`.
+      .map((e) => `            <li><a href="${e.href}">${e.hrefText}</a></li>`)
       .join('\n');
 
     toc.push(`          <li>

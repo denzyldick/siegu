@@ -1087,14 +1087,19 @@ function initReveal() {
   // Pricing cards: pop up
   observePlans();
 
-  // Section ripple: tag heading blocks + containers, cascade via CSS nth-child
+  // Section ripple: tag heading blocks + containers, cascade via CSS nth-child.
+  // Elements taller than most of the viewport can never reach the 12%
+  // intersection threshold, so observing them would leave whole-page wrappers
+  // (e.g. the docs body) stuck at opacity 0 after their stagger delay.
+  const maxRevealHeight = (window.innerHeight || 800) * 0.8;
   document.querySelectorAll('.section, .cta-band, .page-hero').forEach((sec) => {
     const blocks = sec.querySelectorAll('.section-eyebrow, .section-title, .section-sub, .narrow, .pricing-head, .price-anchor, .pricing-note, .point');
     blocks.forEach((el, i) => {
+      if (el.getBoundingClientRect().height > maxRevealHeight) return;
       el.classList.add('sr-elem');
       el.style.setProperty('--d', `${i * 110}ms`);
+      revealIO.observe(el);
     });
-    blocks.forEach((el) => revealIO.observe(el));
   });
 }
 
