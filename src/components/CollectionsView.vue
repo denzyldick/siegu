@@ -1097,7 +1097,7 @@ function tileSrcRef(item: AlbumSectionItem): Ref<string | undefined> {
   if (existing) return existing;
   let ref_: Ref<string | undefined>;
   if (item.kind === 'person') {
-    ref_ = ref(getFaceImageSrc(item.cover_crop, item.cover_encoded) || undefined);
+    ref_ = ref(getFaceImageSrc(item.cover_crop, item.cover_encoded) || '');
   } else if (item.album?.cover_photo_id) {
     // Album tiles key on the album's cover *photo* id, not the album id, so the
     // media seam resolves `/thumb|/media/{photoId}?token=` (webHost) correctly.
@@ -1107,7 +1107,12 @@ function tileSrcRef(item: AlbumSectionItem): Ref<string | undefined> {
     });
     ref_ = mediaSrcRef(photoRef as unknown as Ref<MediaItem | null | undefined>, 'thumb');
   } else {
-    const itemRef = computed(() => item);
+    // AlbumSectionItem uses cover_encoded/cover_location, not encoded/location.
+    const itemRef = computed(() => ({
+      ...item,
+      encoded: item.cover_encoded,
+      location: item.cover_location,
+    }));
     ref_ = mediaSrcRef(itemRef as unknown as Ref<MediaItem | null | undefined>, 'thumb');
   }
   tileSrcCache.set(item.id, ref_);

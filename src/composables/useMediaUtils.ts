@@ -53,9 +53,10 @@ export function getFaceImageSrc(cropPath: string | null, encoded: string | null)
   // convertFileSrc turns the local path into a URL the CEF/webview can load.
   if (cropPath) {
     try {
-      return convertFileSrc(cropPath);
+      const url = convertFileSrc(cropPath);
+      if (url) return url;
     } catch {
-      return '';
+      // fall through to empty
     }
   }
   return '';
