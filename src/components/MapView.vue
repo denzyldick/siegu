@@ -173,7 +173,7 @@ function makeLoadingIcon(): L.DivIcon {
 function makeThumbIcon(url: string): L.DivIcon {
   return L.divIcon({
     className: 'photo-marker',
-    html: `<img src="${url}" class="pm-img" decoding="async" loading="lazy">`,
+    html: `<img src="${url}" class="pm-img" decoding="async" onerror="this.style.display='none'">`,
     iconSize: L.point(44, 44),
     iconAnchor: L.point(22, 22),
   });
@@ -208,6 +208,7 @@ function refreshVisibleMarkers(): void {
         'thumb',
       ).then((url) => {
         if (url && m._thumbLoaded) m.setIcon(makeThumbIcon(url));
+        else if (m._thumbLoaded) m.setIcon(makeDotIcon());
       });
     });
   }, 150);
@@ -349,7 +350,7 @@ async function loadMapData() {
             'thumb',
           ).then((thumb) => {
             if (thumb && thumbnailDiv.isConnected) {
-              thumbnailDiv.innerHTML = `<img src="${thumb}" class="thumb-img" decoding="async" loading="lazy">`;
+              thumbnailDiv.innerHTML = `<img src="${thumb}" class="thumb-img" decoding="async">`;
             }
           });
         }
