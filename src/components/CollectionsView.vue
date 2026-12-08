@@ -1567,18 +1567,20 @@ onMounted(async () => {
     void albumsStore.loadSections();
   });
 
-  // Prefetch thumbnail URLs for upcoming cards as the user scrolls near the
-  // bottom of the grid, so thumbnails are already resolved when vue-virtual-scroller
-  // mounts them.
+  // Load more items and prefetch their thumbnail URLs as the user scrolls
+  // near the bottom of the grid, so the next page is ready before it comes
+  // into view.
   if (prefetchSentinel.value) {
     const prefetchObserver = new IntersectionObserver(
       async (entries) => {
         const entry = entries[0];
         if (!entry || !entry.isIntersecting) return;
+        if (loadingContents.value || allLoaded.value) return;
+        void loadMore();
         const start = displayItems.value.length;
-        const batch = displayItems.value.slice(start, start + 10);
+        const batch = displayItems.value.slice(Math.max(0, start - 10), start);
         if (batch.length > 0) {
-          await prefetchUrls(batch, 'thumb');
+          void prefetchUrls(batch, 'thumb');
         }
       },
       { threshold: 0, rootMargin: '1500px' },
@@ -1671,6 +1673,21 @@ onUnmounted(() => {
 
 .tile-label {
   padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tile-label > span:first-child {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tile-label > span:last-child {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .shortcut-chip {

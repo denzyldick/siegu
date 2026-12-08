@@ -213,17 +213,19 @@ function releaseSlot(): void {
 
 // Request a decode slot and assign the pending src to the DOM. Only one card
 // at a time may hold a slot; others wait in the shared decode queue.
-// Always queues for a slot (even if another card holds one) so the card
-// retries when the slot frees up instead of staying grey forever.
+// If no slot is granted within ACQUIRE_TIMEOUT_MS the card renders its
+// placeholder instead of staying grey forever (a hung decode can't stall
+// the whole grid).
 function attemptDecode(src: string | undefined): void {
   if (!src) return;
-  acquireDecodeSlot().then(() => {
+  acquireDecodeSlot().then((gotSlot) => {
     // The card may have unmounted while queued; don't leak a slot nobody
     // will ever release.
     if (unmounted) {
-      releaseDecodeSlot();
+      if (gotSlot) releaseDecodeSlot();
       return;
     }
+    if (!gotSlot) return;
     decodeSlot = true;
     if (pendingImageSrc.value) {
       effectiveImageSrc.value = pendingImageSrc.value;
@@ -525,16 +527,15 @@ onUnmounted(() => {
   cursor: pointer;
   transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform;
+  /* WebKitGTK: skip rendering off-screen cards to prevent main-thread freeze */
+  content-visibility: auto;
+  contain-intrinsic-size: 100px 100px;
+  contain: layout style paint;
 }
 
 .media-card-container:focus-visible {
   outline: 2px solid rgb(var(--v-theme-primary));
   outline-offset: 2px;
-}
-  /* WebKitGTK: skip rendering off-screen cards to prevent main-thread freeze */
-  content-visibility: auto;
-  contain-intrinsic-size: 100px 100px;
-  contain: layout style paint;
 }
 
 .media-card-wrapper {

@@ -202,7 +202,7 @@ pub fn do_get_search_facets(db: &Database) -> SearchFacets {
                 p.id,
                 Some(p.name),
                 p.representative_crop,
-                None, // omit base64 encoded thumbnail; frontend falls back to file path
+                p.encoded,
                 p.photo_count,
             )
         })
@@ -215,7 +215,7 @@ pub fn do_get_search_facets(db: &Database) -> SearchFacets {
                 g.id,
                 None,
                 g.representative_crop,
-                None, // omit base64 encoded thumbnail; frontend falls back to file path
+                g.encoded,
                 g.face_count as i64,
             )
         })

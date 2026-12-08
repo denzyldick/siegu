@@ -1537,6 +1537,15 @@ fn migration_v4(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
     )
 }
 
+/// Decode a stored data-URL thumbnail into JPEG bytes. The stored value is
+/// either a full `data:image/jpeg;base64,…` URL or a bare base64 string.
+fn decode_stored_thumbnail(encoded: &str) -> Option<Vec<u8>> {
+    let b64 = encoded
+        .strip_prefix("data:image/jpeg;base64,")
+        .unwrap_or(encoded);
+    base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64).ok()
+}
+
 impl Database {
     /// Get all photos (with their detected objects and faces) for device sync.
     /// Includes every scanned photo so sync works immediately after a scan, plus
@@ -2861,7 +2870,7 @@ impl Database {
     /// of distinct photos that contain them.
     pub fn get_search_people(&self, limit: i64) -> Vec<SearchPerson> {
         let mut people = Vec::new();
-        let sql = "SELECT p.id, p.name, f.crop_path, NULL, \
+        let sql = "SELECT p.id, p.name, f.crop_path, f.encoded, \
             (SELECT COUNT(DISTINCT photo_id) FROM faces WHERE person_id = p.id) \
             FROM people p LEFT JOIN faces f ON p.id = f.person_id \
             WHERE p.name IS NOT NULL AND TRIM(p.name) != '' \
@@ -2961,17 +2970,10 @@ impl Database {
     /// Best-scored photo of each day, most recent day first, for the Best Shots rail.
     pub fn get_best_photos(&self, limit: i64) -> Vec<SearchPhotoTile> {
         let mut tiles = Vec::new();
-        let sql = "SELECT id, location, encoded, created, aesthetics_score, favorite FROM ( \
-            SELECT p.id, p.location, p.encoded, p.created, p.aesthetics_score, \
-                p.favorite AS favorite, \
-                ROW_NUMBER() OVER ( \
-                    PARTITION BY substr(p.created, 1, 10) \
-                    ORDER BY p.aesthetics_score DESC, p.created ASC \
-                ) AS rn \
+        let sql = "SELECT p.id, p.location, p.encoded, p.created, p.aesthetics_score, p.favorite \
             FROM photo p \
-            WHERE p.aesthetics_score IS NOT NULL AND p.aesthetics_score > 0 \
-        ) WHERE rn = 1 \
-        ORDER BY created DESC LIMIT ?1";
+            WHERE p.deleted_at IS NULL \
+            ORDER BY p.aesthetics_score DESC NULLS LAST, p.created DESC LIMIT ?1";
         if let Ok(mut stmt) = self.connection.prepare(sql) {
             if let Ok(iter) = stmt.query_map([limit], |row| {
                 Ok(SearchPhotoTile {
@@ -2994,8 +2996,8 @@ impl Database {
     /// Favorited photos, newest first, for the Favorites rail.
     pub fn get_favorite_photos(&self, limit: i64) -> Vec<SearchPhotoTile> {
         let mut tiles = Vec::new();
-        let sql = "SELECT p.id, p.location, NULL, p.created, p.aesthetics_score, 1 \
-            FROM photo p WHERE p.favorite = 1 \
+        let sql = "SELECT p.id, p.location, p.encoded, p.created, p.aesthetics_score, 1 \
+            FROM photo p WHERE p.deleted_at IS NULL AND p.favorite = 1 \
             ORDER BY p.created DESC LIMIT ?1";
         if let Ok(mut stmt) = self.connection.prepare(sql) {
             if let Ok(iter) = stmt.query_map([limit], |row| {
@@ -3625,7 +3627,9 @@ impl Database {
         let mut groups = Vec::new();
         let sql = "SELECT pl.name AS name, COUNT(*) AS cnt, \
             (SELECT p2.location FROM photo p2 WHERE p2.place_id = pl.id \
-                ORDER BY p2.created DESC LIMIT 1) AS rep_loc \
+                ORDER BY p2.created DESC LIMIT 1) AS rep_loc, \
+            (SELECT p2.encoded FROM photo p2 WHERE p2.place_id = pl.id \
+                ORDER BY p2.created DESC LIMIT 1) AS rep_encoded \
             FROM place pl JOIN photo p ON p.place_id = pl.id \
             GROUP BY pl.id ORDER BY cnt DESC LIMIT ?1";
         if let Ok(mut stmt) = self.connection.prepare(sql) {
@@ -3634,7 +3638,7 @@ impl Database {
                     name: row.get(0)?,
                     count: row.get(1)?,
                     photo_location: row.get(2).ok(),
-                    encoded: None,
+                    encoded: row.get(3).ok(),
                 })
             }) {
                 for g in iter.flatten() {
@@ -5025,6 +5029,8 @@ impl Database {
             .unwrap_or(false)
     }
 
+    /// Decode a stored data-URL thumbnail into JPEG bytes. The stored value is
+    /// either a full `data:image/jpeg;base64,…` URL or a bare base64 string.
     /// Raw stored thumbnail (base64 data URL) for view-only serving.
     pub fn get_photo_thumbnail_bytes(&self, id: &str) -> Option<Vec<u8>> {
         let encoded: String = self
@@ -5033,10 +5039,24 @@ impl Database {
                 row.get(0)
             })
             .ok()?;
-        let b64 = encoded
-            .strip_prefix("data:image/jpeg;base64,")
-            .unwrap_or(&encoded);
-        base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64).ok()
+        decode_stored_thumbnail(&encoded)
+    }
+
+    /// Raw stored thumbnail for a photo identified by its filesystem location.
+    ///
+    /// The media server resolves `/thumb/<path>` through this so it can stream
+    /// the 320px JPEG already stored at import time instead of decoding the
+    /// original on every cold cache miss. `location` is unique-indexed.
+    pub fn get_photo_thumbnail_bytes_by_location(&self, location: &str) -> Option<Vec<u8>> {
+        let encoded: String = self
+            .connection
+            .query_row(
+                "SELECT encoded FROM photo WHERE location = ?1",
+                [location],
+                |row| row.get(0),
+            )
+            .ok()?;
+        decode_stored_thumbnail(&encoded)
     }
 
     /// Filesystem location recorded for a photo, if any.
@@ -9985,9 +10005,13 @@ mod tests {
             .unwrap();
 
         let best = db.get_best_photos(10);
-        assert_eq!(best.len(), 2);
+        assert_eq!(best.len(), 3);
         assert_eq!(best[0].id, "p1");
         assert_eq!(best[0].aesthetics_score, Some(0.9));
+        assert_eq!(best[1].id, "p2");
+        assert_eq!(best[2].id, "p3");
+        // Unscored photos still surface so the discover rail is never empty.
+        assert!(best[2].aesthetics_score.is_none());
 
         let favs = db.get_favorite_photos(10);
         assert_eq!(favs.len(), 1);
@@ -10011,7 +10035,7 @@ mod tests {
     }
 
     #[test]
-    fn test_get_best_photos_one_per_day() {
+    fn test_get_best_photos_ranks_scored_first_then_recent() {
         let db = test_db();
         for (id, created, aesthetics) in [
             ("d1a", "2026-03-10 09:00:00", Some(0.7)),
@@ -10030,16 +10054,14 @@ mod tests {
 
         let best = db.get_best_photos(10);
         assert_eq!(
-            best.len(),
-            2,
-            "one best shot per day, skipping days without scores"
+            best.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+            vec!["d1b", "d1c", "d1a", "d2", "d3"],
+            "scored photos first by score desc, then recent; unscored last"
         );
-        assert_eq!(
-            best[0].id, "d1b",
-            "best-scored photo of the most recent day"
-        );
+        assert_eq!(best[0].id, "d1b");
         assert_eq!(best[0].aesthetics_score, Some(0.95));
-        assert_eq!(best[1].id, "d2");
+        assert_eq!(best.last().unwrap().id, "d3");
+        assert!(best.last().unwrap().aesthetics_score.is_none());
     }
 
     #[test]

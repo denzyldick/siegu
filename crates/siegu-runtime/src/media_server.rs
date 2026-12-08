@@ -103,12 +103,30 @@ pub async fn serve_thumbnail(
     path: &Path,
     cache_dir: PathBuf,
     semaphore: Arc<tokio::sync::Semaphore>,
+    config_path: &str,
     is_head: bool,
 ) -> Result<warp::http::Response<Vec<u8>>, warp::Rejection> {
     let key = thumb_cache_key(path);
     let cached = cache_dir.join(format!("{key}.jpg"));
     if let Ok(bytes) = tokio::fs::read(&cached).await {
         return thumb_response(bytes, key, is_head);
+    }
+
+    // Serve the 320px JPEG already stored in the library database during
+    // import instead of decoding the original file on every cold cache miss.
+    if let Ok(db) = siegu_core::Database::open(config_path) {
+        let path_lossy = path.to_string_lossy().into_owned();
+        if let Ok(Some(bytes)) = tokio::task::spawn_blocking(move || {
+            db.get_photo_thumbnail_bytes_by_location(&path_lossy)
+        })
+        .await
+        {
+            let _ = tokio::fs::create_dir_all(&cache_dir).await;
+            let tmp = cache_dir.join(format!("{key}.tmp"));
+            let _ = tokio::fs::write(&tmp, &bytes).await;
+            let _ = tokio::fs::rename(&tmp, &cached).await;
+            return thumb_response(bytes, key, is_head);
+        }
     }
 
     let _permit = semaphore
@@ -413,7 +431,7 @@ async fn serve_forever(
                     return Err(warp::reject::not_found());
                 }
                 let is_head = method == warp::http::Method::HEAD;
-                serve_thumbnail(&path, cache_dir, semaphore, is_head).await
+                serve_thumbnail(&path, cache_dir, semaphore, &config, is_head).await
             }
         })
         .boxed();
@@ -617,6 +635,7 @@ mod tests {
                 .unwrap();
         }
         let cache_dir = root.path().join("config").join("thumbs");
+        let config = root.path().to_str().unwrap().to_string();
         let cache: DirCache = Arc::new(std::sync::Mutex::new((
             std::time::Instant::now(),
             vec![photo_dir.display().to_string()],
@@ -635,6 +654,7 @@ mod tests {
                     let cache = Arc::clone(&cache);
                     let cache_dir = cache_dir.clone();
                     let semaphore = Arc::clone(&semaphore);
+                    let config = config.clone();
                     async move {
                         let decoded = percent_encoding::percent_decode_str(tail.as_str())
                             .decode_utf8_lossy()
@@ -645,7 +665,7 @@ mod tests {
                         if !path_within_roots(&roots, &path) {
                             return Err(warp::reject::not_found());
                         }
-                        serve_thumbnail(&path, cache_dir, semaphore, false).await
+                        serve_thumbnail(&path, cache_dir, semaphore, &config, false).await
                     }
                 });
             let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))

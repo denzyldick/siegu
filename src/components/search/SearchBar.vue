@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { convertFileSrc } from '@tauri-apps/api/core';
 import { useSearchStore } from '@/stores/search';
 import { useAlbumsStore } from '@/stores/albums';
 import { getFaceImageSrc, getMediaThumbnailSrc } from '@/composables/useMediaUtils';
@@ -199,6 +200,20 @@ function onDateRangeChange(range: [string, string] | null): void {
   } else {
     searchStore.removeFilter('date');
   }
+}
+
+/** Open a media file directly (e.g. a video tapped in the discover rail). */
+function openMediaFile(location: string): void {
+  try {
+    const url = convertFileSrc(location);
+    if (url) {
+      window.location.href = url;
+      return;
+    }
+  } catch {
+    // fall through to empty
+  }
+  closeDropdown();
 }
 
 function toggleMedia(type: 'favorites' | 'videos' | 'faces' | 'papers' | 'nsfw' | 'storage'): void {
@@ -624,7 +639,7 @@ function iconForFilter(type: string): string {
                   :key="video.id"
                   class="best-card"
                   :title="t('search.videos_worth_watching')"
-                  @click="toggleMedia('videos')"
+                  @click="openMediaFile(video.location)"
                 >
                   <LazyThumbnail
                     v-if="tileSrc(video)"
