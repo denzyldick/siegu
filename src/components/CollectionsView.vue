@@ -894,7 +894,7 @@ const tripDateRange = computed(() => {
   }
 });
 
-const PAGE_SIZE = 60;
+const PAGE_SIZE = 20;
 const items = ref<MediaItem[]>([]);
 const searchResults = ref<MediaItem[]>([]);
 const itemsMap = ref<Record<string, MediaItem>>({});

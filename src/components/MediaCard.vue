@@ -605,7 +605,7 @@ onUnmounted(() => {
 }
 
 .media-card-container:hover .media-card-img {
-  transform: scale(1.02);
+  transform: scale(1);
 }
 
 .media-card-container:active {
