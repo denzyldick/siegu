@@ -229,6 +229,23 @@ pub const CATALOG: &[CommandSpec] = &[
     spec("reload_models", Tier::Owner, false, &[]),
     spec("unload_models", Tier::Owner, false, &[]),
     spec("get_models_loaded", Tier::Owner, false, &[]),
+    // ── person-based live sharing (issue #17, paid tier) ──────────────────
+    // Owner-only like the other sync/session commands; Pro is additionally
+    // enforced at share start (rpc.rs) and at push time (mesh.rs).
+    spec(
+        "start_person_share",
+        Tier::Owner,
+        true,
+        &["person_id", "recipient_device_id"],
+    ),
+    spec("stop_person_share", Tier::Owner, false, &["share_id"]),
+    spec("list_person_shares", Tier::Owner, true, &[]),
+    spec(
+        "list_person_share_photos",
+        Tier::Owner,
+        true,
+        &["person_id"],
+    ),
 ];
 
 /// Build a [`CommandSpec`] from a name + args, using a derived stringify flag
