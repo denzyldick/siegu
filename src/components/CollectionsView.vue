@@ -936,7 +936,7 @@ const clusterFaces = ref<UnnamedFace[]>([]);
 const prefetchSentinel = ref<HTMLDivElement | null>(null);
 const hasPeopleSection = computed(() => sections.value.some((s) => s.id === 'people'));
 const showPeopleManageFallback = computed(
-  () => !hasPeopleSection.value && (unnamedFaces.value.length > 0 || indexingCount.value > 0),
+  () => unnamedFaces.value.length > 0 || indexingCount.value > 0,
 );
 
 const searching = computed(() => query.value.trim().length > 0);
@@ -1120,6 +1120,12 @@ function openSectionItem(item: AlbumSectionItem): void {
 }
 
 function onSectionTileClick(section: AlbumSection): void {
+  // People section opens the faces/people management panel instead of the
+  // regular section grid, so users can name unnamed face clusters.
+  if (section.id === 'people') {
+    peopleManageOpen.value = true;
+    return;
+  }
   if (OVERVIEW_SECTION_IDS.includes(section.id)) {
     openSection(section);
   } else {
@@ -1131,12 +1137,14 @@ function openSection(section: AlbumSection): void {
   openedSection.value = section;
   openedItem.value = null;
   albumsStore.currentAlbumId = null;
+  peopleManageOpen.value = false;
   resetContents();
 }
 
 function openItemFromSection(item: AlbumSectionItem): void {
   openedItem.value = item;
   albumsStore.currentAlbumId = item.id;
+  peopleManageOpen.value = false;
   resetContents();
   void loadContents();
 }
@@ -1145,6 +1153,7 @@ function closeSection(): void {
   openedSection.value = null;
   openedItem.value = null;
   albumsStore.currentAlbumId = null;
+  peopleManageOpen.value = false;
   resetContents();
 }
 
