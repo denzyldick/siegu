@@ -7,10 +7,12 @@
           style="background-color: rgb(var(--v-theme-background))"
         >
           <v-btn
+            ref="closeBtnRef"
             icon="mdi-close"
             variant="text"
             color="rgb(var(--v-theme-on-surface))"
             class="viewer-nav-btn top-left"
+            :aria-label="$t('common.close')"
             @click="close"
           ></v-btn>
 
@@ -20,6 +22,7 @@
               variant="text"
               color="rgb(var(--v-theme-on-surface))"
               class="viewer-nav-btn top-right"
+              :aria-label="$t('media_viewer.share_photo')"
               @click="handleShare"
             ></v-btn>
           </template>
@@ -32,6 +35,7 @@
                   variant="text"
                   color="rgba(var(--v-theme-on-surface), 0.6)"
                   class="viewer-nav-btn top-left-more"
+                  :aria-label="$t('media_viewer.more_options')"
                 ></v-btn>
               </template>
               <v-list density="compact">
@@ -51,6 +55,7 @@
               variant="text"
               color="rgba(var(--v-theme-on-surface), 0.6)"
               class="viewer-nav-btn top-right"
+              :aria-label="$t('media_viewer.show_details')"
               @click="showInfo = !showInfo"
             ></v-btn>
           </template>
@@ -62,6 +67,7 @@
               variant="text"
               color="rgb(var(--v-theme-on-surface))"
               size="x-large"
+              :aria-label="$t('media_viewer.previous_photo')"
               @click="carouselAnimatePrev()"
               class="side-nav-btn left"
             ></v-btn>
@@ -179,6 +185,7 @@
               variant="text"
               color="rgb(var(--v-theme-on-surface))"
               size="x-large"
+              :aria-label="$t('media_viewer.next_photo')"
               @click="carouselAnimateNext()"
               class="side-nav-btn right"
             ></v-btn>
@@ -679,6 +686,10 @@ let unlistenResult: UnlistenFn | null = null;
 const snackbar = ref({ show: false, text: '', error: false });
 const downloadedModels = ref<string[]>([]);
 const videoPlayerRef = ref<InstanceType<typeof VideoPlayer> | null>(null);
+const closeBtnRef = ref<{ $el?: HTMLElement } | null>(null);
+// Element that had focus before the viewer opened, so focus can be returned
+// to the exact grid card the user came from when the viewer closes.
+let lastFocusedElement: HTMLElement | null = null;
 const scrollerRef = ref<{
   scrollToItem: (index: number, options?: ScrollToOptions) => void;
 } | null>(null);
@@ -1509,11 +1520,22 @@ watch(visible, (val) => {
   if (val) {
     fetchFaces();
     scrollToActiveThumb();
+    // Move focus into the dialog (v-dialog traps focus, but has no activator
+    // to focus from since it is v-model controlled).
+    lastFocusedElement = document.activeElement as HTMLElement | null;
+    nextTick(() => {
+      closeBtnRef.value?.$el?.focus();
+    });
   } else {
     detectedFaces.value = [];
     showInfo.value = false;
     cancelPending();
     carouselReset();
+    // Return focus to where the user came from (usually the grid card).
+    if (lastFocusedElement && document.contains(lastFocusedElement)) {
+      lastFocusedElement.focus();
+    }
+    lastFocusedElement = null;
   }
 });
 
