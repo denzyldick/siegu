@@ -268,7 +268,13 @@ const browserFallbacks: Record<string, unknown> = {
 
 export async function invoke<T>(command: string, args?: InvokeArgs): Promise<T> {
   if (tauriIpcActive) {
-    return args ? tauriInvoke<T>(command, args) : tauriInvoke<T>(command);
+    try {
+      return args ? tauriInvoke<T>(command, args) : tauriInvoke<T>(command);
+    } catch {
+      // Tauri IPC not actually available (e.g. siegu web CEF mode where
+      // __TAURI_INTERNALS__ is set but there's no real Tauri backend).
+      // Fall through to the browser data plane below.
+    }
   }
   /* CEF (and other Tauri 3 runtimes) may not set __TAURI_INTERNALS__ yet.
    * Try the real Tauri bridge directly before falling to the browser data plane,
