@@ -24,8 +24,12 @@ const REQUIRE_PAYMENT = process.argv.includes('--require-payment');
 const STRIPE_URL_RE = /^https:\/\/(?:buy|checkout)\.stripe\.com\//i;
 // A test-mode Stripe link (buy.stripe.com/test_...) is NOT a real checkout:
 // the old guard only checked the URL shape, so it reported "payment: wired ✓"
-// while a real buyer hit Stripe test mode. Test links must always fail.
+// while a real buyer hit Stripe test mode. Test links fail unless the deploy
+// is deliberately in test mode (STRIPE_TEST_MODE=1 — temporary, Denzyl
+// 2026-12-08, until the app is done and tested; remove the flag with the
+// live secrets before launch).
 const STRIPE_TEST_RE = /\/test_/i;
+const STRIPE_TEST_MODE = process.env.STRIPE_TEST_MODE === '1';
 const PLACEHOLDER = /__STRIPE_PRO_PAYMENT_LINK_[A-Z_]+__/;
 
 let failed = false;
@@ -209,10 +213,17 @@ async function main() {
     const isTestMode = STRIPE_TEST_RE.test(mVal) || STRIPE_TEST_RE.test(yVal);
 
     if (isTestMode) {
-      fail('Stripe Payment Links are in TEST mode (/test_) — a real buyer would hit Stripe test checkout, not a live payment');
-      fail(`  monthly=${mVal || '(empty/placeholder)'} yearly=${yVal || '(empty/placeholder)'}`);
-      fail('  Set the LIVE STRIPE_PRO_PAYMENT_LINK_MONTHLY/YEARLY secrets and redeploy; never ship test links.');
-      distStatus = 'TEST MODE ✗';
+      if (STRIPE_TEST_MODE) {
+        console.warn('  ⚠ WARNING: TEST MODE — Stripe Payment Links are TEST-mode (/test_); checkout takes NO real money.');
+        console.warn(`    monthly=${mVal || '(empty/placeholder)'} yearly=${yVal || '(empty/placeholder)'}`);
+        console.warn('    Temporary (Denzyl 2026-12-08): set the LIVE links as secrets and remove STRIPE_TEST_MODE before launch.');
+        distStatus = 'TEST MODE (deliberate) ⚠';
+      } else {
+        fail('Stripe Payment Links are in TEST mode (/test_) — a real buyer would hit Stripe test checkout, not a live payment');
+        fail(`  monthly=${mVal || '(empty/placeholder)'} yearly=${yVal || '(empty/placeholder)'}`);
+        fail('  Set the LIVE STRIPE_PRO_PAYMENT_LINK_MONTHLY/YEARLY secrets and redeploy; never ship test links.');
+        distStatus = 'TEST MODE ✗';
+      }
     } else if (REQUIRE_PAYMENT && (hasPlaceholder || !wired)) {
       fail('Pay button would be INERT (#) — Stripe Payment Links are not wired into dist/js/main.js');
       fail(`  monthly=${mVal || '(empty/placeholder)'} yearly=${yVal || '(empty/placeholder)'}`);
