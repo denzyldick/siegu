@@ -252,7 +252,18 @@ pub fn start_worker<C: AnalysisCallbacks + 'static>(
         let faces_dir = format!("{db_path}/faces");
         let _ = std::fs::create_dir_all(&faces_dir);
 
-        let db = Arc::new(Mutex::new(Database::new(&db_path)));
+        // Fallible open: a corrupt library must stop this worker thread
+        // with a logged error, not panic it (a panicked worker would
+        // silently stop all analysis with no visible failure).
+        let db = match Database::open(&db_path) {
+            Ok(db) => Arc::new(Mutex::new(db)),
+            Err(e) => {
+                tracing::error!(
+                    "ML worker could not open the database at {db_path}: {e}; worker exiting"
+                );
+                return;
+            }
+        };
         let config = db.lock().unwrap_or_else(|e| e.into_inner()).get_state();
         let unload_idle = Duration::from_secs(
             config
