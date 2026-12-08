@@ -273,6 +273,108 @@ pub async fn rename_person(app: tauri::AppHandle, id: String, new_name: String) 
     }
 }
 
+/// Person-based live sharing (issue #17, paid tier). The desktop client has
+/// no generic `rpc` invoke command, so these four thin Tauri commands expose
+/// the same `siegu_core::rpc::dispatch` arms the web host serves over
+/// `POST /rpc` — same names, same args, same error strings, Owner mode, no
+/// ML worker. Pro gating lives in the dispatch arms; the commands only
+/// forward. `start`/`list`/`photos` return JSON strings (they are in
+/// `STRINGIFY_RESULT` in `shared/generated/rpc-commands.ts`); `stop`
+/// returns a plain boolean.
+fn dispatch_person_share_at(
+    config_path: &str,
+    name: &str,
+    payload: serde_json::Value,
+) -> Result<String, String> {
+    let ctx = siegu_core::rpc::RpcContext {
+        config_path,
+        mode: siegu_core::rpc::ShareMode::Owner,
+        ml: None,
+    };
+    let value = siegu_core::rpc::dispatch(&ctx, name, &payload)?;
+    Ok(serde_json::to_string(&value).unwrap_or_else(|_| "null".to_string()))
+}
+
+#[tauri::command]
+pub async fn start_person_share(
+    app: tauri::AppHandle,
+    person_id: String,
+    recipient_device_id: String,
+) -> Result<String, String> {
+    let path = get_config_path(&app);
+    if path.is_empty() {
+        return Err("Config error".to_string());
+    }
+    let payload = serde_json::json!({
+        "person_id": person_id,
+        "recipient_device_id": recipient_device_id,
+    });
+    match tauri::async_runtime::spawn_blocking(move || {
+        dispatch_person_share_at(&path, "start_person_share", payload)
+    })
+    .await
+    {
+        Ok(result) => result,
+        Err(error) => Err(format!("start_person_share task: {error}")),
+    }
+}
+
+#[tauri::command]
+pub async fn stop_person_share(app: tauri::AppHandle, share_id: i64) -> Result<bool, String> {
+    let path = get_config_path(&app);
+    if path.is_empty() {
+        return Err("Config error".to_string());
+    }
+    let payload = serde_json::json!({ "share_id": share_id });
+    match tauri::async_runtime::spawn_blocking(move || {
+        dispatch_person_share_at(&path, "stop_person_share", payload)
+    })
+    .await
+    {
+        Ok(Ok(raw)) => {
+            serde_json::from_str(&raw).map_err(|e| format!("stop_person_share: bad result: {e}"))
+        }
+        Ok(Err(error)) => Err(error),
+        Err(error) => Err(format!("stop_person_share task: {error}")),
+    }
+}
+
+#[tauri::command]
+pub async fn list_person_shares(app: tauri::AppHandle) -> Result<String, String> {
+    let path = get_config_path(&app);
+    if path.is_empty() {
+        return Ok("[]".to_string());
+    }
+    match tauri::async_runtime::spawn_blocking(move || {
+        dispatch_person_share_at(&path, "list_person_shares", serde_json::json!({}))
+    })
+    .await
+    {
+        Ok(result) => result,
+        Err(error) => Err(format!("list_person_shares task: {error}")),
+    }
+}
+
+#[tauri::command]
+pub async fn list_person_share_photos(
+    app: tauri::AppHandle,
+    person_id: String,
+) -> Result<String, String> {
+    let path = get_config_path(&app);
+    if path.is_empty() {
+        return Ok("[]".to_string());
+    }
+    let payload = serde_json::json!({ "person_id": person_id });
+    match tauri::async_runtime::spawn_blocking(move || {
+        dispatch_person_share_at(&path, "list_person_share_photos", payload)
+    })
+    .await
+    {
+        Ok(result) => result,
+        Err(error) => Err(format!("list_person_share_photos task: {error}")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
