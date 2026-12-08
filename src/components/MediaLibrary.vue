@@ -1,5 +1,5 @@
 <template>
-  <div class="media-library-container">
+  <div class="media-library-container" @keydown="onGridKeydown">
     <v-fade-transition>
       <div v-if="selectedIds.size > 0" class="bulk-toolbar-container">
         <v-sheet
@@ -252,7 +252,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { invoke } from '@/services/invoke';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { DynamicScroller, DynamicScrollerItem } from 'vue-virtual-scroller';
@@ -330,7 +330,10 @@ defineEmits<{
 const loading = ref(false);
 const stories = ref<StoryCardData[]>([]);
 const allLoaded = ref(false);
-const paging = ref({ offset: 0, limit: 10 });
+// 100 photos per page: 10 made every scroll step a separate RPC round-trip
+// (and a fresh scroller measurement pass) for no benefit — list responses
+// carry no base64 thumbnails, so a page is still a small JSON payload.
+const paging = ref({ offset: 0, limit: 100 });
 const images = ref<MediaItem[]>([]);
 const imagesMap = ref<Record<string, MediaItem>>({});
 const groups = ref<{ name: string; sortKey: string; images: MediaItem[] }[]>([]);
@@ -537,6 +540,43 @@ function toggleSelection(id: string | number): void {
   const set = selectedIds.value;
   if (set.has(id)) set.delete(id);
   else set.add(id);
+}
+
+// Keyboard navigation for the grid: cards are focusable buttons
+// (role="button", tabindex="0", data-photo-id on MediaCard). Arrow keys move
+// focus between cards; Enter/Space on a card opens it (handled by MediaCard).
+function onGridKeydown(event: KeyboardEvent): void {
+  const target = event.target as HTMLElement | null;
+  const id = target?.dataset?.photoId;
+  if (!id) return;
+  const index = images.value.findIndex((p) => String(p.id) === id);
+  if (index === -1) return;
+  let next = -1;
+  if (event.key === 'ArrowRight') next = index + 1;
+  else if (event.key === 'ArrowLeft') next = index - 1;
+  else if (event.key === 'ArrowDown') next = index + columns.value;
+  else if (event.key === 'ArrowUp') next = index - columns.value;
+  else if (event.key === 'Home') next = 0;
+  else if (event.key === 'End') next = images.value.length - 1;
+  else return;
+  event.preventDefault();
+  const clamped = Math.max(0, Math.min(images.value.length - 1, next));
+  focusCard(images.value[clamped].id, event.key === 'ArrowUp' || event.key === 'ArrowLeft');
+}
+
+function focusCard(id: string | number, backwards: boolean): void {
+  const el = document.querySelector(`[data-photo-id="${id}"]`) as HTMLElement | null;
+  if (el) {
+    el.focus();
+    return;
+  }
+  // The target row isn't rendered yet (the virtual scroller only mounts
+  // visible rows): scroll towards it and retry once it mounts.
+  window.scrollBy({ top: backwards ? -400 : 400 });
+  void nextTick(() => {
+    const retry = document.querySelector(`[data-photo-id="${id}"]`) as HTMLElement | null;
+    retry?.focus();
+  });
 }
 
 function clearSelection(): void {
