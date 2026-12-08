@@ -457,6 +457,12 @@ impl MeshTransport {
         let session_scope: std::sync::Arc<
             tokio::sync::Mutex<Option<crate::view_only::AlbumScope>>,
         > = std::sync::Arc::new(tokio::sync::Mutex::new(None));
+        // Session-scoped peer id for person-share drains (#17): filled in
+        // when the peer's VersionNegotiate arrives, read after the manifest
+        // exchange. One data channel = one peer, so a plain shared cell is
+        // enough — it never carries another device's photos.
+        let peer_device_id: std::sync::Arc<tokio::sync::Mutex<Option<String>>> =
+            std::sync::Arc::new(tokio::sync::Mutex::new(None));
         let last_seen_dc = Arc::clone(&last_seen);
         dc.on_message(Box::new(move |msg: DataChannelMessage| {
             let dc = Arc::clone(&dc_msg);
@@ -474,6 +480,7 @@ impl MeshTransport {
             let retries_msg = Arc::clone(&retries);
             let last_seen_msg = Arc::clone(&last_seen_dc);
             let session_scope = std::sync::Arc::clone(&session_scope);
+            let peer_device_id = std::sync::Arc::clone(&peer_device_id);
             Box::pin(async move {
                 let text = String::from_utf8_lossy(&msg.data);
                 if let Ok(sync_msg) = serde_json::from_str::<SyncMessage>(&text) {
@@ -495,6 +502,7 @@ impl MeshTransport {
                         &session_scope,
                         &failed_msg,
                         &retries_msg,
+                        &peer_device_id,
                     )
                     .await;
                 }
@@ -1159,6 +1167,11 @@ impl MeshTransport {
                 tokio::sync::Mutex<Option<crate::view_only::AlbumScope>>,
             > = std::sync::Arc::new(tokio::sync::Mutex::new(None));
 
+            // Session-scoped peer id for person-share drains (#17); see the
+            // host-side session above.
+            let peer_device_id: std::sync::Arc<tokio::sync::Mutex<Option<String>>> =
+                std::sync::Arc::new(tokio::sync::Mutex::new(None));
+
             d.on_message(Box::new(move |msg: DataChannelMessage| {
                 let dc = Arc::clone(&dc_outer);
                 let incoming = Arc::clone(&incoming_msg);
@@ -1175,6 +1188,7 @@ impl MeshTransport {
                 let retries_msg = Arc::clone(&retries_rcv_inner);
                 let session_scope = std::sync::Arc::clone(&session_scope);
                 let last_seen_msg = Arc::clone(&last_seen_on_msg);
+                let peer_device_id = std::sync::Arc::clone(&peer_device_id);
                 Box::pin(async move {
                     let text = String::from_utf8_lossy(&msg.data);
                     if let Ok(sync_msg) = serde_json::from_str::<SyncMessage>(&text) {
@@ -1196,6 +1210,7 @@ impl MeshTransport {
                             &session_scope,
                             &failed_msg,
                             &retries_msg,
+                            &peer_device_id,
                         )
                         .await;
                     }
