@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, computed, ref, watch } from 'vue';
+import { onMounted, computed, ref, watch, defineAsyncComponent } from 'vue';
 import { listen } from '@tauri-apps/api/event';
 import { useI18n } from 'vue-i18n';
 import { useAppStore } from '@/stores/app';
@@ -13,20 +13,59 @@ import { autoReconnect, discoverLanDevices } from '@/services/tauri';
 import AppDock from '@/components/layout/AppDock.vue';
 import AppToolbar from '@/components/layout/AppToolbar.vue';
 import SyncStatusBanner from '@/components/layout/SyncStatusBanner.vue';
-import OnboardingFlow from '@/components/onboarding/OnboardingFlow.vue';
 import MediaLibrary from '@/components/MediaLibrary.vue';
-import CollectionsView from '@/components/CollectionsView.vue';
-import MapView from '@/components/MapView.vue';
-import DeviceList from '@/components/DeviceList.vue';
-import DuplicateManager from '@/components/DuplicateManager.vue';
-import SettingsView from '@/components/SettingsView.vue';
 import GuestIntroOverlay from '@/components/guest/GuestIntroOverlay.vue';
-import GuestUpsellView from '@/components/guest/GuestUpsellView.vue';
-import GuidedTour from '@/components/GuidedTour.vue';
 import ErrorBoundary from '@/components/shared/ErrorBoundary.vue';
+import PageLoading from '@/components/shared/PageLoading.vue';
 import PersonMatchControls from '@/components/search/PersonMatchControls.vue';
 import ScanExperience from '@/components/ScanExperience.vue';
 import ProgressBanner from '@/components/layout/ProgressBanner.vue';
+
+// Every view except the home library is loaded on demand: the home library
+// is the first screen, and MapView alone pulls in Leaflet + markercluster,
+// SettingsView the whole settings tree, CollectionsView the albums/people/
+// trash views. Each becomes its own chunk instead of inflating the initial
+// bundle; the 200ms delay avoids a loading flash on fast machines.
+const CollectionsView = defineAsyncComponent({
+  loader: () => import('@/components/CollectionsView.vue'),
+  loadingComponent: PageLoading,
+  delay: 200,
+});
+const MapView = defineAsyncComponent({
+  loader: () => import('@/components/MapView.vue'),
+  loadingComponent: PageLoading,
+  delay: 200,
+});
+const DeviceList = defineAsyncComponent({
+  loader: () => import('@/components/DeviceList.vue'),
+  loadingComponent: PageLoading,
+  delay: 200,
+});
+const DuplicateManager = defineAsyncComponent({
+  loader: () => import('@/components/DuplicateManager.vue'),
+  loadingComponent: PageLoading,
+  delay: 200,
+});
+const SettingsView = defineAsyncComponent({
+  loader: () => import('@/components/SettingsView.vue'),
+  loadingComponent: PageLoading,
+  delay: 200,
+});
+const GuestUpsellView = defineAsyncComponent({
+  loader: () => import('@/components/guest/GuestUpsellView.vue'),
+  loadingComponent: PageLoading,
+  delay: 200,
+});
+const OnboardingFlow = defineAsyncComponent({
+  loader: () => import('@/components/onboarding/OnboardingFlow.vue'),
+  loadingComponent: PageLoading,
+  delay: 200,
+});
+const GuidedTour = defineAsyncComponent({
+  loader: () => import('@/components/GuidedTour.vue'),
+  loadingComponent: PageLoading,
+  delay: 200,
+});
 import { useGlobalSnackbar } from '@/composables/useGlobalSnackbar';
 import { settingsTourSteps } from '@/components/GuidedTourSteps';
 
@@ -77,8 +116,26 @@ function openedFileName(path: string): string {
   return parts[parts.length - 1] || path;
 }
 
-onMounted(async () => {
-  await runtimeStore.initRuntime();
+// `booting` gates the first paint on the one decision that changes the
+// screen — whether this is a new install (onboarding) or an existing library.
+// The remaining loads run in parallel in the background and must not block
+// that decision. `bootError` is only for the gating steps (runtime init /
+// checkInitialized): previously a failure there was only console.error'd and
+// the app silently showed an empty library.
+const booting = ref(true);
+const bootError = ref(false);
+
+async function runBoot(): Promise<void> {
+  bootError.value = false;
+  booting.value = true;
+  try {
+    await runtimeStore.initRuntime();
+  } catch (e) {
+    console.error('[App] initRuntime failed:', e);
+    bootError.value = true;
+    booting.value = false;
+    return;
+  }
 
   if (runtimeStore.isDesktop) {
     listen<string>('file-opened', (event) => {
@@ -99,6 +156,7 @@ onMounted(async () => {
     if (runtimeStore.isGuest) {
       void runtimeStore.maybeConnectGuest();
     }
+    booting.value = false;
     return;
   }
 
@@ -106,45 +164,44 @@ onMounted(async () => {
     await appStore.checkInitialized();
   } catch (e) {
     console.error('[App] checkInitialized failed:', e);
+    bootError.value = true;
+    booting.value = false;
+    return;
   }
 
-  try {
-    await appStore.detectOs();
-  } catch (e) {
-    console.error('[App] detectOs failed:', e);
-  }
-
+  // The UI can render now; the remaining loads are independent of each other
+  // and of the onboarding decision, so run them in parallel instead of one
+  // after another. Each failure is logged, not fatal — the library renders
+  // with whatever loaded.
+  booting.value = false;
+  const steps: Array<[string, Promise<unknown>]> = [['detectOs', appStore.detectOs()]];
   if (!appStore.isNewInstall) {
-    try {
-      await appStore.loadDirectories();
-    } catch (e) {
-      console.error('[App] loadDirectories failed:', e);
-    }
-    try {
-      await appStore.loadLastScanTime();
-    } catch (e) {
-      console.error('[App] loadLastScanTime failed:', e);
-    }
-    try {
-      await scanStore.loadIndexingStatus();
-    } catch (e) {
-      console.error('[App] loadIndexingStatus failed:', e);
-    }
-    try {
-      await scanStore.loadUnindexedCount();
-    } catch (e) {
-      console.error('[App] loadUnindexedCount failed:', e);
-    }
-    try {
-      await modelsStore.loadModels();
-    } catch (e) {
-      console.error('[App] loadModels failed:', e);
-    }
+    steps.push(
+      ['loadDirectories', appStore.loadDirectories()],
+      ['loadLastScanTime', appStore.loadLastScanTime()],
+      ['loadIndexingStatus', scanStore.loadIndexingStatus()],
+      ['loadUnindexedCount', scanStore.loadUnindexedCount()],
+      ['loadModels', modelsStore.loadModels()],
+    );
   }
+  const results = await Promise.allSettled(steps.map(([, p]) => p));
+  results.forEach((result, i) => {
+    if (result.status === 'rejected') {
+      console.error(`[App] ${steps[i][0]} failed:`, result.reason);
+    }
+  });
 
   if (!appStore.isNewInstall) {
     void tryAutoReconnect();
   }
+}
+
+function retryBoot(): void {
+  void runBoot();
+}
+
+onMounted(() => {
+  void runBoot();
 });
 
 async function tryAutoReconnect(): Promise<void> {
@@ -190,7 +247,28 @@ function removeFilterChip(index: number): void {
 
 <template>
   <v-app>
-    <template v-if="appStore.isNewInstall">
+    <template v-if="booting">
+      <PageLoading :label="$t('common.loading')" />
+    </template>
+
+    <template v-else-if="bootError">
+      <div
+        class="d-flex flex-column align-center justify-center text-center pa-8"
+        style="min-height: 100vh"
+        role="alert"
+      >
+        <v-icon size="48" color="error" class="mb-4">mdi-alert-circle-outline</v-icon>
+        <h3 class="text-h6 font-weight-bold text-high-emphasis mb-2">
+          {{ $t('app.boot_failed') }}
+        </h3>
+        <p class="text-body-2 text-medium-emphasis mb-6">{{ $t('app.boot_failed_hint') }}</p>
+        <v-btn variant="flat" color="primary" class="siegu-btn" @click="retryBoot">
+          {{ $t('common.retry') }}
+        </v-btn>
+      </div>
+    </template>
+
+    <template v-else-if="appStore.isNewInstall">
       <ErrorBoundary>
         <OnboardingFlow />
       </ErrorBoundary>
