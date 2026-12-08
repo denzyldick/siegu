@@ -90,6 +90,10 @@ export const RPC_COMMANDS: RpcCommandSpec[] = [
   { name: "reload_models", tier: "owner", stringify: false, args: [] },
   { name: "unload_models", tier: "owner", stringify: false, args: [] },
   { name: "get_models_loaded", tier: "owner", stringify: false, args: [] },
+  { name: "start_person_share", tier: "owner", stringify: true, args: ["person_id", "recipient_device_id"] },
+  { name: "stop_person_share", tier: "owner", stringify: false, args: ["share_id"] },
+  { name: "list_person_shares", tier: "owner", stringify: true, args: [] },
+  { name: "list_person_share_photos", tier: "owner", stringify: true, args: ["person_id"] },
 ];
 
 /** Command names in each tier. */
