@@ -179,7 +179,10 @@ pub async fn ensure_started(
         return Ok(None);
     }
 
-    let db = crate::database::Database::new(config_path);
+    // A corrupt library must not abort the process here: the caller in
+    // src-tauri already logs a failed relay start and continues without
+    // one, so propagate the open error the same way.
+    let db = crate::database::Database::open(config_path)?;
     let state = db.get_state();
     if state.get("turn_enabled").map(String::as_str) != Some("true") {
         return Ok(None);
