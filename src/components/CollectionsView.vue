@@ -76,7 +76,7 @@
           color="error"
           size="large"
           class="shortcut-chip"
-          @click="openTrash"
+          @click="trashView = true"
         >
           <v-icon start size="18">mdi-delete-outline</v-icon>
           {{ $t('albums.section_trash') }} ({{ trashCount }})
@@ -96,12 +96,11 @@
               <template v-if="section.items.length >= 4">
                 <div class="tile-mosaic">
                   <template v-for="(mosaicItem, i) in section.items.slice(0, 4)" :key="i">
-                    <img
-                      :src="tileSrcVal(mosaicItem)"
-                      :alt="mosaicItem.name"
-                      class="mosaic-img"
-                    />
-                    <div v-if="!tileSrcVal(mosaicItem)" class="mosaic-placeholder d-flex align-center justify-center">
+                    <img :src="tileSrcVal(mosaicItem)" :alt="mosaicItem.name" class="mosaic-img" />
+                    <div
+                      v-if="!tileSrcVal(mosaicItem)"
+                      class="mosaic-placeholder d-flex align-center justify-center"
+                    >
                       <v-icon size="24" color="rgba(var(--v-theme-on-surface), 0.25)">{{
                         tileIcon(section.id)
                       }}</v-icon>
@@ -115,7 +114,10 @@
                   :alt="section.items[0].name"
                   class="tile-cover-img"
                 />
-                <div v-if="!tileSrcVal(section.items[0])" class="tile-cover-placeholder d-flex align-center justify-center">
+                <div
+                  v-if="!tileSrcVal(section.items[0])"
+                  class="tile-cover-placeholder d-flex align-center justify-center"
+                >
                   <v-icon size="44" color="rgba(var(--v-theme-on-surface), 0.25)">{{
                     tileIcon(section.id)
                   }}</v-icon>
@@ -214,12 +216,11 @@
           @click="openItemFromSection(item)"
         >
           <div class="tile-preview">
-            <img
-              :src="tileSrcVal(item)"
-              :alt="item.name"
-              class="tile-cover-img"
-            />
-            <div v-if="!tileSrcVal(item)" class="tile-cover-placeholder d-flex align-center justify-center">
+            <img :src="tileSrcVal(item)" :alt="item.name" class="tile-cover-img" />
+            <div
+              v-if="!tileSrcVal(item)"
+              class="tile-cover-placeholder d-flex align-center justify-center"
+            >
               <v-icon size="44" color="rgba(var(--v-theme-on-surface), 0.25)">{{
                 itemIcon(item)
               }}</v-icon>
@@ -242,72 +243,7 @@
       </div>
     </template>
 
-    <template v-if="trashView">
-      <div class="d-flex align-center px-2 mb-4">
-        <v-btn icon variant="text" size="small" @click="closeTrash">
-          <v-icon size="20">mdi-arrow-left</v-icon>
-        </v-btn>
-        <div class="ml-2">
-          <h1 class="text-h6 font-weight-bold text-high-emphasis letter-spacing-tight">
-            {{ $t('albums.section_trash') }}
-          </h1>
-          <p class="text-caption text-disabled">
-            {{ trashPhotos.length }} {{ $t('albums.items_count', { count: trashPhotos.length }) }}
-          </p>
-        </div>
-        <v-spacer></v-spacer>
-        <v-btn
-          variant="flat"
-          color="error"
-          class="px-3 px-sm-4"
-          size="small"
-          :aria-label="$t('albums.empty_trash')"
-          @click="handleEmptyTrash"
-        >
-          <v-icon size="16">mdi-delete-sweep</v-icon>
-          <span class="d-none d-sm-inline ml-2">{{ $t('albums.empty_trash') }}</span>
-        </v-btn>
-      </div>
-      <PageLoading v-if="trashLoading" class="py-12" />
-      <div
-        v-else-if="trashPhotos.length > 0"
-        class="photo-row"
-        :style="{ gridTemplateColumns: `repeat(${columns}, 1fr)` }"
-      >
-        <div v-for="photo in trashPhotos" :key="photo.id" class="trash-photo-wrapper">
-          <MediaCard :path="photo" :selected="false" :selection-mode="false" @click="() => {}" />
-          <div class="trash-actions d-flex ga-1">
-            <v-btn
-              size="x-small"
-              variant="flat"
-              color="primary"
-              @click="handleRestorePhoto(String(photo.id))"
-            >
-              <v-icon size="14">mdi-restore</v-icon>
-            </v-btn>
-            <v-btn
-              size="x-small"
-              variant="flat"
-              color="error"
-              @click="handleDeleteForever(String(photo.id))"
-            >
-              <v-icon size="14">mdi-delete</v-icon>
-            </v-btn>
-          </div>
-        </div>
-      </div>
-      <div
-        v-else
-        class="empty-state-container d-flex flex-column align-center justify-center text-center py-12"
-      >
-        <v-icon size="80" color="rgba(var(--v-theme-on-surface), 0.25)"
-          >mdi-delete-empty-outline</v-icon
-        >
-        <h3 class="text-h5 font-weight-bold text-high-emphasis mb-2 mt-4">
-          {{ $t('albums.trash_empty') }}
-        </h3>
-      </div>
-    </template>
+    <CollectionsTrash v-if="trashView" :columns="columns" @close="trashView = false" />
 
     <template v-if="currentSectionItem && !trashView">
       <div class="d-flex align-center px-2 mb-2">
@@ -354,6 +290,13 @@
               prepend-icon="mdi-account-cog-outline"
             >
               <v-list-item-title>{{ $t('people.profile_actions') }}</v-list-item-title>
+            </v-list-item>
+            <v-list-item
+              v-if="currentSectionItem?.kind === 'person'"
+              @click="openSharePerson"
+              prepend-icon="mdi-share-variant-outline"
+            >
+              <v-list-item-title>{{ $t('people.share_person') }}</v-list-item-title>
             </v-list-item>
             <template v-if="currentSectionItem?.album">
               <v-list-item
@@ -414,37 +357,37 @@
           key-field="key"
           page-mode
           v-slot="{ item, active }"
-      >
-        <DynamicScrollerItem :item="item" :active="active">
-          <div
-            class="photo-row"
-            :style="{ gridTemplateColumns: `repeat(${columns}, 1fr)` }"
-            @dragover.prevent
-            @drop="onDrop"
-          >
+        >
+          <DynamicScrollerItem :item="item" :active="active">
             <div
-              v-for="(photo, i) in item.photos"
-              :key="photo.id"
-              class="drag-item"
-              :class="{ 'drag-over': dragIndex === item.startIndex + i }"
-              :draggable="isManualAlbum && !selectionActive"
-              @dragstart="onDragStart(photo, item.startIndex + i)"
-              @dragover.prevent="onDragOver(item.startIndex + i)"
-              @dragend="onDragEnd"
+              class="photo-row"
+              :style="{ gridTemplateColumns: `repeat(${columns}, 1fr)` }"
+              @dragover.prevent
+              @drop="onDrop"
             >
-              <MediaCard
-                :path="photo"
-                :selected="selectedIds.includes(photo.id)"
-                :selection-mode="selectedIds.length > 0"
-                @click="openViewer(item.startIndex + i)"
-                @select="toggleSelection"
-                @toggle-favorite="handleToggleFavorite"
-              />
+              <div
+                v-for="(photo, i) in item.photos"
+                :key="photo.id"
+                class="drag-item"
+                :class="{ 'drag-over': dragIndex === item.startIndex + i }"
+                :draggable="isManualAlbum && !selectionActive"
+                @dragstart="onDragStart(photo, item.startIndex + i)"
+                @dragover.prevent="onDragOver(item.startIndex + i)"
+                @dragend="onDragEnd"
+              >
+                <MediaCard
+                  :path="photo"
+                  :selected="selectedIds.includes(photo.id)"
+                  :selection-mode="selectedIds.length > 0"
+                  @click="openViewer(item.startIndex + i)"
+                  @select="toggleSelection"
+                  @toggle-favorite="handleToggleFavorite"
+                />
+              </div>
             </div>
-          </div>
-        </DynamicScrollerItem>
-      </DynamicScroller>
-      <div ref="prefetchSentinel" style="height: 1px;"></div>
+          </DynamicScrollerItem>
+        </DynamicScroller>
+        <div ref="prefetchSentinel" style="height: 1px"></div>
       </div>
 
       <div
@@ -474,7 +417,7 @@
           />
         </div>
       </div>
-      <div ref="prefetchSentinel" style="height: 1px;"></div>
+      <div ref="prefetchSentinel" style="height: 1px"></div>
 
       <div
         v-if="!searching && items.length === 0 && !loadingContents"
@@ -816,6 +759,8 @@
       @merge="handleMergePerson"
     />
 
+    <PersonShareDialog v-model="sharePersonDialog" :person="activePerson" />
+
     <ClusterDialog
       v-model="clusterDialog"
       :cluster="activeCluster"
@@ -838,9 +783,11 @@ import { useI18n } from 'vue-i18n';
 import { listen } from '@/services/invoke';
 import MediaCard from '@/components/MediaCard.vue';
 import MediaViewer from '@/components/MediaViewer.vue';
+import CollectionsTrash from '@/components/collections/CollectionsTrash.vue';
 import PeopleManagePanel from '@/components/people/PeopleManagePanel.vue';
 import NameDialog from '@/components/people/NameDialog.vue';
 import ManageDialog from '@/components/people/ManageDialog.vue';
+import PersonShareDialog from '@/components/people/PersonShareDialog.vue';
 import ClusterDialog from '@/components/people/ClusterDialog.vue';
 import PageLoading from '@/components/shared/PageLoading.vue';
 import { useAlbumsStore } from '@/stores/albums';
@@ -980,6 +927,7 @@ const snackbarText = ref('');
 const peopleManageOpen = ref(false);
 const nameDialog = ref(false);
 const manageDialog = ref(false);
+const sharePersonDialog = ref(false);
 const clusterDialog = ref(false);
 const activeFace = ref<Person | null>(null);
 const activePerson = ref<Person | null>(null);
@@ -1008,10 +956,8 @@ const gridSections = computed(() => {
   );
 });
 
-// Trash view state
+// Trash view state (the list itself lives in CollectionsTrash.vue)
 const trashView = ref(false);
-const trashPhotos = ref<MediaItem[]>([]);
-const trashLoading = ref(false);
 const trashCount = computed(() => {
   const trashSection = sections.value.find((s) => s.id === 'trash');
   return trashSection?.items[0]?.count ?? 0;
@@ -1020,46 +966,6 @@ const favoritesCount = computed(() => {
   const favSection = sections.value.find((s) => s.id === 'favorites');
   return favSection?.items.length ?? 0;
 });
-
-async function openTrash(): Promise<void> {
-  trashView.value = true;
-  trashLoading.value = true;
-  try {
-    const { listTrash } = await import('@/services/tauri');
-    trashPhotos.value = await listTrash(200);
-  } catch (e) {
-    console.error('[Collections] Failed to load trash:', e);
-  } finally {
-    trashLoading.value = false;
-  }
-}
-
-function closeTrash(): void {
-  trashView.value = false;
-  trashPhotos.value = [];
-}
-
-async function handleRestorePhoto(id: string): Promise<void> {
-  const { restorePhoto } = await import('@/services/tauri');
-  await restorePhoto(id);
-  trashPhotos.value = trashPhotos.value.filter((p) => String(p.id) !== id);
-  await albumsStore.loadSections();
-}
-
-async function handleDeleteForever(id: string): Promise<void> {
-  const { invoke } = await import('@/services/invoke');
-  await invoke('delete_photo_permanently', { id });
-  trashPhotos.value = trashPhotos.value.filter((p) => String(p.id) !== id);
-  await albumsStore.loadSections();
-}
-
-async function handleEmptyTrash(): Promise<void> {
-  const { emptyTrash } = await import('@/services/tauri');
-  await emptyTrash();
-  trashPhotos.value = [];
-  await albumsStore.loadSections();
-  closeTrash();
-}
 
 const useVirtualScroller = computed(
   () => typeof IntersectionObserver !== 'undefined' && displayItems.value.length > 48,
@@ -1293,6 +1199,14 @@ function openManagePerson(): void {
   const personId = Number(item.id.slice('person:'.length));
   activePerson.value = people.value.find((p) => p.id === personId) ?? null;
   manageDialog.value = true;
+}
+
+function openSharePerson(): void {
+  const item = openedItem.value;
+  if (!item || !isPersonItem(item)) return;
+  const personId = Number(item.id.slice('person:'.length));
+  activePerson.value = people.value.find((p) => p.id === personId) ?? null;
+  sharePersonDialog.value = true;
 }
 
 function promptName(group: Person): void {
@@ -1773,17 +1687,6 @@ onUnmounted(() => {
 .photo-row {
   display: grid;
   gap: 0;
-}
-
-.trash-photo-wrapper {
-  position: relative;
-}
-
-.trash-actions {
-  position: absolute;
-  bottom: 8px;
-  right: 8px;
-  z-index: 10;
 }
 
 .drag-item {
