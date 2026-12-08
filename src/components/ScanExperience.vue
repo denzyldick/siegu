@@ -117,7 +117,14 @@ function handlePauseResume(): void {
   >
     <div class="scan-experience d-flex flex-column align-center justify-center">
       <!-- Minimize button -->
-      <v-btn icon variant="text" size="small" class="scan-minimize-btn" @click="handleMinimize">
+      <v-btn
+        icon
+        variant="text"
+        size="small"
+        class="scan-minimize-btn"
+        :aria-label="t('scan.minimize')"
+        @click="handleMinimize"
+      >
         <v-icon>mdi-minus</v-icon>
         <v-tooltip activator="parent" location="bottom">
           {{ t('scan.minimize') }}
