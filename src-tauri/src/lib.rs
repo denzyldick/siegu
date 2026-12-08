@@ -130,7 +130,10 @@ pub fn run() {
     let builder = builder.runtime(
         tauri_runtime_cef::Cef::default()
             // A photo manager has no use for spellcheck squiggles in search fields.
-            .profile_preference("spellcheck.enabled", false),
+            .profile_preference("spellcheck.enabled", false)
+            // Disable CEF sandbox: required in containerized/dev environments
+            // where unprivileged user namespaces or setuid sandbox are unavailable.
+            .command_line_arg("no-sandbox", None::<String>),
     );
     #[cfg(any(target_os = "android", target_os = "ios"))]
     let builder = builder.runtime(tauri_runtime_wry::Wry::default());
