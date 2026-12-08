@@ -16,6 +16,14 @@
  * In production (STRICT=1, or NODE_ENV=production) they are REQUIRED and must
  * resolve to a real Stripe Payment Link — the build fails loudly instead of
  * silently shipping a dead "Pay with card" button.
+ *
+ * TEST MODE (deliberate, temporary — Denzyl, 2026-12-08): until the app is
+ * done and tested, the Stripe secrets hold TEST-mode payment links and
+ * STRIPE_TEST_MODE=1 is set in the workflow. The strict build then warns
+ * loudly but still bakes the test links in, so the site can deploy and the
+ * checkout flow can be tested end to end. Before taking real money, set the
+ * LIVE links as secrets, remove STRIPE_TEST_MODE from the workflow, and
+ * redeploy — the strict build fails on test links without that flag.
  */
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
@@ -30,6 +38,9 @@ const OUT = join(ROOT, 'dist');
 // Anything else means the config never reached this build.
 const STRIPE_URL_RE = /^https:\/\/(?:buy|checkout)\.stripe\.com\//i;
 const STRICT = process.env.STRICT === '1' || process.env.NODE_ENV === 'production';
+// Deliberate temporary test mode (see header): test-mode Stripe links are
+// allowed only when this flag is set, so they can never slip in silently.
+const STRIPE_TEST_MODE = process.env.STRIPE_TEST_MODE === '1';
 
 function bail(message) {
   console.error(`[build-static] ERROR: ${message}`);
@@ -48,8 +59,13 @@ if (STRICT) {
   if (!STRIPE_URL_RE.test(monthly)) bail('STRIPE_PRO_PAYMENT_LINK_MONTHLY is missing or not a buy.stripe.com URL.');
   if (!STRIPE_URL_RE.test(yearly)) bail('STRIPE_PRO_PAYMENT_LINK_YEARLY is missing or not a buy.stripe.com URL.');
   // A test-mode link passes the URL-shape check but is not a live checkout.
-  if (/\/test_/i.test(monthly)) bail('STRIPE_PRO_PAYMENT_LINK_MONTHLY is a TEST-mode link (/test_) — set the live link.');
-  if (/\/test_/i.test(yearly)) bail('STRIPE_PRO_PAYMENT_LINK_YEARLY is a TEST-mode link (/test_) — set the live link.');
+  // Allowed only in deliberate test mode (STRIPE_TEST_MODE=1); otherwise fail.
+  if (/\/test_/i.test(monthly) || /\/test_/i.test(yearly)) {
+    if (!STRIPE_TEST_MODE) {
+      bail('Stripe Payment Links are TEST-mode links (/test_) — set the live links, or set STRIPE_TEST_MODE=1 for a deliberate test deploy.');
+    }
+    console.warn('[build-static] WARNING: TEST MODE — Stripe links are test-mode (/test_); checkout takes NO real money. Set the LIVE links and remove STRIPE_TEST_MODE before launch.');
+  }
 } else if (monthly || yearly) {
   if (/\/test_/i.test(monthly) || /\/test_/i.test(yearly)) {
     console.warn('[build-static] WARNING: Stripe links are TEST-mode (/test_) — the Pay button would open Stripe test checkout, not a live payment.');
