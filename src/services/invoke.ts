@@ -276,14 +276,6 @@ export async function invoke<T>(command: string, args?: InvokeArgs): Promise<T> 
       // Fall through to the browser data plane below.
     }
   }
-  /* CEF (and other Tauri 3 runtimes) may not set __TAURI_INTERNALS__ yet.
-   * Try the real Tauri bridge directly before falling to the browser data plane,
-   * so we don't waste the 8s waitForBackend timeout on a command that works. */
-  try {
-    return args ? tauriInvoke<T>(command, args) : tauriInvoke<T>(command);
-  } catch {
-    // bridge not available; continue to browser mode below
-  }
   const handler = browserHandlers[command];
   if (handler) return handler(args) as Promise<T>;
   // Bridge through the active backend's generic RPC (webHost → host /rpc,
