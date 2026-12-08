@@ -5,8 +5,8 @@ import { APP_PRO_URL } from '@/services/appConfig';
 // up (ConnectView network confirm, Settings → Pro). One component keeps the
 // value, the price and the destination identical in every spot.
 //
-// - The CTA goes to APP_PRO_URL (siegu.io/#pricing) — never a hardcoded
-//   Stripe URL; the landing page owns checkout.
+// - The CTA goes to APP_PRO_URL (the landing page's #pricing section) — never
+//   a hardcoded Stripe URL; the landing page owns checkout.
 // - No Family tier here: Family is waitlist-only and is not sold in the app.
 // - No tracking: the link is a plain href, nothing is measured.
 withDefaults(

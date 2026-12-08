@@ -1,26 +1,28 @@
 /**
- * Single source of truth for Siegu's base domain (#share).
+ * Single source of truth for Siegu's public web properties.
  *
- * Everything that points at the Siegu web property derives from `APP_BASE_HOST`,
- * so switching to a custom base (or back to the managed `siegu.io`) is a
- * one-line change. For now, distribution is local: the desktop app generates
- * share links that point at `127.0.0.1` (see `startAlbumShare`). When the
- * hosted relay + web origin go live, the share origin flips to `APP_WEB_BASE`
- * and the signalling URL stops being loopback — with no other changes needed.
+ * The marketing site is currently served from GitHub Pages, because the
+ * `siegu.io` domain is not live yet. Every in-app link to the site (landing,
+ * `/connect`, the Pro `#pricing` anchor) derives from `APP_LANDING_URL`, so
+ * moving to a custom domain later is a one-line change here.
+ *
+ * The hosted signalling relay is a separate concern: it lives on a Cloudflare
+ * Worker and is deliberately *not* derived from the landing URL.
  *
  * Overrides (build/dev):
+ *   - `VITE_APP_LANDING_URL` replaces the marketing site origin.
  *   - `VITE_SIGNALING_URL` replaces the default signalling WebSocket URL.
  *   - `VITE_SHARE_ORIGIN` replaces where generated share links point.
  */
-export const APP_BASE_HOST = import.meta.env.VITE_APP_BASE_HOST || 'siegu.io';
+export const APP_LANDING_URL = (
+  import.meta.env.VITE_APP_LANDING_URL || 'https://denzyldick.github.io/siegu'
+).replace(/\/+$/, '');
 
-export const APP_WEB_BASE = `https://${APP_BASE_HOST}`;
+/** Public web origin (shares `APP_LANDING_URL` until the domain goes live). */
+export const APP_WEB_BASE = APP_LANDING_URL;
 
-/** Public marketing/help entry point for sharing (`siegu.io/connect`). */
-export const APP_CONNECT_URL = `${APP_WEB_BASE}/connect`;
-
-/** Landing page. Overridable via `VITE_APP_LANDING_URL` to run it locally. */
-export const APP_LANDING_URL = import.meta.env.VITE_APP_LANDING_URL || APP_WEB_BASE;
+/** Public marketing/help entry point for sharing (`<landing>/connect`). */
+export const APP_CONNECT_URL = `${APP_LANDING_URL}/connect`;
 
 /**
  * Pro license verification Worker. The worker is where Stripe webhooks record
@@ -52,9 +54,9 @@ export const APP_GITHUB_URL =
 /** User documentation (source docs folder on GitHub). */
 export const APP_DOCS_URL = import.meta.env.VITE_APP_DOCS_URL || `${APP_GITHUB_URL}/tree/main/docs`;
 
-/** Signalling WebSocket endpoint default (`wss://siegu.io/ws`). */
+/** Signalling WebSocket endpoint default (Pro-gated hosted relay). */
 export const DEFAULT_SIGNALING_URL =
-  import.meta.env.VITE_SIGNALING_URL || `wss://${APP_BASE_HOST}/ws`;
+  import.meta.env.VITE_SIGNALING_URL || 'wss://siegu-relay.ddenzyl.workers.dev/ws';
 
 /** Where guests open generated share links (`https://siegu.io` once hosted). */
 export const DEFAULT_SHARE_ORIGIN = import.meta.env.VITE_SHARE_ORIGIN || '';
