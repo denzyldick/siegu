@@ -16,9 +16,14 @@ body {
  * long as any scan, sync or AI-indexing banner is on screen. Freeze the ring
  * into a static loading indicator instead. Determinate progress rings are
  * unaffected because they don't use these animations.
+ *
+ * Desktop runs on Chromium (CEF) via Tauri 3, which composites these fine —
+ * `main.ts` adds `siegu-cef` to <html> there, so the freeze only applies on
+ * WebKit (mobile WebView). The reduced-motion block below still applies
+ * everywhere.
  */
-.v-progress-circular--indeterminate > svg,
-.v-progress-circular--indeterminate .v-progress-circular__overlay {
+html:not(.siegu-cef) .v-progress-circular--indeterminate > svg,
+html:not(.siegu-cef) .v-progress-circular--indeterminate .v-progress-circular__overlay {
   animation: none !important;
 }
 
@@ -26,14 +31,38 @@ body {
  * Freeze all infinite CSS animations on WebKitGTK. Continuous opacity/transform
  * animations force the GPU compositor to repaint every frame; on results pages
  * with many cards this can peg WebKitWebProcess at 100% CPU and crash it.
- * Non-infinite animations (fade-ins, etc.) are unaffected.
+ * Non-infinite animations (fade-ins, etc.) are unaffected. Scoped to non-CEF
+ * like the spinner freeze above.
  */
-.indexing-dot,
-.duplicates-dot,
-.animate-pulse,
-.animate-spin,
-.animate-shimmer {
+html:not(.siegu-cef) .indexing-dot,
+html:not(.siegu-cef) .duplicates-dot,
+html:not(.siegu-cef) .animate-pulse,
+html:not(.siegu-cef) .animate-spin,
+html:not(.siegu-cef) .animate-shimmer {
   animation: none !important;
+}
+
+/*
+ * Respect the OS reduced-motion setting on every engine: no pulsing,
+ * spinning, shimmering or sliding — content appears immediately.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-fade-in-up,
+  .animate-fade-in-down,
+  .animate-slide-in-left,
+  .animate-slide-in-right,
+  .animate-pulse,
+  .animate-spin,
+  .animate-shimmer,
+  .indexing-dot,
+  .duplicates-dot,
+  .scan-pulse,
+  .v-progress-circular--indeterminate > svg,
+  .v-progress-circular--indeterminate .v-progress-circular__overlay {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 @keyframes fadeIn {

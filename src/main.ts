@@ -5,33 +5,181 @@ import App from './App.vue';
 import 'vuetify/styles';
 import '@mdi/font/css/materialdesignicons.css';
 
-import * as components from 'vuetify/components';
+// Import only the Vuetify components actually used in src/ (57 tags, see
+// grep '<v-' over src/**/*.vue). Importing `* as components` pulls every
+// Vuetify component — including VDataTable, VDatePicker, VCalendar, … —
+// into the initial bundle. If you use a new `v-*` tag, add its component
+// here or it will not render.
+import {
+  VAlert,
+  VApp,
+  VAppBar,
+  VAvatar,
+  VBottomSheet,
+  VBtn,
+  VBtnToggle,
+  VCard,
+  VCardActions,
+  VCardItem,
+  VCardSubtitle,
+  VCardText,
+  VCardTitle,
+  VCheckbox,
+  VChip,
+  VCol,
+  VCombobox,
+  VContainer,
+  VDialog,
+  VDivider,
+  VExpandTransition,
+  VExpansionPanel,
+  VExpansionPanelText,
+  VExpansionPanelTitle,
+  VExpansionPanels,
+  VFadeTransition,
+  VIcon,
+  VImg,
+  VLayout,
+  VList,
+  VListItem,
+  VListItemSubtitle,
+  VListItemTitle,
+  VMain,
+  VMenu,
+  VNavigationDrawer,
+  VOverlay,
+  VProgressCircular,
+  VProgressLinear,
+  VRadio,
+  VRadioGroup,
+  VRow,
+  VSelect,
+  VSheet,
+  VSlideYReverseTransition,
+  VSlider,
+  VSnackbar,
+  VSpacer,
+  VSwitch,
+  VTab,
+  VTabs,
+  VTextField,
+  VToolbar,
+  VToolbarTitle,
+  VTooltip,
+  VWindow,
+  VWindowItem,
+} from 'vuetify/components';
 import { createVuetify } from 'vuetify/dist/vuetify.js';
 import { createI18n } from 'vue-i18n';
 import en from './locales/en.json';
-import nl from './locales/nl.json';
-import fr from './locales/fr.json';
-import es from './locales/es.json';
-import pap from './locales/pap.json';
-import de from './locales/de.json';
-import it from './locales/it.json';
-import pt from './locales/pt.json';
 
 import './styles/animations.css';
+import './styles/tokens.css';
+
+// Desktop runs on Tauri 3 with an embedded Chromium (CEF) runtime, which
+// composites CSS animations fine; mobile runs on a system WebView (WebKit),
+// where infinite animations freeze the UI. `animations.css` keeps its
+// WebKit freezes off on CEF via this class — see that file.
+if (typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI__' in window)) {
+  document.documentElement.classList.add('siegu-cef');
+}
 
 import { getThemePreference, initSystemTheme, resolveTheme, syncTheme } from './services/theme';
 
 const savedLang: string = localStorage.getItem('siegu_language') || 'en';
 
+// Only the active locale is loaded at boot; every other locale is a separate
+// chunk fetched on demand. Language changes reload the page (see
+// `setLanguage` in the settings store), so the newly active locale is loaded
+// by this same code path on the next boot. English is always bundled as the
+// fallback locale.
+const localeLoaders: Record<string, () => Promise<{ default: typeof en }>> = {
+  nl: () => import('./locales/nl.json'),
+  fr: () => import('./locales/fr.json'),
+  es: () => import('./locales/es.json'),
+  pap: () => import('./locales/pap.json'),
+  de: () => import('./locales/de.json'),
+  it: () => import('./locales/it.json'),
+  pt: () => import('./locales/pt.json'),
+};
+
+const messages: Record<string, typeof en> = { en };
+const loadLocale = localeLoaders[savedLang];
+if (loadLocale) {
+  try {
+    messages[savedLang] = (await loadLocale()).default;
+  } catch {
+    // Fall back to English; a missing locale file must not break boot.
+  }
+}
+
 const i18n = createI18n({
   legacy: false,
   locale: savedLang,
   fallbackLocale: 'en',
-  messages: { en, nl, fr, es, pap, de, it, pt },
+  messages,
 });
 
 const vuetify = createVuetify({
-  components,
+  components: {
+    VAlert,
+    VApp,
+    VAppBar,
+    VAvatar,
+    VBottomSheet,
+    VBtn,
+    VBtnToggle,
+    VCard,
+    VCardActions,
+    VCardItem,
+    VCardSubtitle,
+    VCardText,
+    VCardTitle,
+    VCheckbox,
+    VChip,
+    VCol,
+    VCombobox,
+    VContainer,
+    VDialog,
+    VDivider,
+    VExpandTransition,
+    VExpansionPanel,
+    VExpansionPanelText,
+    VExpansionPanelTitle,
+    VExpansionPanels,
+    VFadeTransition,
+    VIcon,
+    VImg,
+    VLayout,
+    VList,
+    VListItem,
+    VListItemSubtitle,
+    VListItemTitle,
+    VMain,
+    VMenu,
+    VNavigationDrawer,
+    VOverlay,
+    VProgressCircular,
+    VProgressLinear,
+    VRadio,
+    VRadioGroup,
+    VRow,
+    VSelect,
+    VSheet,
+    VSlideYReverseTransition,
+    VSlider,
+    VSnackbar,
+    VSpacer,
+    VSwitch,
+    VTab,
+    VTabs,
+    VTextField,
+    VToolbar,
+    VToolbarTitle,
+    VTooltip,
+    VWindow,
+    VWindowItem,
+  },
   theme: {
     defaultTheme: resolveTheme(),
     themes: {

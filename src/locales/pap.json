@@ -1,7 +1,9 @@
 {
   "app": {
     "name": "Siegu",
-    "sync": "Sinkronisashon"
+    "sync": "Sinkronisashon",
+    "boot_failed": "Siegu no por a kuminsá.",
+    "boot_failed_hint": "Kontrolá si bo biblioteka di potrèt ta disponibel ainda, despues purba atrobe."
   },
   "dock": {
     "home": "Biblioteca",
@@ -29,7 +31,8 @@
     "share_ended": "This shared collection session has ended.",
     "connecting": "Connecting to the owner's device…",
     "connected": "Connected — streamed live from the owner",
-    "error": "Couldn't connect to this shared collection."
+    "error": "Couldn't connect to this shared collection.",
+    "upsell_external_cta": "Kompartí tur kaminda ku Pro"
   },
   "onboarding": {
     "add_media_title": "Añadí bo media",
@@ -257,6 +260,17 @@
     "name_placeholder": "Skirbi un nomber...",
     "confirm_identity": "Konfirmá identidat",
     "profile_actions": "Akshonnan di perfil",
+    "share_person": "Kompartí e persona aki",
+    "share_title": "Kompartí {name}",
+    "share_desc": "Potretnan di {name} ta wòrdu mandá outomátikamente pa bo aparato ora nan wòrdu agregá.",
+    "share_recipient": "Manda pa aparato",
+    "share_no_devices": "Ainda no tin aparato konektá",
+    "share_no_devices_desc": "Konektá un aparato promé, despues bo por kompartí e persona aki kuné.",
+    "share_start": "Kuminsá kompartí",
+    "share_stop": "Stop kompartí",
+    "share_active": "Kompartiendo ku {device}",
+    "share_pending": "{count} potrèt ta warda pa wòrdu mandá",
+    "share_up_to_date": "Aktual — nada ta warda",
     "new_name_for": "Nomber nobo pa {name}",
     "update_name": "Aktualisá nomber",
     "merge_desc": "Fusioná {name} den otro perfil",
@@ -518,7 +532,11 @@
     "pro_upsell_title": "Desbloká Siegu Pro",
     "pro_upsell_desc": "Privá, na bo ekipo, un preis pa kada ekipo.",
     "pro_upsell_cta": "Obtené Pro",
-    "map_tiles_enabled": "Use online map tiles"
+    "map_tiles_enabled": "Use online map tiles",
+    "pro_how_title": "Bo a kumpra Pro kaba? Desbloque’é aki",
+    "pro_how_step1": "Pone e email ku bo a paga kuné aki bou",
+    "pro_how_step2": "Toka “Verifiká Pro” — nos ta manda bo un link",
+    "pro_how_step3": "Toka e link — Pro ta desbloqueá outomátikamente"
   },
   "open_with": {
     "opened_in_siegu": "Habri na Siegu: {file}"
@@ -570,7 +588,10 @@
     "loading": "Kargando...",
     "create": "Krea",
     "collapse_menu": "Fecha menu",
-    "expand_menu": "Abre menu"
+    "expand_menu": "Abre menu",
+    "retry": "Purba atrobe",
+    "something_went_wrong": "Algo a bai robes",
+    "error_retry_hint": "Purba atrobe — si e ta sigui pasa, restart Siegu."
   },
   "media_card": {
     "alt_photo": "Foto",
@@ -708,7 +729,11 @@
     "copy_failed": "Kopia no a funciona",
     "share_photo": "Comparti foto",
     "share_upsell_hint": "Comparti foto via e signalisashon server di Siegu pa kompartishon sekuro i priva.",
-    "add_to_album": "Agrega na coleccion"
+    "add_to_album": "Agrega na coleccion",
+    "previous_photo": "Potrèt anterior",
+    "next_photo": "Siguiente potrèt",
+    "more_options": "Mas opshon",
+    "show_details": "Mustra detaye"
   },
   "folder_picker": {
     "select_folder": "Selekshoná Karpeta",
@@ -876,7 +901,9 @@
     "item_count_one": "{count} artigo",
     "item_count_other": "{count} artigo",
     "kind_manual": "Koleksyon",
-    "delete_confirm_named": "Apaga “{name}”? Seu foto fica na biblioteca."
+    "delete_confirm_named": "Apaga “{name}”? Seu foto fica na biblioteca.",
+    "delete_photo_confirm": "Kita e potrèt aki pa semper? Esaki no por wordu deshasí.",
+    "empty_trash_confirm": "Bashia e sushi? Tur potrèt den e sushi lo wordu kitá pa semper."
   },
   "scan": {
     "discovering": "Discovering your photos",
@@ -1032,5 +1059,17 @@
     "setting_last_scan_short": "Último skan",
     "library_reset": "Dados indexá di biblioteka a ser bashá. Bo archivonan original no a ser tocá.",
     "library_reset_failed": "No por basha e datos indexá di biblioteka."
+  },
+  "pro": {
+    "upsell_title": "Sincronisá i kompartí for di kualke kaminda",
+    "upsell_desc": "Pro ta desbloqueá e relay hospedá, pa bo aparatonan haña otro via internet — sin mesun Wi-Fi, sin konfigurashon di router.",
+    "benefit_internet": "Sincronisá i kompartí via internet, asta riba data mobil",
+    "benefit_relay": "Relay hospedá — sin konfigurashon di router òf NAT",
+    "benefit_early": "Akseso trempan na funshonnan nobo",
+    "benefit_support": "Suporte prioritario",
+    "active_title": "Bo ta Pro",
+    "active_desc": "Sincronisá i kompartí for di kualke kaminda — bo relay hospedá ta desbloqueá.",
+    "price": "$9.99/month, or $7.99/month billed yearly",
+    "cta": "Obtené Pro"
   }
 }

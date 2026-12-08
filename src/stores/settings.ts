@@ -2,34 +2,28 @@ import { ref, reactive, computed, readonly } from 'vue';
 import { defineStore } from 'pinia';
 import { useI18n } from 'vue-i18n';
 import { invoke, listen } from '@/services/invoke';
-import { open } from '@tauri-apps/plugin-dialog';
 import { platform } from '@tauri-apps/plugin-os';
-import { check } from '@tauri-apps/plugin-updater';
 import { AI_MODEL_IDS } from '@/types/models';
 import type { ModelCapability } from '@/types/models';
 import { MODEL_BLOCK_REASONS } from '@/types/models';
 import type {
-  DirectoryEntry,
   LogEntry,
   LogLevel,
   DownloadProgressState,
   DownloadStats,
   ModelProgressState,
-  PerformanceConfig,
   CleanupDialogState,
-  RemoveFolderDialogState,
   SnackbarState,
-  IndexingMode,
-  PerformancePreset,
-  UpdateStatus,
   ProStatus,
 } from '@/types/settings';
+import { createPerformanceSection } from './settings/performance';
+import { createDirectoriesSection } from './settings/directories';
+import { createUpdatesSection } from './settings/updates';
 import {
   formatBytes as formatDownloadBytes,
   formatDuration,
   updateDownloadProgress,
 } from '@/utils/format';
-import type { Update } from '@tauri-apps/plugin-updater';
 import { DEFAULT_SIGNALING_URL, appendToken, pingSignalling } from '@/services/signalling';
 import type { PingResult } from '@/services/signalling';
 import {
@@ -65,8 +59,6 @@ function detectPlatform(): string {
 export const useSettingsStore = defineStore('settings', () => {
   const { t } = useI18n();
 
-  const directories = ref<DirectoryEntry[]>([]);
-  const showFolderPicker = ref(false);
   const isAndroid = ref(false);
   const currentPlatform = ref(detectPlatformFromUserAgent());
 
@@ -85,58 +77,17 @@ export const useSettingsStore = defineStore('settings', () => {
 
   const modelEnabled = ref<Record<string, boolean>>({});
 
-  // "Skip existing library": when on, only photos added after the cutoff
-  // (captured at enable time) are auto-analyzed; the pre-existing backlog
-  // is left untouched.
-  const analyzeExisting = ref(false);
-
-  const performance = reactive<PerformanceConfig>({
-    scanThreads: 4,
-    mlThreads: 2,
-    batchDelayMs: 0,
-    memoryBudgetMb: 0,
-    indexingMode: 'immediate',
-  });
-  const maxThreads = 8;
-
   const modelsLoaded = ref(false);
   const modelsReloading = ref(false);
   const isMemoryFreeing = ref(false);
   const isAnalyzingAll = ref(false);
 
-  const PRESETS = {
-    low: { scanThreads: 2, mlThreads: 1, batchDelayMs: 200 },
-    balanced: { scanThreads: 4, mlThreads: 2, batchDelayMs: 0 },
-    full: { scanThreads: maxThreads, mlThreads: 4, batchDelayMs: 0 },
-  } as const;
-
-  const currentPreset = computed<PerformancePreset>(() => {
-    const values = {
-      scanThreads: performance.scanThreads,
-      mlThreads: performance.mlThreads,
-      batchDelayMs: performance.batchDelayMs,
-    };
-    for (const name of ['low', 'balanced', 'full'] as const) {
-      if (
-        values.scanThreads === PRESETS[name].scanThreads &&
-        values.mlThreads === PRESETS[name].mlThreads &&
-        values.batchDelayMs === PRESETS[name].batchDelayMs
-      ) {
-        return name;
-      }
-    }
-    return 'custom';
-  });
-
   const logs = ref<LogEntry[]>([]);
 
   const snackbar = reactive<SnackbarState>({ show: false, text: '', error: false });
   const cleanupDialog = reactive<CleanupDialogState>({ show: false });
-  const removeFolderDialog = reactive<RemoveFolderDialogState>({ show: false, path: '' });
 
   const isCleaning = ref(false);
-  const updateStatus = ref<UpdateStatus>('idle');
-  const updateInfo = ref<Update | null>(null);
 
   const signalingUrl = ref('');
   const signalingToken = ref('');
@@ -151,6 +102,13 @@ export const useSettingsStore = defineStore('settings', () => {
   const proSending = ref(false);
   const proVerifying = ref(false);
   const proStatus = ref<ProStatus | null>(null);
+  // Tier from the local config (`tier=paid`, written by the verify flow).
+  // This is the durable Pro signal: `proStatus` only exists in memory for
+  // the session that verified, while the tier survives restarts. The Rust
+  // side is the enforcement point (MeshManager::is_pro); the UI only uses
+  // this to decide whether to show an upsell.
+  const proTier = ref('');
+  const isPro = computed(() => proTier.value === 'paid' || proStatus.value?.verified === true);
   const proLicenseUrl = ref('');
   // Baked-in shared secret: users can't edit it (rotate via appConfig / env).
   const proLicenseToken = readonly(ref(PRO_LICENSE_TOKEN));
@@ -295,7 +253,7 @@ export const useSettingsStore = defineStore('settings', () => {
     currentPlatform.value = detectedPlatform;
     await checkExistingModels();
     await loadModelCapabilities();
-    await loadPerformanceConfig();
+    await performanceSection.loadPerformanceConfig();
     await loadModelEnabledStates();
     await loadAnalyzeExisting();
     await loadModelsLoaded();
@@ -303,71 +261,7 @@ export const useSettingsStore = defineStore('settings', () => {
     await loadProConfig();
     await loadTurnConfig();
     await fetchLogs();
-    await listDirectories();
-  }
-
-  async function listDirectories(): Promise<void> {
-    try {
-      const response = await invoke<string>('list_directories');
-      const dirs = JSON.parse(response) as string[];
-      directories.value = dirs.map((dir) => ({ title: dir.split('/').pop() || dir, value: dir }));
-    } catch (e) {
-      console.error('[Settings] listDirectories failed:', e);
-      directories.value = [];
-    }
-  }
-
-  async function selectDirectory(): Promise<void> {
-    if (isAndroid.value) {
-      showFolderPicker.value = true;
-      return;
-    }
-    try {
-      const selection = await open({ multiple: true, directory: true });
-      if (Array.isArray(selection)) {
-        for (const path of selection) {
-          await invoke('add_directory', { path });
-        }
-      } else if (selection) {
-        await invoke('add_directory', { path: selection });
-      }
-      await listDirectories();
-    } catch (e) {
-      console.error('[Settings] selectDirectory failed:', e);
-    }
-  }
-
-  async function removeDirectory(path: string): Promise<void> {
-    try {
-      await invoke('remove_directory', { path });
-      await listDirectories();
-    } catch {
-      // silent
-    }
-  }
-
-  function openRemoveFolderFull(path: string): void {
-    removeFolderDialog.path = path;
-    removeFolderDialog.show = true;
-  }
-
-  async function startConfirmedRemoveFolder(): Promise<void> {
-    const path = removeFolderDialog.path;
-    removeFolderDialog.show = false;
-    try {
-      await invoke('abort_indexing');
-      await new Promise((r) => setTimeout(r, 300));
-      await invoke('remove_directory_full', { path });
-      await listDirectories();
-    } catch {
-      // silent
-    }
-  }
-
-  function onFolderSelected(path: string): void {
-    invoke('add_directory', { path }).then(() => {
-      listDirectories();
-    });
+    await directoriesSection.listDirectories();
   }
 
   function showSnackbar(text: string, error = false): void {
@@ -498,81 +392,6 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  async function loadAnalyzeExisting(): Promise<void> {
-    try {
-      const configStr = await invoke<string>('get_config');
-      const config = JSON.parse(configStr) as Record<string, string>;
-      // Missing key = analyze everything (the historical default); only an
-      // explicit 'false' means the backlog is being skipped.
-      analyzeExisting.value = config.analysis_skip_existing !== 'false';
-    } catch {
-      // silent
-    }
-  }
-
-  async function setAnalyzeExisting(enabled: boolean): Promise<void> {
-    analyzeExisting.value = enabled;
-    await invoke('save_config', {
-      key: 'analysis_skip_existing',
-      value: enabled ? 'true' : 'false',
-    });
-    if (enabled) {
-      const maxRowid = await invoke<number>('get_max_photo_rowid');
-      await invoke('save_config', { key: 'analysis_cutoff_rowid', value: String(maxRowid) });
-    }
-    showSnackbar(t('settings.analyze_existing_set'));
-  }
-
-  async function loadPerformanceConfig(): Promise<void> {
-    try {
-      const configStr = await invoke<string>('get_config');
-      const config = JSON.parse(configStr) as Record<string, string>;
-      if (config.scan_threads) {
-        const val = parseInt(config.scan_threads);
-        if (!isNaN(val)) performance.scanThreads = val;
-      }
-      if (config.ml_threads) {
-        const val = parseInt(config.ml_threads);
-        if (!isNaN(val)) performance.mlThreads = val;
-      }
-      if (config.batch_delay_ms) {
-        const val = parseInt(config.batch_delay_ms);
-        if (!isNaN(val)) performance.batchDelayMs = val;
-      }
-      if (config.ml_memory_budget_mb) {
-        const val = parseInt(config.ml_memory_budget_mb);
-        if (!isNaN(val)) performance.memoryBudgetMb = val;
-      }
-      if (config.indexing_mode) {
-        performance.indexingMode = config.indexing_mode as IndexingMode;
-      }
-    } catch {
-      // silent
-    }
-  }
-
-  async function savePerformanceConfig(): Promise<void> {
-    const entries: Array<[string, string]> = [
-      ['scan_threads', performance.scanThreads.toString()],
-      ['ml_threads', performance.mlThreads.toString()],
-      ['batch_delay_ms', performance.batchDelayMs.toString()],
-      ['ml_memory_budget_mb', performance.memoryBudgetMb.toString()],
-    ];
-    for (const [key, value] of entries) {
-      await invoke('save_config', { key, value });
-    }
-  }
-
-  async function applyPreset(preset: Exclude<PerformancePreset, 'custom'>): Promise<void> {
-    const values = PRESETS[preset];
-    performance.scanThreads = values.scanThreads;
-    performance.mlThreads = values.mlThreads;
-    performance.batchDelayMs = values.batchDelayMs;
-    await savePerformanceConfig();
-    await reloadModels();
-    showSnackbar(t('settings.preset_applied', { name: t('settings.preset_' + preset) }));
-  }
-
   async function loadModelsLoaded(): Promise<void> {
     try {
       modelsLoaded.value = await invoke<boolean>('get_models_loaded');
@@ -655,40 +474,15 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  async function setIndexingMode(mode: string): Promise<void> {
-    performance.indexingMode = mode as IndexingMode;
-    await invoke('save_config', { key: 'indexing_mode', value: mode });
-    if (mode === 'manual') {
-      await invoke('abort_indexing');
-      showSnackbar(t('settings.indexing_manual_hint'));
-    } else {
-      showSnackbar(t('settings.indexing_mode_set'));
-    }
-  }
-
-  async function setMlThreads(value: number): Promise<void> {
-    performance.mlThreads = value;
-    await invoke('save_config', { key: 'ml_threads', value: value.toString() });
-    showSnackbar(t('settings.ai_speed_applied', { cores: value }));
-    await reloadModels();
-  }
-
-  async function setMemoryBudget(valueMb: number): Promise<void> {
-    performance.memoryBudgetMb = valueMb;
-    await invoke('save_config', { key: 'ml_memory_budget_mb', value: valueMb.toString() });
-    showSnackbar(
-      t('settings.memory_budget_applied', {
-        size: valueMb === 0 ? t('settings.memory_budget_none') : `${valueMb} MB`,
-      }),
-    );
-    await reloadModels();
-  }
-
-  async function setScanThreads(value: number): Promise<void> {
-    performance.scanThreads = value;
-    await invoke('save_config', { key: 'scan_threads', value: value.toString() });
-    showSnackbar(t('settings.scan_threads_applied_hint', { count: value }));
-  }
+  // Focused sections, composed here so the store keeps one public API.
+  // `loadAnalyzeExisting` is kept out of the public return (it is only used
+  // by `init()`); everything else spreads into the return object below.
+  const { loadAnalyzeExisting, ...performanceSection } = createPerformanceSection({
+    showSnackbar,
+    reloadModels,
+  });
+  const directoriesSection = createDirectoriesSection(isAndroid);
+  const updatesSection = createUpdatesSection(currentPlatform);
 
   async function loadSignallingConfig(): Promise<void> {
     try {
@@ -768,6 +562,7 @@ export const useSettingsStore = defineStore('settings', () => {
     try {
       const config = JSON.parse(await invoke<string>('get_config')) as Record<string, string>;
       proEmail.value = config.paid_email || '';
+      proTier.value = config.tier || '';
       proLicenseUrl.value = config.pro_license_url || PRO_LICENSE_URL;
       proLoadError.value = '';
     } catch (e) {
@@ -857,6 +652,7 @@ export const useSettingsStore = defineStore('settings', () => {
       if (parsed.paid && parsed.verified) {
         await invoke('save_config', { key: 'paid_email', value: email });
         await invoke('save_config', { key: 'tier', value: 'paid' });
+        proTier.value = 'paid';
         showSnackbar(t('settings.pro_unlocked'));
       } else if (parsed.paid && !parsed.verified) {
         showSnackbar(t('settings.pro_not_verified'));
@@ -950,6 +746,7 @@ export const useSettingsStore = defineStore('settings', () => {
           proVerifying.value = false;
           await invoke('save_config', { key: 'paid_email', value: email });
           await invoke('save_config', { key: 'tier', value: 'paid' });
+          proTier.value = 'paid';
           showSnackbar(t('settings.pro_unlocked'));
           await closeProDialog();
           return true;
@@ -1187,34 +984,6 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  async function checkUpdate(): Promise<void> {
-    if (!updateSupported.value) return;
-    updateStatus.value = 'checking';
-    try {
-      const update = await check();
-      if (update) {
-        updateInfo.value = update;
-        updateStatus.value = 'available';
-      } else {
-        updateStatus.value = 'uptodate';
-      }
-    } catch {
-      updateStatus.value = 'error';
-    }
-  }
-
-  async function downloadUpdate(): Promise<void> {
-    if (!updateSupported.value) return;
-    if (!updateInfo.value) return;
-    updateStatus.value = 'downloading';
-    try {
-      await updateInfo.value.downloadAndInstall();
-      updateStatus.value = 'uptodate';
-    } catch {
-      updateStatus.value = 'error';
-    }
-  }
-
   const sortedModels = computed(() => {
     return [...AI_MODEL_IDS]
       .map((id) => ({ id, size: MODEL_SIZES[id] }))
@@ -1279,39 +1048,6 @@ export const useSettingsStore = defineStore('settings', () => {
     return `${getModelStatusLabel(visibleActivityModel.value.id)}: ${t('models.' + visibleActivityModel.value.id + '.title')}`;
   });
 
-  const updateSupported = computed(() => {
-    return currentPlatform.value === 'windows' || currentPlatform.value === 'macos';
-  });
-
-  const updateStatusText = computed(() => {
-    switch (updateStatus.value) {
-      case 'checking':
-        return 'Checking...';
-      case 'available':
-        return updateInfo.value?.version
-          ? `Version ${updateInfo.value.version} available`
-          : 'Update available';
-      case 'uptodate':
-        return 'Up to date';
-      case 'downloading':
-        return 'Downloading...';
-      case 'error':
-        return 'Update failed';
-      default:
-        return '';
-    }
-  });
-
-  const updateBtnText = computed(() => {
-    if (updateStatus.value === 'available') return 'Download update';
-    return 'Check for updates';
-  });
-
-  const updateBtnIcon = computed(() => {
-    if (updateStatus.value === 'available') return 'mdi-download';
-    return 'mdi-update';
-  });
-
   const availableLanguages = computed(() => {
     const codes = ['en', 'nl', 'fr', 'es', 'pap', 'de', 'it', 'pt'] as const;
     return codes.map((code) => ({
@@ -1321,8 +1057,7 @@ export const useSettingsStore = defineStore('settings', () => {
   });
 
   return {
-    directories,
-    showFolderPicker,
+    ...directoriesSection,
     isAndroid,
     currentPlatform,
     downloadedModels,
@@ -1336,22 +1071,17 @@ export const useSettingsStore = defineStore('settings', () => {
     activeModelHoldUntil,
     modelProgress,
     modelEnabled,
-    performance,
-    maxThreads,
+    ...performanceSection,
     modelsLoaded,
     modelsReloading,
     isMemoryFreeing,
     isAnalyzingAll,
-    currentPreset,
     modelRam,
     totalModelRamEstimate,
     logs,
     snackbar,
     cleanupDialog,
-    removeFolderDialog,
     isCleaning,
-    updateStatus,
-    updateInfo,
     uiNow,
     signalingUrl,
     signalingToken,
@@ -1364,6 +1094,7 @@ export const useSettingsStore = defineStore('settings', () => {
     proSending,
     proVerifying,
     proStatus,
+    isPro,
     proLicenseUrl,
     proLicenseToken,
     proDialogOpen,
@@ -1374,19 +1105,10 @@ export const useSettingsStore = defineStore('settings', () => {
     missingSelectedCount,
     visibleActivityModel,
     activeModelSummary,
-    updateSupported,
-    updateStatusText,
-    updateBtnText,
-    updateBtnIcon,
+    ...updatesSection,
     availableLanguages,
     init,
     stopClock,
-    listDirectories,
-    selectDirectory,
-    removeDirectory,
-    openRemoveFolderFull,
-    startConfirmedRemoveFolder,
-    onFolderSelected,
     showSnackbar,
     setLanguage,
     setAppearance,
@@ -1396,15 +1118,6 @@ export const useSettingsStore = defineStore('settings', () => {
     formatEta,
     checkExistingModels,
     toggleModel,
-    loadPerformanceConfig,
-    savePerformanceConfig,
-    setIndexingMode,
-    analyzeExisting,
-    setAnalyzeExisting,
-    setMlThreads,
-    setMemoryBudget,
-    setScanThreads,
-    applyPreset,
     reloadModels,
     loadModelsLoaded,
     loadModelCapabilities,
@@ -1441,8 +1154,6 @@ export const useSettingsStore = defineStore('settings', () => {
     runModel,
     runAllModels,
     startConfirmedCleanup,
-    checkUpdate,
-    downloadUpdate,
   };
 });
 
