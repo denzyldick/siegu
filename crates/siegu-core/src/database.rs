@@ -6701,7 +6701,7 @@ impl Database {
     fn album_cover_locations_batch(
         &self,
         albums: &[Album],
-    ) -> std::collections::HashMap<String, Option<String>> {
+    ) -> std::collections::HashMap<String, (Option<String>, Option<String>)> {
         use std::collections::HashMap;
         let mut map = HashMap::new();
         let cover_ids: Vec<String> = albums
@@ -6711,9 +6711,9 @@ impl Database {
         if cover_ids.is_empty() {
             return map;
         }
-        // Pre-populate with None so albums without covers are represented.
+        // Pre-populate with (None, None) so albums without covers are represented.
         for a in albums {
-            map.insert(a.id.clone(), None);
+            map.insert(a.id.clone(), (None, None));
         }
         let placeholders: Vec<String> = cover_ids
             .iter()
@@ -6721,12 +6721,16 @@ impl Database {
             .map(|(i, _)| format!("?{}", i + 1))
             .collect();
         let sql = format!(
-            "SELECT id, location FROM photo WHERE id IN ({})",
+            "SELECT id, location, encoded FROM photo WHERE id IN ({})",
             placeholders.join(",")
         );
         if let Ok(mut stmt) = self.connection.prepare(&sql) {
             if let Ok(iter) = stmt.query_map(rusqlite::params_from_iter(cover_ids.iter()), |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1).ok()))
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1).ok(),
+                    row.get::<_, Option<String>>(2).ok().flatten(),
+                ))
             }) {
                 // Build a reverse map: photo_id → album_id.
                 let photo_to_album: HashMap<String, String> = albums
@@ -6735,7 +6739,7 @@ impl Database {
                     .collect();
                 for row in iter.flatten() {
                     if let Some(album_id) = photo_to_album.get(&row.0) {
-                        map.insert(album_id.clone(), Some(row.1.unwrap_or_default()));
+                        map.insert(album_id.clone(), (Some(row.1.unwrap_or_default()), row.2));
                     }
                 }
             }
@@ -6914,7 +6918,11 @@ impl Database {
                     id: p.id.clone(),
                     name: "Favorites".to_string(),
                     count: 0,
-                    cover_encoded: None,
+                    cover_encoded: if p.encoded.is_empty() {
+                        None
+                    } else {
+                        Some(p.encoded.clone())
+                    },
                     cover_location: Some(p.location.clone()),
                     cover_crop: None,
                     kind: "favorites".to_string(),
@@ -6955,7 +6963,7 @@ impl Database {
                 id: format!("person:{}", p.id),
                 name: p.name,
                 count: p.photo_count,
-                cover_encoded: None,
+                cover_encoded: p.encoded.clone(),
                 cover_location: None,
                 cover_crop: p.representative_crop,
                 kind: "person".to_string(),
@@ -6976,12 +6984,13 @@ impl Database {
         let mut trips: Vec<AlbumSectionItem> = trip_albums
             .drain(..)
             .map(|album| {
-                let cover_location = trip_covers.get(&album.id).and_then(|c| c.clone());
+                let (cover_location, cover_encoded) =
+                    trip_covers.get(&album.id).cloned().unwrap_or_default();
                 AlbumSectionItem {
                     id: album.id.clone(),
                     name: album.name.clone(),
                     count: album.item_count,
-                    cover_encoded: None,
+                    cover_encoded,
                     cover_location,
                     cover_crop: None,
                     kind: "trip".to_string(),
@@ -7004,12 +7013,13 @@ impl Database {
         let smart: Vec<AlbumSectionItem> = smart_albums
             .into_iter()
             .map(|album| {
-                let cover_location = smart_covers.get(&album.id).and_then(|c| c.clone());
+                let (cover_location, cover_encoded) =
+                    smart_covers.get(&album.id).cloned().unwrap_or_default();
                 AlbumSectionItem {
                     id: album.id.clone(),
                     name: album.name.clone(),
                     count: album.item_count,
-                    cover_encoded: None,
+                    cover_encoded,
                     cover_location,
                     cover_crop: None,
                     kind: "smart".to_string(),
@@ -7031,12 +7041,13 @@ impl Database {
         let manual: Vec<AlbumSectionItem> = manual_albums
             .into_iter()
             .map(|album| {
-                let cover_location = manual_covers.get(&album.id).and_then(|c| c.clone());
+                let (cover_location, cover_encoded) =
+                    manual_covers.get(&album.id).cloned().unwrap_or_default();
                 AlbumSectionItem {
                     id: album.id.clone(),
                     name: album.name.clone(),
                     count: album.item_count,
-                    cover_encoded: None,
+                    cover_encoded,
                     cover_location,
                     cover_crop: None,
                     kind: "manual".to_string(),
@@ -7062,7 +7073,7 @@ impl Database {
                     id: format!("location:{}", g.name),
                     name: g.name,
                     count: g.count,
-                    cover_encoded: None,
+                    cover_encoded: g.encoded.clone(),
                     cover_location: g.photo_location,
                     cover_crop: None,
                     kind: "location".to_string(),

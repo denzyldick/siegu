@@ -32,7 +32,7 @@ describe('useMediaUrl — thumbnail URL priority', () => {
     registerMediaBackend(null);
   });
 
-  it('prefers the cacheable backend /thumb URL over inline base64', async () => {
+  it('for thumbnails, prefers the stored encoded data-URL over the backend', async () => {
     const mediaUrl = vi.fn(async (id: number | string, kind: string) =>
       kind === 'thumb' ? `/thumb/${id}` : `/media/${id}`,
     );
@@ -41,11 +41,23 @@ describe('useMediaUrl — thumbnail URL priority', () => {
     const { thumbSrc } = useMediaUrl();
     const src = await thumbSrc(makeItem({ id: 42 }));
 
-    // Regression: the old order returned item.encoded (base64) first, which
-    // is re-decoded on every mount and can't be cached by the browser.
-    expect(src).toBe('/thumb/42');
+    // Stored data-URL wins: instant, no media-server round-trip.
+    expect(src).toBe('data:image/jpeg;base64,/9j/4AAQSkZJRg==');
+    expect(mediaUrl).not.toHaveBeenCalled();
+  });
+
+  it('for originals, prefers the cacheable backend /media URL over inline base64', async () => {
+    const mediaUrl = vi.fn(async (id: number | string, kind: string) =>
+      kind === 'thumb' ? `/thumb/${id}` : `/media/${id}`,
+    );
+    registerMediaBackend(() => ({ mediaUrl }) as unknown as Backend);
+
+    const { originalSrc } = useMediaUrl();
+    const src = await originalSrc(makeItem({ id: 42 }));
+
+    expect(src).toBe('/media/42');
     expect(src).not.toContain('data:image');
-    expect(mediaUrl).toHaveBeenCalledWith(42, 'thumb');
+    expect(mediaUrl).toHaveBeenCalledWith(42, 'original');
   });
 
   it('falls back to inline encoded bytes only when no backend URL exists', async () => {
@@ -67,11 +79,12 @@ describe('useMediaUrl — thumbnail URL priority', () => {
   });
 
   it('caches the resolved URL so the backend is asked once per item', async () => {
+    // No encoded on the item so the backend path is exercised.
     const mediaUrl = vi.fn(async (id: number | string) => `/thumb/${id}`);
     registerMediaBackend(() => ({ mediaUrl }) as unknown as Backend);
 
     const { thumbSrc } = useMediaUrl();
-    const item = makeItem({ id: 99 });
+    const item = makeItem({ id: 99, encoded: '' });
     expect(await thumbSrc(item)).toBe('/thumb/99');
     expect(await thumbSrc(item)).toBe('/thumb/99');
     expect(mediaUrl).toHaveBeenCalledTimes(1);
@@ -82,7 +95,11 @@ describe('useMediaUrl — thumbnail URL priority', () => {
     registerMediaBackend(() => ({ mediaUrl }) as unknown as Backend);
 
     const { prefetchUrls, thumbSrc } = useMediaUrl();
-    const items = [makeItem({ id: 1 }), makeItem({ id: 2 }), makeItem({ id: 3 })];
+    const items = [
+      makeItem({ id: 1, encoded: '' }),
+      makeItem({ id: 2, encoded: '' }),
+      makeItem({ id: 3, encoded: '' }),
+    ];
     await prefetchUrls(items, 'thumb');
 
     // Prefetched items come from the cache afterwards.
@@ -95,7 +112,7 @@ describe('useMediaUrl — thumbnail URL priority', () => {
     registerMediaBackend(() => ({ mediaUrl }) as unknown as Backend);
 
     const { thumbSrc } = useMediaUrl();
-    const item = makeItem({ id: 5 });
+    const item = makeItem({ id: 5, encoded: '' });
     expect(await thumbSrc(item)).toBe('/thumb/5');
     invalidateMediaUrl(5, 'thumb');
     expect(await thumbSrc(item)).toBe('/thumb/5');

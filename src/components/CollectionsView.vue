@@ -226,7 +226,7 @@
               }}</v-icon>
             </div>
           </div>
-          <div class="tile-label d-flex flex-column align-center justify-center">
+          <div class="section-overview-tile-label">
             <span class="text-subtitle-2 font-weight-bold text-high-emphasis text-center">{{
               item.name
             }}</span>
@@ -997,14 +997,15 @@ function sectionTitle(sectionId: string): string {
   return t(`albums.section_${sectionId}`);
 }
 
-const tileSrcCache = new Map<string, Ref<string | undefined>>();
-
-/** Reactive `<img>` src for a collection tile. Resolves via the mode-aware
+/** Reactive `` src for a collection tile. Resolves via the mode-aware
  *  media seam (webHost/guest/tauri) keyed by cover id; falls back to inline
- *  encoded bytes / face crop for people tiles. */
+ *  encoded bytes / face crop for people tiles.
+ *
+ *  No module-level cache: a cached ref can hold a stale media-server URL
+ *  (the port changes on every restart), so each call creates a fresh ref
+ *  that re-resolves against the current port.
+ */
 function tileSrcRef(item: AlbumSectionItem): Ref<string | undefined> {
-  const existing = tileSrcCache.get(item.id);
-  if (existing) return existing;
   let ref_: Ref<string | undefined>;
   if (item.kind === 'person') {
     ref_ = ref(getFaceImageSrc(item.cover_crop, item.cover_encoded) || '');
@@ -1025,7 +1026,6 @@ function tileSrcRef(item: AlbumSectionItem): Ref<string | undefined> {
     }));
     ref_ = mediaSrcRef(itemRef as unknown as Ref<MediaItem | null | undefined>, 'thumb');
   }
-  tileSrcCache.set(item.id, ref_);
   return ref_;
 }
 
@@ -1626,19 +1626,28 @@ onUnmounted(() => {
   overflow: hidden;
   background: rgb(var(--v-theme-surface-light));
   transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease;
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+  display: flex;
+  flex-direction: column;
 }
 
 .collection-tile:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+  border-color: rgba(var(--v-theme-primary), 0.3);
+}
+
+.collection-tile:active {
+  transform: translateY(0);
 }
 
 .tile-preview {
   aspect-ratio: 1.2;
   overflow: hidden;
+  position: relative;
+  background: rgb(var(--v-theme-surface-variant));
 }
 
 .tile-cover-img {
@@ -1650,6 +1659,19 @@ onUnmounted(() => {
 .tile-cover-placeholder {
   width: 100%;
   height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(
+    135deg,
+    rgba(var(--v-theme-primary), 0.08) 0%,
+    rgba(var(--v-theme-primary), 0.02) 100%
+  );
+  color: rgba(var(--v-theme-on-surface), 0.35);
+}
+
+.tile-cover-placeholder v-icon {
+  opacity: 0.6;
 }
 
 .tile-mosaic {
@@ -1668,15 +1690,20 @@ onUnmounted(() => {
 .mosaic-placeholder {
   width: 100%;
   height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: rgb(var(--v-theme-surface-light));
+  color: rgba(var(--v-theme-on-surface), 0.25);
 }
 
 .tile-label {
-  padding: 12px 16px;
+  padding: 10px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-shrink: 0;
 }
 .tile-label > span:first-child {
   flex: 1;
@@ -1688,6 +1715,27 @@ onUnmounted(() => {
 .tile-label > span:last-child {
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+.section-overview-tile-label {
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.section-overview-tile-label > span:first-child {
+  width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+.section-overview-tile-label > span:last-child {
+  white-space: nowrap;
+  opacity: 0.7;
 }
 
 .shortcut-chip {
