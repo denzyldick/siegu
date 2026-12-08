@@ -115,7 +115,15 @@ impl SyncEvent for CliSyncEvent {
         models_enabled: Vec<String>,
         protocol_version: u8,
     ) {
-        let db = Database::new(&self.config_path);
+        // A corrupt library must not panic the sync event thread: log
+        // the failure and skip recording this peer.
+        let db = match Database::open(&self.config_path) {
+            Ok(db) => db,
+            Err(e) => {
+                cli_err!("[sync] could not open database to record peer {device_id}: {e}");
+                return;
+            }
+        };
         db.upsert_peer_device(&PeerDevice {
             device_id,
             name: device_name,
@@ -136,7 +144,13 @@ impl SyncEvent for CliSyncEvent {
     }
 
     fn on_peer_disconnected(&self, peer_id: String) {
-        let db = Database::new(&self.config_path);
+        let db = match Database::open(&self.config_path) {
+            Ok(db) => db,
+            Err(e) => {
+                cli_err!("[sync] could not open database to record peer disconnect {peer_id}: {e}");
+                return;
+            }
+        };
         db.update_peer_device_seen(&peer_id);
     }
 
@@ -168,12 +182,24 @@ impl SyncEvent for CliSyncEvent {
     }
 
     fn get_sync_path(&self) -> Option<String> {
-        let db = Database::new(&self.config_path);
+        let db = match Database::open(&self.config_path) {
+            Ok(db) => db,
+            Err(e) => {
+                cli_err!("[sync] could not open database to read sync path: {e}");
+                return None;
+            }
+        };
         db.get_state().get("sync_path").cloned()
     }
 
     fn get_directories(&self) -> Vec<String> {
-        let db = Database::new(&self.config_path);
+        let db = match Database::open(&self.config_path) {
+            Ok(db) => db,
+            Err(e) => {
+                cli_err!("[sync] could not open database to list directories: {e}");
+                return Vec::new();
+            }
+        };
         db.list_directories()
     }
 }
@@ -626,7 +652,10 @@ async fn main() {
 
 async fn cmd_scan(config_dir: &Path, folder: Option<&str>) {
     let _ = std::fs::create_dir_all(config_dir);
-    let mut db = Database::new(&config_dir.display().to_string());
+    let mut db = Database::open(&config_dir.display().to_string()).unwrap_or_else(|e| {
+        eprintln!("Error: failed to open database: {e}");
+        std::process::exit(1);
+    });
 
     let folders: Vec<String> = if let Some(f) = folder {
         let folder_path = Path::new(f);
@@ -663,7 +692,11 @@ async fn cmd_scan(config_dir: &Path, folder: Option<&str>) {
         }
     };
 
-    let existing = siegu_core::scanner::load_existing_paths(&config_dir.display().to_string());
+    let existing = siegu_core::scanner::load_existing_paths(&config_dir.display().to_string())
+        .unwrap_or_else(|e| {
+            eprintln!("Error: failed to open database: {e}");
+            std::process::exit(1);
+        });
     println!("Loaded {} existing paths from DB", existing.len());
 
     use rayon::prelude::*;
@@ -915,7 +948,13 @@ fn cmd_status(config_dir: &Path) {
     );
 
     if db_path.exists() {
-        let db = Database::new(&config_dir.display().to_string());
+        let db = match Database::open(&config_dir.display().to_string()) {
+            Ok(db) => db,
+            Err(e) => {
+                eprintln!("Error: failed to open database: {e}");
+                return;
+            }
+        };
         let (photo_count, video_count) = db.get_media_counts();
         let folders = db.list_directories();
         let config = db.get_state();
@@ -971,7 +1010,13 @@ fn cmd_config_get(config_dir: &Path) {
         println!("{{}}");
         return;
     }
-    let db = Database::new(&config_dir.display().to_string());
+    let db = match Database::open(&config_dir.display().to_string()) {
+        Ok(db) => db,
+        Err(e) => {
+            eprintln!("Error: failed to open database: {e}");
+            return;
+        }
+    };
     let config = db.get_state();
     println!(
         "{}",
@@ -985,7 +1030,13 @@ fn cmd_config_get_key(config_dir: &Path, key: &str) {
         eprintln!("No database found");
         return;
     }
-    let db = Database::new(&config_dir.display().to_string());
+    let db = match Database::open(&config_dir.display().to_string()) {
+        Ok(db) => db,
+        Err(e) => {
+            eprintln!("Error: failed to open database: {e}");
+            return;
+        }
+    };
     let config = db.get_state();
     match config.get(key) {
         Some(v) => println!("{v}"),
@@ -999,7 +1050,10 @@ fn cmd_config_set(config_dir: &Path, key: &str, value: &str) {
         std::process::exit(1);
     }
     let _ = std::fs::create_dir_all(config_dir);
-    let db = Database::new(&config_dir.display().to_string());
+    let db = Database::open(&config_dir.display().to_string()).unwrap_or_else(|e| {
+        eprintln!("Error: failed to open database: {e}");
+        std::process::exit(1);
+    });
     let mut state = std::collections::HashMap::new();
     state.insert(key.to_string(), value.to_string());
     db.set_state(state);
@@ -1029,7 +1083,10 @@ async fn cmd_mesh_host(
     };
     let config_path = config_dir.display().to_string();
     let _ = std::fs::create_dir_all(config_dir);
-    let db = Database::new(&config_path);
+    let db = Database::open(&config_path).unwrap_or_else(|e| {
+        eprintln!("Error: failed to open database: {e}");
+        std::process::exit(1);
+    });
 
     let _embedded_turn = match siegu_core::turn_embedded::ensure_started(&config_path).await {
         Ok(turn) => turn,
@@ -1137,7 +1194,10 @@ async fn cmd_mesh_host(
 async fn cmd_mesh_join(room: &str, server: Option<&str>, initiator: bool, config_dir: &Path) {
     let config_path = config_dir.display().to_string();
     let _ = std::fs::create_dir_all(config_dir);
-    let db = Database::new(&config_path);
+    let db = Database::open(&config_path).unwrap_or_else(|e| {
+        eprintln!("Error: failed to open database: {e}");
+        std::process::exit(1);
+    });
 
     let device_name = std::env::var("HOSTNAME")
         .or_else(|_| std::env::var("COMPUTERNAME"))
@@ -1290,7 +1350,13 @@ async fn cmd_mesh_browse(
 
     let _ = std::fs::create_dir_all(config_dir);
     // Ensure schema exists so restore persistence has somewhere to land.
-    let _schema = Database::new(&config_dir.display().to_string());
+    let _schema = match Database::open(&config_dir.display().to_string()) {
+        Ok(db) => db,
+        Err(e) => {
+            eprintln!("Error: failed to open database: {e}");
+            std::process::exit(1);
+        }
+    };
 
     cli_info!("Browsing mesh room: {room}");
     let (driver, handle) =
@@ -1420,7 +1486,10 @@ async fn cmd_mesh_browse(
 /// Test helper for scripts/e2e-view-only.sh: build a manual album from
 /// the first N photos in this library and print its ID on stdout.
 fn cmd_seed_album(config_dir: &Path, name: &str, take_first: usize) {
-    let db = Database::new(&config_dir.display().to_string());
+    let db = Database::open(&config_dir.display().to_string()).unwrap_or_else(|e| {
+        eprintln!("Error: failed to open database: {e}");
+        std::process::exit(1);
+    });
     let ids: Vec<String> = db
         .list_photos("", 0, take_first.max(1), false, false)
         .iter()
@@ -1582,15 +1651,23 @@ fn cmd_seed_demo(config_dir: &Path, demos: &str, demos_root_flag: Option<&Path>)
     }
 
     std::fs::create_dir_all(config_dir).expect("create config dir");
-    let mut db = Database::new(&config_dir.display().to_string());
+    let mut db = Database::open(&config_dir.display().to_string()).unwrap_or_else(|e| {
+        eprintln!("Error: failed to open database: {e}");
+        std::process::exit(1);
+    });
     let demo_root = config_dir.join("demo");
     std::fs::create_dir_all(&demo_root).expect("create demo dir");
     db.add_directory(&demo_root.display().to_string());
 
     // Already-indexed absolute paths (random photo ids make INSERT OR IGNORE
     // keyed on `id` insufficient, so guard on `location` like cmd_scan does).
-    let mut existing_paths =
-        siegu_core::scanner::load_existing_paths(&config_dir.display().to_string());
+    let mut existing_paths = siegu_core::scanner::load_existing_paths(
+        &config_dir.display().to_string(),
+    )
+    .unwrap_or_else(|e| {
+        eprintln!("Error: failed to open database: {e}");
+        std::process::exit(1);
+    });
 
     // Map existing album names -> id for idempotency.
     let mut albums: std::collections::HashMap<String, String> = db
@@ -1855,7 +1932,13 @@ async fn cmd_mesh_rpc(
 
 fn cmd_mesh_status(config_dir: &Path) {
     let config_path = config_dir.display().to_string();
-    let db = Database::new(&config_path);
+    let db = match Database::open(&config_path) {
+        Ok(db) => db,
+        Err(e) => {
+            eprintln!("Error: failed to open database: {e}");
+            return;
+        }
+    };
     match db.load_session() {
         Some(session) => {
             println!("Saved session:");
@@ -1888,7 +1971,13 @@ fn cmd_mesh_status(config_dir: &Path) {
 
 fn cmd_mesh_disconnect(config_dir: &Path) {
     let config_path = config_dir.display().to_string();
-    let db = Database::new(&config_path);
+    let db = match Database::open(&config_path) {
+        Ok(db) => db,
+        Err(e) => {
+            eprintln!("Error: failed to open database: {e}");
+            return;
+        }
+    };
     db.clear_session();
     println!("Session cleared.");
 }
