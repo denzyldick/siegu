@@ -321,6 +321,10 @@ pub fn run() {
             commands::people::get_top_tags,
             commands::people::merge_people,
             commands::people::rename_person,
+            commands::people::start_person_share,
+            commands::people::stop_person_share,
+            commands::people::list_person_shares,
+            commands::people::list_person_share_photos,
             // Config
             commands::config::save_config,
             commands::config::get_config,

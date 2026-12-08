@@ -63,6 +63,43 @@ sharing goes through a signalling server (see
 [Remote & hosted](sharing.md#sharing-requirements) and the single base-domain
 switch in `src/services/appConfig.ts`).
 
+## Person-Based Live Sharing (Pro, issue #17)
+
+A host with a **Pro** tier can share a *person* instead of a collection:
+every current and future photo of that person is auto-pushed to one
+explicitly trusted, already-linked device (e.g. every photo of your kids,
+straight to the grandparents' device), where it lands as a persistent
+backup in their library — not a streaming view.
+
+How it works:
+
+1. **Choose a person + recipient** — `start_person_share` (`person_id`,
+   `recipient_device_id`). The recipient must already be a linked peer
+   device; there is no sharing to strangers or by link.
+2. **Backfill** — photos the person already appears in are queued at once.
+3. **Auto-push** — when face analysis indexes a new photo of that person,
+   the match hook queues it (`person_share_pending`); the mesh layer drains
+   the queue over the existing WebRTC data-channel file transfer
+   (`SyncMessage::SyncFile` → `FileRequest` → chunks) whenever a session
+   with that recipient is live, or on the next connect if they were offline.
+4. **Stop** — `stop_person_share` revokes the share: no future pushes.
+   Already-sent files stay with the recipient, like any backup.
+
+Pro gating is enforced twice: at share start (`start_person_share` fails
+for the free tier) and at push time (`MeshManager::push_pending_person_shares`
+re-checks the tier before every send), so pushes stop the moment Pro lapses.
+`list_person_shares` / `list_person_share_photos` (Owner tier) show active
+shares, pending counts, and the person-scoped photo manifest.
+
+Privacy: face embeddings **never leave the device** — the wire format
+(`PhotoSyncInfo`) carries face ids, crop paths and person ids only.
+Received photos are never re-shared: the match hook only queues local
+photos, so a peer's backup cannot be pushed on to a third device.
+
+RPC commands: `start_person_share`, `stop_person_share`,
+`list_person_shares`, `list_person_share_photos` (all Owner tier; see the
+generated contract in `shared/generated/rpc-commands.ts`).
+
 ## What the Viewer Can See
 
 - **Only the shared collection** — the viewer cannot access other photos or collections

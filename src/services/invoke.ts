@@ -178,6 +178,13 @@ const browserHandlers: Record<string, (args?: InvokeArgs) => Promise<unknown>> =
   get_unnamed_faces: (args) => requestCommand('get_unnamed_faces', args),
   get_person_faces: (args) => requestCommand('get_person_faces', args),
   get_faces_for_photo: (args) => requestCommand('get_faces_for_photo', args),
+  // Person-based live sharing (#17, paid tier): the web host serves these
+  // over POST /rpc; `requestCommand` stringifies the stringified ones to
+  // match the Tauri contract. Guests get an owner-only error from the host.
+  start_person_share: (args) => requestCommand('start_person_share', args),
+  stop_person_share: (args) => requestCommand('stop_person_share', args),
+  list_person_shares: (args) => requestCommand('list_person_shares', args),
+  list_person_share_photos: (args) => requestCommand('list_person_share_photos', args),
   get_top_tags: (args) => requestCommand('get_top_tags', args),
   assign_name_to_face: (args) => requestCommand('assign_name_to_face', args),
   delete_face: (args) => requestCommand('delete_face', args),

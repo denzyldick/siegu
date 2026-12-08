@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import { useUiStore } from '@/stores/ui';
-import { APP_LANDING_URL } from '@/services/appConfig';
+import { APP_LANDING_URL, APP_PRO_URL } from '@/services/appConfig';
 
 const { t } = useI18n();
 const uiStore = useUiStore();
@@ -36,6 +36,10 @@ function backToLibrary(): void {
       <div class="guest-upsell__external">
         <div class="text-body-2 font-weight-bold">{{ t('guest.upsell_external') }}</div>
         <div class="text-body-2 text-medium-emphasis">{{ t('guest.upsell_external_desc') }}</div>
+        <a class="guest-upsell__pro-link" :href="APP_PRO_URL" target="_blank" rel="noopener">
+          {{ t('guest.upsell_external_cta') }}
+          <v-icon end size="14">mdi-open-in-new</v-icon>
+        </a>
       </div>
 
       <a class="guest-upsell__cta" :href="APP_LANDING_URL" target="_blank" rel="noopener">
@@ -69,6 +73,24 @@ function backToLibrary(): void {
   object-fit: contain;
   margin: 0 auto 12px;
   display: block;
+}
+/* The logo is black-on-transparent: without this it is invisible in dark
+ * mode. GreetView and the dock invert the same logo the same way. */
+[data-theme='dark'] .guest-upsell__logo {
+  filter: invert(1);
+}
+.guest-upsell__pro-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: rgb(var(--v-theme-primary));
+  text-decoration: none;
+}
+.guest-upsell__pro-link:hover {
+  text-decoration: underline;
 }
 .guest-upsell__title {
   font-size: 26px;

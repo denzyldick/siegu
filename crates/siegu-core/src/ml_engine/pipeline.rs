@@ -1090,6 +1090,31 @@ fn flush_results_statements(
         [photo_id],
     );
 
+    // Person-based live sharing (issue #17, paid tier): if this photo's
+    // faces match an active person share, queue it for auto-push to that
+    // share's recipient. Best-effort — a queue failure must never fail
+    // analysis. Only local photos push: received photos (`received = 1`)
+    // are a peer's backup, not ours to re-share.
+    if !result.faces.is_empty() {
+        let received: i64 = db
+            .connection
+            .query_row(
+                "SELECT received FROM photo WHERE id = ?1",
+                [photo_id],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        if received == 0 {
+            let enqueued = db.enqueue_person_share_pushes(photo_id);
+            if !enqueued.is_empty() {
+                tracing::debug!(
+                    "person share: photo {photo_id} queued for {} share(s)",
+                    enqueued.len()
+                );
+            }
+        }
+    }
+
     Ok(())
 }
 

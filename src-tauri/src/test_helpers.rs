@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 /// Create a temporary test database that is automatically cleaned up.
 pub fn test_db() -> (Database, TempDir) {
     let dir = tempfile::tempdir().expect("failed to create temp dir");
-    let db = Database::new(&dir.path().display().to_string());
+    let db = Database::open(&dir.path().display().to_string()).expect("test database opens");
     (db, dir)
 }
 

@@ -1,7 +1,9 @@
 {
   "app": {
     "name": "Siegu",
-    "sync": "Synchronisatie"
+    "sync": "Synchronisatie",
+    "boot_failed": "Siegu kon niet starten.",
+    "boot_failed_hint": "Controleer of je fotobibliotheek nog beschikbaar is en probeer het opnieuw."
   },
   "dock": {
     "home": "Bibliotheek",
@@ -29,7 +31,8 @@
     "share_ended": "This shared collection session has ended.",
     "connecting": "Connecting to the owner's device…",
     "connected": "Connected — streamed live from the owner",
-    "error": "Couldn't connect to this shared collection."
+    "error": "Couldn't connect to this shared collection.",
+    "upsell_external_cta": "Deel overal met Pro"
   },
   "onboarding": {
     "add_media_title": "Voeg je media toe",
@@ -257,6 +260,17 @@
     "name_placeholder": "Voer een naam in...",
     "confirm_identity": "Bevestig identiteit",
     "profile_actions": "Profielacties",
+    "share_person": "Deel deze persoon",
+    "share_title": "{name} delen",
+    "share_desc": "Foto's van {name} worden automatisch naar je apparaat gestuurd zodra ze worden toegevoegd.",
+    "share_recipient": "Verstuur naar apparaat",
+    "share_no_devices": "Nog geen gekoppelde apparaten",
+    "share_no_devices_desc": "Koppel eerst een apparaat, dan kun je deze persoon ermee delen.",
+    "share_start": "Delen starten",
+    "share_stop": "Delen stoppen",
+    "share_active": "Delen met {device}",
+    "share_pending": "{count} foto's wachten op verzending",
+    "share_up_to_date": "Up-to-date — niets in de wachtrij",
     "new_name_for": "Nieuwe naam voor {name}",
     "update_name": "Naam bijwerken",
     "merge_desc": "Voeg {name} samen met een ander profiel",
@@ -518,7 +532,11 @@
     "pro_upsell_title": "Ontgrendel Siegu Pro",
     "pro_upsell_desc": "Privé, op je apparaat, één prijs voor elk apparaat.",
     "pro_upsell_cta": "Pro kopen",
-    "map_tiles_enabled": "Use online map tiles"
+    "map_tiles_enabled": "Use online map tiles",
+    "pro_how_title": "Pro al gekocht? Ontgrendel het hier",
+    "pro_how_step1": "Voer hieronder het e-mailadres in waarmee je hebt betaald",
+    "pro_how_step2": "Tik op “Pro verifiëren” — we mailen je een link",
+    "pro_how_step3": "Tik op de link — Pro wordt automatisch ontgrendeld"
   },
   "open_with": {
     "opened_in_siegu": "Geopend in Siegu: {file}"
@@ -570,7 +588,10 @@
     "loading": "Laden...",
     "create": "Maken",
     "collapse_menu": "Menu inklappen",
-    "expand_menu": "Menu uitklappen"
+    "expand_menu": "Menu uitklappen",
+    "retry": "Opnieuw proberen",
+    "something_went_wrong": "Er is iets misgegaan",
+    "error_retry_hint": "Probeer het opnieuw — als het blijft gebeuren, start Siegu dan opnieuw."
   },
   "media_card": {
     "alt_photo": "Foto",
@@ -708,7 +729,11 @@
     "copy_failed": "Kopiëren mislukt",
     "share_photo": "Foto delen",
     "share_upsell_hint": "Deel foto's via Siegu's signaleringsserver voor veilig, privé delen.",
-    "add_to_album": "Toevoegen aan collectie"
+    "add_to_album": "Toevoegen aan collectie",
+    "previous_photo": "Vorige foto",
+    "next_photo": "Volgende foto",
+    "more_options": "Meer opties",
+    "show_details": "Details tonen"
   },
   "folder_picker": {
     "select_folder": "Map selecteren",
@@ -876,7 +901,9 @@
     "item_count_one": "{count} item",
     "item_count_other": "{count} items",
     "kind_manual": "Collectie",
-    "delete_confirm_named": "“{name}” verwijderen? Je foto’s blijven in de bibliotheek."
+    "delete_confirm_named": "“{name}” verwijderen? Je foto’s blijven in de bibliotheek.",
+    "delete_photo_confirm": "Deze foto voorgoed verwijderen? Dit kan niet ongedaan worden gemaakt.",
+    "empty_trash_confirm": "De prullenbak legen? Alle foto's in de prullenbak worden voorgoed verwijderd."
   },
   "scan": {
     "discovering": "Uw foto's ontdekken",
@@ -1032,5 +1059,17 @@
     "setting_last_scan_short": "Laatste scan",
     "library_reset": "Geïndexeerde bibliotheekgegevens gewist. Je originele bestanden zijn niet aangeraakt.",
     "library_reset_failed": "Kan de geïndexeerde bibliotheekgegevens niet wissen."
+  },
+  "pro": {
+    "upsell_title": "Synchroniseer en deel vanaf elke plek",
+    "upsell_desc": "Pro ontgrendelt de hosted relay, zodat je apparaten elkaar via internet vinden — geen gedeelde wifi, geen routerinstellingen.",
+    "benefit_internet": "Synchroniseer en deel via internet, ook op mobiele data",
+    "benefit_relay": "Hosted relay — geen router- of NAT-instellingen",
+    "benefit_early": "Vroege toegang tot nieuwe functies",
+    "benefit_support": "Prioriteitsondersteuning",
+    "active_title": "Je bent Pro",
+    "active_desc": "Synchroniseer en deel vanaf elke plek — je hosted relay is ontgrendeld.",
+    "price": "$9.99/month, or $7.99/month billed yearly",
+    "cta": "Pro kopen"
   }
 }

@@ -18,11 +18,35 @@
     </v-card-item>
 
     <v-card-text class="pt-2">
-      <p class="text-body-2 text-medium-emphasis mb-4" style="line-height: 1.5">
-        {{ $t('settings.pro_desc') }}
-      </p>
+      <v-alert
+        v-if="isPro"
+        variant="tonal"
+        color="success"
+        rounded="lg"
+        icon="mdi-check-decagram"
+        class="mb-4"
+      >
+        <div class="text-body-2 font-weight-bold">{{ $t('pro.active_title') }}</div>
+        <div class="text-caption text-medium-emphasis">{{ $t('pro.active_desc') }}</div>
+      </v-alert>
+
+      <template v-else>
+        <ProUpsell class="mb-4" />
+
+        <div class="mb-4">
+          <div class="text-subtitle-2 font-weight-bold text-high-emphasis mb-2">
+            {{ $t('settings.pro_how_title') }}
+          </div>
+          <ol class="pro-steps text-body-2 text-medium-emphasis">
+            <li>{{ $t('settings.pro_how_step1') }}</li>
+            <li>{{ $t('settings.pro_how_step2') }}</li>
+            <li>{{ $t('settings.pro_how_step3') }}</li>
+          </ol>
+        </div>
+      </template>
 
       <v-text-field
+        v-if="!isPro"
         v-model="email"
         :label="$t('settings.pro_email')"
         type="email"
@@ -60,12 +84,12 @@
         </div>
       </v-expand-transition>
 
-      <div class="d-flex ga-2 mb-4 flex-wrap">
+      <div v-if="!isPro" class="d-flex ga-2 mb-4 flex-wrap">
         <v-btn
           size="small"
           variant="flat"
           color="primary"
-          class="px-4"
+          class="px-4 siegu-btn"
           :loading="sending || verifying"
           @click="$emit('verify')"
         >
@@ -73,10 +97,6 @@
           <span class="font-weight-bold">{{ $t('settings.pro_verify') }}</span>
         </v-btn>
       </div>
-
-      <p class="text-caption text-medium-emphasis mb-4" style="line-height: 1.5">
-        {{ $t('settings.pro_steps_short') }}
-      </p>
 
       <v-divider class="my-3"></v-divider>
 
@@ -218,7 +238,7 @@
                 size="small"
                 variant="flat"
                 color="primary"
-                :href="connectUrl"
+                :href="proUrl"
                 target="_blank"
                 class="text-none font-weight-bold"
               >
@@ -303,30 +323,6 @@
         {{ advanced ? $t('settings.pro_advanced_hide') : $t('settings.pro_advanced') }}
       </v-btn>
 
-      <v-alert variant="tonal" color="primary" rounded="lg" class="mt-3">
-        <div class="d-flex align-center">
-          <v-icon size="20" class="mr-3">mdi-cart-outline</v-icon>
-          <div>
-            <div class="text-body-2 font-weight-bold">{{ $t('settings.pro_upsell_title') }}</div>
-            <div class="text-caption text-medium-emphasis">
-              {{ $t('settings.pro_upsell_desc') }}
-            </div>
-          </div>
-        </div>
-        <template v-slot:append>
-          <v-btn
-            size="small"
-            variant="flat"
-            color="primary"
-            :href="proUrl"
-            target="_blank"
-            class="text-none font-weight-bold"
-          >
-            {{ $t('settings.pro_upsell_cta') }}
-          </v-btn>
-        </template>
-      </v-alert>
-
       <v-dialog v-model="dialogOpen" max-width="420" persistent>
         <v-card variant="flat" color="surface" rounded="xl" class="pa-4">
           <v-card-text>
@@ -375,7 +371,8 @@
 import { ref, watch, computed } from 'vue';
 import type { ProStatus } from '@/types/settings';
 import type { PingResult } from '@/services/signalling';
-import { DEFAULT_SIGNALING_URL, APP_CONNECT_URL } from '@/services/appConfig';
+import { DEFAULT_SIGNALING_URL } from '@/services/appConfig';
+import ProUpsell from '@/components/shared/ProUpsell.vue';
 
 const props = defineProps<{
   email: string;
@@ -394,7 +391,7 @@ const props = defineProps<{
   turnPort: string;
   turnPublicHost: string;
   turnSaving: boolean;
-  connectUrl?: string;
+  isPro: boolean;
   verifyDialog: boolean;
   verifyDialogSending: boolean;
   verifyDialogVerifying: boolean;
@@ -427,7 +424,6 @@ const turnPort = ref(props.turnPort);
 const turnPublicHost = ref(props.turnPublicHost);
 
 const defaultSignallingUrl = computed(() => DEFAULT_SIGNALING_URL);
-const connectUrl = computed(() => props.connectUrl || APP_CONNECT_URL);
 const dialogOpen = computed({
   get: () => props.verifyDialog,
   set: (v: boolean) => {
@@ -484,4 +480,14 @@ const resultText = computed(() => {
 });
 </script>
 
-<style scoped></style>
+<style scoped>
+.pro-steps {
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.6;
+}
+
+.pro-steps li {
+  margin-bottom: 2px;
+}
+</style>

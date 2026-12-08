@@ -693,7 +693,10 @@ pub fn run_analyze_all(config_dir: &Path) {
         std::process::exit(1);
     }
 
-    let db = Database::new(&config_dir.display().to_string());
+    let db = Database::open(&config_dir.display().to_string()).unwrap_or_else(|e| {
+        eprintln!("Error: failed to open database: {e}");
+        std::process::exit(1);
+    });
     let config = db.get_state();
     if !siegu_core::ml_worker::any_model_enabled(&config) {
         eprintln!("Error: no ML models enabled.");
@@ -730,7 +733,10 @@ pub fn run_analyze_photo(config_dir: &Path, photo_id: &str) {
         std::process::exit(1);
     }
 
-    let db = Database::new(&config_dir.display().to_string());
+    let db = Database::open(&config_dir.display().to_string()).unwrap_or_else(|e| {
+        eprintln!("Error: failed to open database: {e}");
+        std::process::exit(1);
+    });
     if db.get_photo_by_id(photo_id).is_none() {
         eprintln!("Error: photo not found: {photo_id}");
         std::process::exit(1);
@@ -758,7 +764,10 @@ pub fn run_analyze_model(config_dir: &Path, model_id: &str) {
     }
 
     let status_model = siegu_core::ml_worker::job_status_model(model_id).unwrap_or(model_id);
-    let db = Database::new(&config_dir.display().to_string());
+    let db = Database::open(&config_dir.display().to_string()).unwrap_or_else(|e| {
+        eprintln!("Error: failed to open database: {e}");
+        std::process::exit(1);
+    });
     let missing = db.get_photos_missing_model(status_model, None, None);
     let total = missing.len();
 
@@ -832,7 +841,10 @@ impl AnalysisCallbacks for HeadlessCallbacks {
 }
 
 fn print_e2e_summary(config_dir: &Path) {
-    let db = Database::new(&config_dir.display().to_string());
+    let db = Database::open(&config_dir.display().to_string()).unwrap_or_else(|e| {
+        eprintln!("Error: failed to open database: {e}");
+        std::process::exit(1);
+    });
     let named = db.get_people();
     let unnamed = db.get_anonymous_people_groups();
     let (photos, videos) = db.get_media_counts();
@@ -919,7 +931,10 @@ pub fn run_analyze_all_headless(config_dir: &Path) {
         std::process::exit(1);
     }
 
-    let db = Database::new(&config_dir.display().to_string());
+    let db = Database::open(&config_dir.display().to_string()).unwrap_or_else(|e| {
+        eprintln!("Error: failed to open database: {e}");
+        std::process::exit(1);
+    });
     let config = db.get_state();
     if !siegu_core::ml_worker::any_model_enabled(&config) {
         eprintln!("Error: no ML models enabled.");
@@ -952,7 +967,10 @@ pub fn run_analyze_photo_headless(config_dir: &Path, photo_id: &str) {
         std::process::exit(1);
     }
 
-    let db = Database::new(&config_dir.display().to_string());
+    let db = Database::open(&config_dir.display().to_string()).unwrap_or_else(|e| {
+        eprintln!("Error: failed to open database: {e}");
+        std::process::exit(1);
+    });
     if db.get_photo_by_id(photo_id).is_none() {
         eprintln!("Error: photo not found: {photo_id}");
         std::process::exit(1);
@@ -980,7 +998,10 @@ pub fn run_analyze_model_headless(config_dir: &Path, model_id: &str) {
     }
 
     let status_model = siegu_core::ml_worker::job_status_model(model_id).unwrap_or(model_id);
-    let db = Database::new(&config_dir.display().to_string());
+    let db = Database::open(&config_dir.display().to_string()).unwrap_or_else(|e| {
+        eprintln!("Error: failed to open database: {e}");
+        std::process::exit(1);
+    });
     let missing = db.get_photos_missing_model(status_model, None, None);
     if missing.is_empty() {
         println!("No media need '{model_id}' analysis.");

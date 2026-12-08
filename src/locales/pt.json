@@ -1,7 +1,9 @@
 {
   "app": {
     "name": "Siegu",
-    "sync": "Sincronização"
+    "sync": "Sincronização",
+    "boot_failed": "O Siegu não conseguiu iniciar.",
+    "boot_failed_hint": "Verifica se a tua biblioteca de fotos ainda está disponível e tenta novamente."
   },
   "dock": {
     "home": "Biblioteca",
@@ -29,7 +31,8 @@
     "share_ended": "This shared collection session has ended.",
     "connecting": "Connecting to the owner's device…",
     "connected": "Connected — streamed live from the owner",
-    "error": "Couldn't connect to this shared collection."
+    "error": "Couldn't connect to this shared collection.",
+    "upsell_external_cta": "Partilhe em qualquer lugar com o Pro"
   },
   "onboarding": {
     "add_media_title": "Adicionar suas mídias",
@@ -257,6 +260,17 @@
     "name_placeholder": "Digite um nome...",
     "confirm_identity": "Confirmar identidade",
     "profile_actions": "Ações do perfil",
+    "share_person": "Partilhar esta pessoa",
+    "share_title": "Partilhar {name}",
+    "share_desc": "As fotos de {name} são enviadas automaticamente para o teu dispositivo assim que são adicionadas.",
+    "share_recipient": "Enviar para o dispositivo",
+    "share_no_devices": "Ainda não há dispositivos ligados",
+    "share_no_devices_desc": "Liga primeiro um dispositivo e depois poderás partilhar esta pessoa com ele.",
+    "share_start": "Começar a partilhar",
+    "share_stop": "Parar a partilha",
+    "share_active": "A partilhar com {device}",
+    "share_pending": "{count} fotos à espera de envio",
+    "share_up_to_date": "Atualizado — nada à espera",
     "new_name_for": "Novo nome para {name}",
     "update_name": "Atualizar nome",
     "merge_desc": "Mesclar {name} em outro perfil",
@@ -518,7 +532,11 @@
     "pro_upsell_title": "Desbloqueie o Siegu Pro",
     "pro_upsell_desc": "Privado, no dispositivo, um preço para cada dispositivo.",
     "pro_upsell_cta": "Obter Pro",
-    "map_tiles_enabled": "Use online map tiles"
+    "map_tiles_enabled": "Use online map tiles",
+    "pro_how_title": "Já comprou o Pro? Desbloqueie-o aqui",
+    "pro_how_step1": "Introduza o e-mail com que pagou",
+    "pro_how_step2": "Toque em «Verificar Pro»: enviamos-lhe um link",
+    "pro_how_step3": "Toque no link: o Pro desbloqueia automaticamente"
   },
   "open_with": {
     "opened_in_siegu": "Aberto no Siegu: {file}"
@@ -570,7 +588,10 @@
     "loading": "Carregando...",
     "create": "Criar",
     "collapse_menu": "Recolher menu",
-    "expand_menu": "Expandir menu"
+    "expand_menu": "Expandir menu",
+    "retry": "Tentar novamente",
+    "something_went_wrong": "Algo correu mal",
+    "error_retry_hint": "Tenta novamente; se continuar a acontecer, reinicia o Siegu."
   },
   "media_card": {
     "alt_photo": "Foto",
@@ -708,7 +729,11 @@
     "copy_failed": "Falha ao copiar",
     "share_photo": "Compartilhar foto",
     "share_upsell_hint": "Compartilhe fotos pelo servidor de sinalizacao da Siegu para compartilhamento seguro e privado.",
-    "add_to_album": "Adicionar a colecao"
+    "add_to_album": "Adicionar a colecao",
+    "previous_photo": "Foto anterior",
+    "next_photo": "Próxima foto",
+    "more_options": "Mais opções",
+    "show_details": "Mostrar detalhes"
   },
   "folder_picker": {
     "select_folder": "Selecionar Pasta",
@@ -876,7 +901,9 @@
     "item_count_one": "{count} item",
     "item_count_other": "{count} itens",
     "kind_manual": "Coleção",
-    "delete_confirm_named": "Excluir “{name}”? Suas fotos permanecem na biblioteca."
+    "delete_confirm_named": "Excluir “{name}”? Suas fotos permanecem na biblioteca.",
+    "delete_photo_confirm": "Eliminar esta foto para sempre? Isto não pode ser desfeito.",
+    "empty_trash_confirm": "Esvaziar o lixo? Todas as fotos no lixo serão eliminadas para sempre."
   },
   "scan": {
     "discovering": "Descobrindo suas fotos",
@@ -1032,5 +1059,17 @@
     "setting_last_scan_short": "Última digitalização",
     "library_reset": "Dados indexados da biblioteca apagados. Seus arquivos originais não foram alterados.",
     "library_reset_failed": "Não foi possível apagar os dados indexados da biblioteca."
+  },
+  "pro": {
+    "upsell_title": "Sincronize e partilhe a partir de qualquer lugar",
+    "upsell_desc": "O Pro desbloqueia o relay alojado para que os seus dispositivos se encontrem pela internet — sem a mesma Wi-Fi, sem configuração do router.",
+    "benefit_internet": "Sincronize e partilhe pela internet, mesmo com dados móveis",
+    "benefit_relay": "Relay alojado — sem configuração de router ou NAT",
+    "benefit_early": "Acesso antecipado a novas funcionalidades",
+    "benefit_support": "Suporte prioritário",
+    "active_title": "É Pro",
+    "active_desc": "Sincronize e partilhe a partir de qualquer lugar — o seu relay alojado está desbloqueado.",
+    "price": "$9.99/month, or $7.99/month billed yearly",
+    "cta": "Obter Pro"
   }
 }

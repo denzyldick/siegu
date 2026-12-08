@@ -17,7 +17,7 @@ platform's list.
 | `ubuntu.yml`        | push to `main`, PRs                         | Unit/integration tests, lint, mesh E2E, face-grouping E2E, full ONNX inference (the only platform that runs AI tests) |
 | `macos.yml`         | push to `main`, PRs                         | macOS: unit tests, Tauri desktop build, mesh + view-only E2E                                                          |
 | `windows.yml`       | push to `main`, PRs                         | Windows: unit tests, Tauri desktop build, mesh + view-only E2E                                                        |
-| `gpui.yml`          | push to `main`, PRs                         | GPUI/Ely `siegu-web` WASM build + `pkg/` bundle check on Linux                                                        |
+| `gpui.yml`          | manual dispatch only (`workflow_dispatch`)  | GPUI/Ely `siegu-web` WASM build + `pkg/` bundle check on Linux, plus native GPUI desktop spike packaging (already split into `build` + `desktop` jobs) |
 | `android.yml`       | push to `main`, PRs                         | Android: cross-compile check + core tests on an x86_64 emulator                                                       |
 | `ios.yml`           | push to `main`, PRs                         | iOS: cross-compile check + core tests on a simulator                                                                  |
 | `release.yml`       | GitHub release `created`, push of `v*` tags | Build desktop installers + Android APK, gate on iOS build, attach artifacts to the triggering release                 |
@@ -25,23 +25,57 @@ platform's list.
 
 ### Desktop workflows (`ubuntu.yml`, `macos.yml`, `windows.yml`)
 
-Each is a **single job** that runs every check it can on that platform. Shared
-checks (fmt, typecheck, lint, prettier, `cargo test`, `cargo audit`, and the
-full ONNX model inference) run once in `ubuntu.yml`; the other platforms skip
-them to avoid triple-running on every PR (the main driver of long CI time).
+Each workflow is split into **parallel jobs in three tiers**, so a cheap
+failure stops the run before the expensive work starts, and the slow jobs
+run side by side instead of one after another.
 
-- **`ubuntu.yml`** — frontend checks (`cargo fmt --check`, typecheck, lint,
-  prettier, `test:coverage`), `cargo audit`, `cargo test` (both src-tauri and
-  siegu-core), `cargo check --all-targets`, Tauri desktop build (`--no-bundle`),
-  the CLI release build, mesh-sync E2E, view-only/RPC E2E, face-grouping E2E,
-  and the full AI inference test (downloads ~5 GB of ONNX models; cache key
+**Tier 0 — fast gates, no dependencies, all in parallel:**
+`lint` (translations, typecheck, lint, prettier, `cargo fmt --check`, and —
+Ubuntu only — the verify-Tauri-build-commands-use-Bun check) and, on Ubuntu
+only, `audit` (`cargo audit`, with its `--ignore` list unchanged) and
+`frontend-tests` (`bun run test:coverage`).
+
+**Tier 1 — compile + test, after `lint`:** `rust-tests` (`cargo test` for
+src-tauri and, on Ubuntu/macOS, `-p siegu-core`; `cargo check --all-targets`),
+then `tauri-build` (Tauri desktop build `--no-bundle`) and `cli-build`
+(CLI release build), which both need `lint` + `rust-tests`.
+
+**Tier 2 — E2E, after `cli-build`:** `e2e-sync` and `e2e-view-only` run the
+`scripts/e2e-*.sh` drivers against the CLI binary built once in `cli-build`
+and shared as an `siegu-cli-<platform>` artifact (1-day retention) — they
+do not rebuild it. On Ubuntu only, `face-grouping` (same artifact, plus the
+`siegu-e2e-models-v2` cache) and `ai-inference` also run; `ai-inference`
+needs `rust-tests`, so a failing unit test never triggers a multi-GB model
+download.
+
+The trade-off of the split: the old single job shared one `target/` dir, so
+the workspace was compiled once. Every Rust job now runs on its own runner
+with its own rust-cache entry (a distinct `cache-key-suffix` per job, passed
+through `.github/actions/setup`), so the first runs after the split are cold
+and each job warms its own cache. The CEF distribution cache is unaffected —
+it is keyed on the OS + `Cargo.lock` hash and is shared across jobs.
+
+Shared checks (fmt, typecheck, lint, prettier) now run on **all three**
+platforms, as each workflow's own `lint` job — a few minutes of Bun work per
+platform, so each workflow fails fast on its own and stays self-contained.
+The expensive OS-independent checks (`cargo audit`, `test:coverage`) and the
+full ONNX model inference stay Ubuntu-only, to avoid triple-running them on
+every PR (the main driver of long CI time).
+
+- **`ubuntu.yml`** — `lint`, `audit`, `frontend-tests`, `rust-tests`,
+  `tauri-build`, `cli-build`, `e2e-sync`, `e2e-view-only`, `face-grouping`,
+  and `ai-inference` (downloads ~5 GB of ONNX models; cache key
   `ai-test-models-v3-${{ runner.os }}`). This is the only platform where
   `--ignored` ML integration tests run.
-- **`macos.yml`** / **`windows.yml`** — `cargo test` (src-tauri), `cargo check
---all-targets`, Tauri desktop build (`--no-bundle`), CLI release build,
-  mesh-sync E2E, and view-only/RPC E2E. The `tests`, `lint`, and `ai-inference`
-  jobs described above are Ubuntu-only; these platforms only verify compilation
-  and the shared runtime on their OS.
+- **`macos.yml`** — `lint`, `rust-tests`, `tauri-build`, `cli-build`,
+  `e2e-sync`, and `e2e-view-only`. No `audit`, `frontend-tests`,
+  `face-grouping`, or `ai-inference`; those are Ubuntu-only.
+- **`windows.yml`** — same job layout as macOS. As before, `rust-tests`
+  does **not** run `cargo test -p siegu-core` on Windows (only
+  `cargo test` in src-tauri plus `cargo check --all-targets`); that
+  difference is preserved, not changed silently. Windows jobs also keep
+  their per-job MSVC/MSYS2/ORT-dylib toolchain setup, and every Windows
+  job starts with the force-LF-line-endings step before checkout.
 
 ### Mobile workflows
 

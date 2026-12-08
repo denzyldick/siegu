@@ -118,14 +118,7 @@
           <div class="text-caption text-medium-emphasis mb-3" style="line-height: 1.5">
             {{ $t('connect.same_network_note') }}
           </div>
-          <a
-            :href="APP_LANDING_URL"
-            target="_blank"
-            class="text-caption font-weight-medium mb-4 d-inline-block"
-            style="color: rgb(var(--v-theme-success)); text-decoration: none"
-          >
-            {{ $t('connect.join_waitlist') }} →
-          </a>
+          <ProUpsell v-if="!settingsStore.isPro" compact class="mb-4" />
           <v-checkbox
             v-model="dontShowAgain"
             :label="$t('connect.network_confirm_dont_show')"
@@ -379,10 +372,12 @@ import ConnectJoinView from '@/components/connect/ConnectJoinView.vue';
 import ConnectLanDiscovery from '@/components/connect/ConnectLanDiscovery.vue';
 import ConnectStatusBar from '@/components/connect/ConnectStatusBar.vue';
 import GuestGallery from '@/components/connect/GuestGallery.vue';
-import { APP_LANDING_URL } from '@/services/appConfig';
+import ProUpsell from '@/components/shared/ProUpsell.vue';
+import { useSettingsStore } from '@/stores/settings';
 
 const { t } = useI18n();
 const syncStore = useSyncStore();
+const settingsStore = useSettingsStore();
 
 const props = withDefaults(
   defineProps<{
@@ -509,6 +504,12 @@ watch(dialog, async (open) => {
 
 onMounted(() => {
   mode.value = props.initialMode;
+  // The Pro upsell in the network-confirm dialog keys off isPro, which
+  // reads the config tier — but the settings store only loads that tier when
+  // Settings is opened. Load it here too so a Pro user who never visited
+  // Settings this session doesn't get upsold their own feature. Cheap and
+  // idempotent; failures leave isPro false (upsell shows, LAN still works).
+  void settingsStore.loadProConfig();
   if (props.embedded) {
     startEventListeners();
     if (props.hideModeToggle) {

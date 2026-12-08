@@ -3,7 +3,12 @@
     class="media-card-container"
     ref="containerRef"
     :class="{ 'is-selected': selected, 'selection-active': selectionMode }"
+    role="button"
+    tabindex="0"
+    :data-photo-id="path.id"
+    :aria-label="cardLabel"
     @click="handleClick"
+    @keydown="onCardKeydown"
   >
     <div
       class="media-card-wrapper elevation-1"
@@ -29,7 +34,7 @@
           v-else-if="effectiveImageSrc && showThumbnail"
           :src="effectiveImageSrc"
           decoding="async"
-          :alt="$t('media_card.alt_photo')"
+          alt=""
           class="media-card-img"
           @load="onMainLoad"
           @error="onImageErrorHandler"
@@ -38,7 +43,7 @@
           ref="imgRef"
           v-else-if="effectivePosterSrc && showThumbnail"
           :src="effectivePosterSrc"
-          :alt="$t('media_card.alt_photo')"
+          alt=""
           class="media-card-img"
           @load="onMainLoad"
           @error="onPosterErrorHandler"
@@ -120,6 +125,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useMediaUrl } from '@/composables/useMediaUrl';
 import { isVideo as checkIsVideo } from '@/composables/useMediaUtils';
 import { acquireDecodeSlot, releaseDecodeSlot } from '@/composables/useDecodeQueue';
@@ -148,6 +154,7 @@ const emit = defineEmits<{
   select: [id: string | number];
 }>();
 
+const { t } = useI18n();
 const { mediaSrcRef, remoteThumbUrl } = useMediaUrl();
 const pathRef = computed(() => props.path);
 const thumbRef = mediaSrcRef(pathRef, 'thumb');
@@ -257,10 +264,34 @@ watch([pendingImageSrc, pendingPosterSrc], ([newImage, newPoster]) => {
   }
 });
 
+// The shimmer hides once the thumbnail loads. When the effective src swaps
+// (e.g. the item object was replaced by an analysis refresh) the new image
+// has not loaded yet — show the shimmer again instead of a grey flash while
+// the new bytes decode.
+watch([effectiveImageSrc, effectivePosterSrc], ([newImage, newPoster], [oldImage, oldPoster]) => {
+  if (newImage !== oldImage || newPoster !== oldPoster) {
+    imgLoaded.value = false;
+  }
+});
+
 const isVideo = computed(() => {
   if (!props.path?.location) return false;
   return checkIsVideo(props.path.location);
 });
+
+// The card itself is the accessible name (the <img> inside is decorative,
+// alt=""), so screen readers announce e.g. "Photo — IMG_1234.jpg".
+const cardLabel = computed(() => {
+  const name = props.path?.location?.split(/[\\/]/).pop() || '';
+  return `${t('media_card.alt_photo')} — ${name || (isVideo.value ? 'video' : 'photo')}`;
+});
+
+function onCardKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    handleClick();
+  }
+}
 
 const isViewOnly = computed((): boolean => !!props.path?.view_only);
 
@@ -494,6 +525,12 @@ onUnmounted(() => {
   cursor: pointer;
   transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform;
+}
+
+.media-card-container:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
+}
   /* WebKitGTK: skip rendering off-screen cards to prevent main-thread freeze */
   content-visibility: auto;
   contain-intrinsic-size: 100px 100px;

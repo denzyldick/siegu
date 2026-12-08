@@ -1,5 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::Datelike;
 
@@ -200,7 +203,9 @@ pub struct PhotoFilter {
     pub not_stored_only: bool,
     /// Random order instead of newest-first (used by "Surprise me").
     pub random: bool,
-    /// Sort order: "newest" (default), "oldest", "best" (aesthetics desc), "random".
+    /// Sort order: "newest" (default), "oldest", "best" (aesthetics desc),
+    /// "random", "relevance" (most matching FTS5 sources first, text search
+    /// only — falls back to newest when the query has no FTS terms).
     pub order_by: Option<String>,
     /// Only photos that belong to this album.
     pub album_id: Option<String>,
@@ -433,6 +438,82 @@ fn month_name_to_like(query: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Build an FTS5 MATCH expression from a free-text query: alphanumeric runs
+/// quoted as prefix terms (`"tok"*`), joined with AND. Returns `None` when
+/// the query has no searchable tokens. The expression is a literal blob of
+/// safe characters and can never inject SQL.
+fn fts_match_terms(query: &str) -> Option<String> {
+    let tokens: Vec<String> = query
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .map(|t| format!("\"{t}\"*"))
+        .collect();
+    if tokens.is_empty() {
+        None
+    } else {
+        Some(tokens.join(" AND "))
+    }
+}
+
+/// A date-prefix pattern for a query that looks like the start of an ISO date
+/// ("2024", "2024-05", "2024-05-12"). Unlike the old
+/// `p.created LIKE '%term%'`, a prefix pattern can use `idx_photo_created`,
+/// so a year/date search no longer scans the whole photo table.
+fn created_prefix_pattern(query: &str) -> Option<String> {
+    let q = query.trim();
+    if q.len() >= 4
+        && q.chars().next().is_some_and(|c| c.is_ascii_digit())
+        && q.chars().all(|c| c.is_ascii_digit() || c == '-')
+    {
+        Some(format!("{q}%"))
+    } else {
+        None
+    }
+}
+
+/// ORDER BY clause for `order_by = "relevance"`: rank text-search results
+/// by how many FTS5 sources the query matches in (caption, file path, OCR,
+/// transcript, tags, place, people), most sources first, newest first on
+/// ties. `?3` is the MATCH expression bound by the WHERE clause, so this
+/// reuses it and needs no extra parameter. Only used when the query has FTS
+/// terms; callers fall back to newest-first otherwise.
+///
+/// This deliberately does NOT use bm25(): SQLite rejects bm25() inside an
+/// aggregate subquery ("unable to use function bm25 in the requested
+/// context"), and the one-to-many sources (tags, OCR rows, ...) need an
+/// aggregate to collapse to one value per photo. Counting sources captures
+/// the same intent — a photo matching in more sources ranks first — without
+/// the fragile per-table score arithmetic.
+fn relevance_order_sql() -> &'static str {
+    "ORDER BY ( \
+        EXISTS(SELECT 1 FROM fts_caption WHERE fts_caption MATCH ?3 AND fts_caption.rowid = p.rowid) \
+        + EXISTS(SELECT 1 FROM fts_location WHERE fts_location MATCH ?3 AND fts_location.rowid = p.rowid) \
+        + EXISTS(SELECT 1 FROM fts_ocr WHERE fts_ocr MATCH ?3 AND fts_ocr.rowid IN (SELECT rowid FROM ocr WHERE photo_id = p.id)) \
+        + EXISTS(SELECT 1 FROM fts_transcript WHERE fts_transcript MATCH ?3 AND fts_transcript.rowid IN (SELECT rowid FROM transcript WHERE photo_id = p.id)) \
+        + EXISTS(SELECT 1 FROM fts_tag WHERE fts_tag MATCH ?3 AND fts_tag.rowid IN (SELECT tag_id FROM photo_tag WHERE photo_id = p.id)) \
+        + EXISTS(SELECT 1 FROM fts_place WHERE fts_place MATCH ?3 AND fts_place.rowid = p.place_id) \
+        + EXISTS(SELECT 1 FROM fts_person WHERE fts_person MATCH ?3 AND fts_person.person_id IN (SELECT person_id FROM faces WHERE photo_id = p.id)) \
+    ) DESC, p.created DESC"
+}
+
+/// SQL fragment matching a photo against every FTS5 index (caption, OCR,
+/// transcript, object tags, places, people, file path). `{param}` is the
+/// placeholder for the bound MATCH expression, e.g. `?3`. The subqueries
+/// return rowid/photo-id sets from the indexes, so no LIKE-scan of the photo
+/// table — and no correlated EXISTS scan per row — is needed to answer a
+/// text search.
+fn fts_photo_match_sql(param: &str) -> String {
+    format!(
+        "p.rowid IN (SELECT rowid FROM fts_caption WHERE fts_caption MATCH {param}) \
+         OR p.id IN (SELECT o.photo_id FROM fts_ocr JOIN ocr o ON o.rowid = fts_ocr.rowid WHERE fts_ocr MATCH {param}) \
+         OR p.id IN (SELECT tr.photo_id FROM fts_transcript JOIN transcript tr ON tr.rowid = fts_transcript.rowid WHERE fts_transcript MATCH {param}) \
+         OR p.id IN (SELECT pt.photo_id FROM photo_tag pt JOIN fts_tag ft ON ft.rowid = pt.tag_id WHERE fts_tag MATCH {param}) \
+         OR p.place_id IN (SELECT pl.id FROM place pl JOIN fts_place fp ON fp.rowid = pl.id WHERE fts_place MATCH {param}) \
+         OR p.id IN (SELECT f.photo_id FROM faces f JOIN fts_person fp ON fp.person_id = f.person_id WHERE fts_person MATCH {param}) \
+         OR p.rowid IN (SELECT rowid FROM fts_location WHERE fts_location MATCH {param})"
+    )
 }
 
 const STORY_STOP_WORDS: &[&str] = &[
@@ -971,10 +1052,14 @@ impl TripAcc {
 ///
 /// Version 1 is the fully normalized schema (dictionary tables, junction
 /// tables, foreign keys, FTS5). Version 2 adds FTS indexes for tags, places and
-/// people names. Existing pre-normalization databases are not migrated —
-/// `Database::new` replaces them with a clean install — but every schema change
-/// from here on is an append-only numbered migration.
-const DB_SCHEMA_VERSION: i32 = 2;
+/// people names. Version 3 adds an FTS index over photo file paths
+/// (`fts_location`) and finishes issue #53: the free-text search path no
+/// longer LIKE-scans the photo table. Version 4 adds person-based live
+/// sharing (`shared_scope` + `person_share_pending`, issue #17).
+/// Existing pre-normalization databases are
+/// not migrated — `Database::new` replaces them with a clean install — but
+/// every schema change from here on is an append-only numbered migration.
+const DB_SCHEMA_VERSION: i32 = 4;
 
 /// A single schema migration: version number plus an `up` closure.
 type Migration = (i32, fn(&rusqlite::Connection) -> rusqlite::Result<()>);
@@ -984,7 +1069,12 @@ type Migration = (i32, fn(&rusqlite::Connection) -> rusqlite::Result<()>);
 /// change the schema in the future, append a new `(N, migration_vN)` entry —
 /// never modify an existing one.
 fn schema_migrations() -> Vec<Migration> {
-    vec![(1, migration_v1), (2, migration_v2)]
+    vec![
+        (1, migration_v1),
+        (2, migration_v2),
+        (3, migration_v3),
+        (4, migration_v4),
+    ]
 }
 
 /// True when the database still uses the pre-normalization schema (unkeyed
@@ -1008,6 +1098,18 @@ fn legacy_pre_normalize_schema_present(conn: &rusqlite::Connection) -> bool {
 /// `Database::new`; the app is single-instance (Tauri plugin), so an in-process
 /// latch fully covers the race.
 static MIGRATION_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Set once per process after the first successful startup integrity check.
+/// `Database::open` is called on every RPC command and media request, and a
+/// full `PRAGMA integrity_check` scans the whole library, so the check runs
+/// once per process instead of on every open. The flag is only set on
+/// success: if the first check fails, the next opener retries it instead of
+/// silently opening a corrupt library.
+static STARTUP_INTEGRITY_CHECK_DONE: AtomicBool = AtomicBool::new(false);
+
+/// Monotonic suffix so two backups created in the same millisecond never
+/// collide on a filename.
+static BACKUP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Bring the database up to `DB_SCHEMA_VERSION`, applying any pending
 /// migrations in order. Runs before any query; migration failures are fatal
@@ -1348,6 +1450,93 @@ fn migration_v2(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
     )
 }
 
+/// Rebuild every FTS5 search index from its source table. This is the
+/// "rebuild script" for issue #53: it re-populates the indexes for
+/// pre-upgrade databases (also run by `migration_v3`) and repairs an index
+/// that has drifted out of sync. It is a single pass per table, so on a very
+/// large library it is a maintenance operation, not something to run on every
+/// open — the per-row triggers keep the indexes in sync day to day.
+fn rebuild_fts_indexes(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        r#"
+        INSERT INTO fts_caption(fts_caption) VALUES('rebuild');
+        INSERT INTO fts_ocr(fts_ocr) VALUES('rebuild');
+        INSERT INTO fts_transcript(fts_transcript) VALUES('rebuild');
+        INSERT INTO fts_tag(fts_tag) VALUES('rebuild');
+        INSERT INTO fts_place(fts_place) VALUES('rebuild');
+        DELETE FROM fts_person;
+        INSERT INTO fts_person(rowid, name, person_id) SELECT rowid, COALESCE(name, ''), id FROM people;
+        INSERT INTO fts_location(fts_location) VALUES('rebuild');
+        "#,
+    )
+}
+
+/// Migration 3: finish issue #53. Adds an FTS5 index over photo file paths
+/// (`fts_location`, external content on `photo.location`) so the last
+/// LIKE-scan in free-text search — `p.location LIKE '%term%'`, which forced a
+/// full scan of the photo table on every search — can be replaced by a MATCH.
+/// Also rebuilds every FTS index so pre-upgrade rows are searchable at once.
+fn migration_v3(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        r#"
+        CREATE VIRTUAL TABLE IF NOT EXISTS fts_location USING fts5(location, content='photo', content_rowid='rowid', tokenize='porter');
+
+        CREATE TRIGGER IF NOT EXISTS fts_location_ai AFTER INSERT ON photo BEGIN
+            INSERT INTO fts_location(rowid, location) VALUES (new.rowid, new.location);
+        END;
+        CREATE TRIGGER IF NOT EXISTS fts_location_ad AFTER DELETE ON photo BEGIN
+            INSERT INTO fts_location(fts_location, rowid, location) VALUES ('delete', old.rowid, old.location);
+        END;
+        CREATE TRIGGER IF NOT EXISTS fts_location_au AFTER UPDATE OF location ON photo BEGIN
+            INSERT INTO fts_location(fts_location, rowid, location) VALUES ('delete', old.rowid, old.location);
+            INSERT INTO fts_location(rowid, location) VALUES (new.rowid, new.location);
+        END;
+        "#,
+    )?;
+    rebuild_fts_indexes(conn)
+}
+
+/// Migration 4: person-based live sharing (issue #17, paid tier).
+///
+/// `shared_scope` records one active share per (person, recipient device):
+/// every current and future photo of that person is auto-pushed to that
+/// trusted recipient as a persistent backup. `person_share_pending` is the
+/// durable push queue: the match hook enqueues a row when face detection
+/// writes a matching `faces` row, and the sync layer drains it when a data
+/// channel to that recipient is open (or on the next connect — the recipient
+/// may be offline when the photo is indexed). Revoking a share deletes its
+/// pending rows; already-sent files stay with the recipient, like any backup.
+///
+/// Nothing biometric is ever stored here: face embeddings stay in the
+/// `faces` table on this device only. The wire format (`PhotoSyncInfo`)
+/// carries face ids, crop paths and person ids, never embeddings.
+fn migration_v4(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        r#"
+        CREATE TABLE IF NOT EXISTS shared_scope (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            scope_type TEXT NOT NULL DEFAULT 'person',
+            person_id TEXT NOT NULL,
+            recipient_device_id TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(scope_type, person_id, recipient_device_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_shared_scope_person ON shared_scope(person_id, active);
+        CREATE INDEX IF NOT EXISTS idx_shared_scope_recipient ON shared_scope(recipient_device_id, active);
+
+        CREATE TABLE IF NOT EXISTS person_share_pending (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            share_id INTEGER NOT NULL REFERENCES shared_scope(id) ON DELETE CASCADE,
+            photo_id TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(share_id, photo_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_person_share_pending_share ON person_share_pending(share_id);
+        "#,
+    )
+}
+
 impl Database {
     /// Get all photos (with their detected objects and faces) for device sync.
     /// Includes every scanned photo so sync works immediately after a scan, plus
@@ -1553,7 +1742,10 @@ impl Database {
 
     /// Open or create the database at the given config directory, running schema migrations.
     ///
-    /// Panics only for callers that cannot recover; new code should use [`Self::open`].
+    /// Legacy compatibility wrapper: panics when the database cannot be
+    /// opened. New code must use [`Self::open`] and report the error instead
+    /// of aborting the process; the remaining `new` call sites are the sync
+    /// paths, which have not been migrated yet.
     pub fn new(config_path: &str) -> Self {
         Self::open(config_path).unwrap_or_else(|e| panic!("failed to open the Siegu database: {e}"))
     }
@@ -1585,6 +1777,19 @@ impl Database {
             .unwrap_or(0)
             == DB_SCHEMA_VERSION as i64;
 
+        // Back up before any migration — and before a legacy-schema
+        // replacement, which is the branch below. The copy is taken while
+        // the migration lock is held, so no other opener can race the
+        // migration, and the WAL is checkpointed first so the copy is
+        // self-contained. Best-effort: a failed backup is logged and the
+        // open continues; the migration itself still either succeeds or
+        // returns an error. A fresh database has no tables yet, so there
+        // is nothing worth backing up; `create_backup` also returns
+        // `None` for a zero-length file.
+        if !already_current && db.has_user_tables() {
+            db.create_backup(config_path, "pre-migration");
+        }
+
         if !already_current && legacy_pre_normalize_schema_present(&db.connection) {
             // Clean install (no data migration from the pre-normalization
             // schema): park the legacy file for manual recovery and start over
@@ -1592,7 +1797,16 @@ impl Database {
             // re-sync to repopulate.
             drop(db);
             let backup = format!("{path}.pre-normalize");
-            let _ = fs::rename(&path, &backup);
+            // Parking is best-effort: if the rename fails (e.g. a previous
+            // park is already there) the legacy file stays in place and the
+            // migration below runs against it, returning an error if it
+            // cannot proceed. Log it so a half-migrated library is visible
+            // instead of silently continuing.
+            if let Err(e) = fs::rename(&path, &backup) {
+                tracing::warn!(
+                    "could not park legacy database at {path} as {backup}: {e}; continuing with the existing file"
+                );
+            }
             for suffix in ["-wal", "-shm"] {
                 let _ = fs::remove_file(format!("{path}{suffix}"));
             }
@@ -1601,10 +1815,18 @@ impl Database {
             let conn = Self::configure_connection(conn);
             let mut db = Self { connection: conn };
             ensure_schema_version(&mut db.connection)?;
+            // Startup integrity check (once per process; see
+            // `verify_startup_integrity`). A corrupt replacement must not
+            // be handed to callers as a healthy library.
+            db.verify_startup_integrity(&path)?;
             return Ok(db);
         }
 
         ensure_schema_version(&mut db.connection)?;
+        // Startup integrity check (once per process). Do not delete or
+        // replace the database on failure: the error is returned to the
+        // caller, which reports it and can offer a restore from a backup.
+        db.verify_startup_integrity(&path)?;
         Ok(db)
     }
 
@@ -1641,6 +1863,198 @@ impl Database {
             tracing::error!(result = %result, "Database integrity check failed");
             Ok(false)
         }
+    }
+
+    /// Verify the library with `PRAGMA integrity_check`, returning an error
+    /// instead of a boolean so callers can surface it. A failed check means
+    /// the library file is corrupt: do not keep using it — restore a backup
+    /// with [`Self::restore_from_backup`] instead of continuing with this
+    /// file. The error message says so.
+    pub fn verify_integrity(&self, db_path: &str) -> crate::Result<()> {
+        match self.check_integrity() {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(crate::SieguError::config(format!(
+                "database integrity check failed for {db_path}: the library file is corrupt; \
+                 restore a backup from the backups/ folder with Database::restore_from_backup \
+                 instead of continuing with this file"
+            ))),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// The once-per-process startup integrity check used by [`Self::open`].
+    /// The first opener in the process runs the check; later openers skip
+    /// it (a full check scans the whole library, and `open` is called on
+    /// every RPC command). The flag is only set after a passing check, so a
+    /// failed check is retried by the next opener instead of being skipped.
+    /// Two threads can both run it once at startup; the check is read-only,
+    /// so that is harmless. Callers that need a fresh check can call
+    /// [`Self::verify_integrity`] directly.
+    fn verify_startup_integrity(&self, db_path: &str) -> crate::Result<()> {
+        if STARTUP_INTEGRITY_CHECK_DONE.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        let result = self.verify_integrity(db_path);
+        if result.is_ok() {
+            STARTUP_INTEGRITY_CHECK_DONE.store(true, Ordering::SeqCst);
+        }
+        result
+    }
+
+    /// True when the file already holds a schema (any non-sqlite table).
+    /// A fresh database has none, so there is nothing worth backing up
+    /// before its first migration. An unreadable file also returns false;
+    /// the migration will fail on it anyway, and the file itself is left
+    /// in place (it is never deleted by `open`).
+    fn has_user_tables(&self) -> bool {
+        self.connection
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap_or(0)
+            > 0
+    }
+
+    /// How many timestamped backups are kept in `<config>/backups/`.
+    pub const MAX_BACKUPS: usize = 3;
+
+    /// Create a timestamped copy of the live database file in
+    /// `<config_path>/backups/` (e.g. `siegu-<unix-millis>-<n>-pre-migration.db`),
+    /// keeping only the newest [`Self::MAX_BACKUPS`]. The WAL is checkpointed
+    /// into the main file first, so the copy is self-contained and the
+    /// `-wal`/`-shm` sidecars do not need to be copied.
+    ///
+    /// Best-effort by design: returns `None` (and logs a warning) instead of
+    /// failing the open when the copy cannot be made — a missing backup must
+    /// be visible in the log, but it is not a reason to refuse to open the
+    /// library. A zero-length or missing file is also a `None`, not an error.
+    pub fn create_backup(&self, config_path: &str, reason: &str) -> Option<PathBuf> {
+        let db_path = format!("{config_path}/siegu.db");
+        // Merge the WAL into the main file so the copy taken below is a
+        // complete, consistent snapshot on its own.
+        let _ = self
+            .connection
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+                row.get::<_, i32>(0)
+            });
+        Self::copy_backup_file(config_path, &db_path, reason)
+    }
+
+    /// Copy `db_path` into `<config_path>/backups/` and prune old backups.
+    /// Kept separate from [`Self::create_backup`] so the copy/prune logic
+    /// can be reused without a live connection.
+    fn copy_backup_file(config_path: &str, db_path: &str, reason: &str) -> Option<PathBuf> {
+        let source = Path::new(db_path);
+        let Ok(metadata) = fs::metadata(source) else {
+            return None;
+        };
+        if metadata.len() == 0 {
+            return None;
+        }
+        let backups_dir = Path::new(config_path).join("backups");
+        if let Err(e) = fs::create_dir_all(&backups_dir) {
+            tracing::warn!(
+                "could not create database backup directory {}: {e}",
+                backups_dir.display()
+            );
+            return None;
+        }
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let n = BACKUP_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dest = backups_dir.join(format!("siegu-{stamp}-{n}-{reason}.db"));
+        match fs::copy(source, &dest) {
+            Ok(_) => {
+                Self::prune_backups(&backups_dir);
+                tracing::info!("backed up database to {}", dest.display());
+                Some(dest)
+            }
+            Err(e) => {
+                tracing::warn!(
+                    "could not back up database {} to {}: {e}",
+                    source.display(),
+                    dest.display()
+                );
+                None
+            }
+        }
+    }
+
+    /// Delete all but the newest [`Self::MAX_BACKUPS`] `siegu-*.db` files in
+    /// `backups_dir`. Best-effort: failures are ignored, so a stale backup
+    /// is never a reason to fail an open.
+    fn prune_backups(backups_dir: &Path) {
+        let Ok(entries) = fs::read_dir(backups_dir) else {
+            return;
+        };
+        let mut backups: Vec<PathBuf> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.file_name()
+                    .map(|name| {
+                        let name = name.to_string_lossy();
+                        name.starts_with("siegu-") && name.ends_with(".db")
+                    })
+                    .unwrap_or(false)
+            })
+            .collect();
+        // Filenames start with a millisecond timestamp, so lexical order is
+        // chronological order.
+        backups.sort();
+        while backups.len() > Self::MAX_BACKUPS {
+            if let Some(oldest) = backups.first() {
+                let _ = fs::remove_file(oldest);
+            }
+            backups.remove(0);
+        }
+    }
+
+    /// Restore the library from a backup file previously created by
+    /// [`Self::create_backup`] (or by a pre-migration backup in
+    /// `<config>/backups/`).
+    ///
+    /// The backup is verified with `PRAGMA integrity_check` before anything
+    /// is overwritten, and the live `-wal`/`-shm` sidecars are removed so a
+    /// stale WAL cannot resurrect the corrupt file. Returns the path of the
+    /// restored `siegu.db`.
+    ///
+    /// Call this while the app is stopped, or at least while no `Database`
+    /// handle to the same library is open, then open the library normally
+    /// with [`Self::open`]. There is no CLI wrapper yet — restoring is done
+    /// by pointing this at a file in `<config>/backups/` (see
+    /// `docs/database.md`).
+    pub fn restore_from_backup(config_path: &str, backup_path: &Path) -> crate::Result<PathBuf> {
+        if !backup_path.exists() {
+            return Err(crate::SieguError::config(format!(
+                "database backup does not exist: {}",
+                backup_path.display()
+            )));
+        }
+        {
+            // Verify the backup itself first, on a throwaway connection that
+            // does not touch the live library (and does not enable WAL on
+            // the backup file).
+            let conn = Connection::open(backup_path)?;
+            let result: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
+            if result != "ok" {
+                return Err(crate::SieguError::config(format!(
+                    "database backup {} failed its integrity check: {result}",
+                    backup_path.display()
+                )));
+            }
+        }
+        let db_path = Path::new(config_path).join("siegu.db");
+        for suffix in ["-wal", "-shm"] {
+            let _ = fs::remove_file(format!("{}{suffix}", db_path.display()));
+        }
+        fs::copy(backup_path, &db_path)?;
+        tracing::info!("restored database from backup {}", backup_path.display());
+        Ok(db_path)
     }
 
     /// Read all config key-value pairs from the config table.
@@ -1764,24 +2178,56 @@ impl Database {
         }
     }
 
+    /// Rebuild every FTS5 search index from its source table (issue #53).
+    /// Use it after a bulk import, a restore, or whenever the indexes are
+    /// suspected of drifting out of sync. Day-to-day sync is handled by the
+    /// per-table triggers, so this is a maintenance operation, not part of
+    /// opening the database.
+    pub fn rebuild_fts_indexes(&self) -> crate::Result<()> {
+        rebuild_fts_indexes(&self.connection)
+            .map_err(|e| crate::SieguError::config(format!("failed to rebuild FTS indexes: {e}")))
+    }
+
     /// Search for object tags, location names, people, and month suggestions matching the query.
     pub fn list_objects(&self, query: &str) -> Vec<SearchSuggestion> {
         let mut objects = Vec::new();
-        let sql = "SELECT name, 'tag' FROM tag WHERE name LIKE ?1 \
-            UNION SELECT name, 'location' FROM place WHERE name LIKE ?1 \
-            UNION SELECT name, 'person' FROM people WHERE name IS NOT NULL AND name LIKE ?1 \
-            LIMIT 20";
-        if let Ok(mut stmt) = self.connection.prepare(sql) {
-            if let Ok(iter) = stmt.query_map([format!("%{query}%")], |row| {
-                Ok(SearchSuggestion {
-                    title: row.get(0)?,
-                    suggestion_type: row.get(1)?,
-                })
-            }) {
-                for item in iter.flatten() {
-                    objects.push(item);
+        // Suggestions come from the FTS5 name indexes first (prefix terms),
+        // so typing no longer LIKE-scans the dictionary tables. If MATCH
+        // finds nothing — e.g. an infix like "nset" for "sunset" — fall back
+        // to the old LIKE query so those suggestions still appear.
+        let mut fetch = |sql: &str, param: String, objects: &mut Vec<SearchSuggestion>| {
+            if let Ok(mut stmt) = self.connection.prepare(sql) {
+                if let Ok(iter) = stmt.query_map([param], |row| {
+                    Ok(SearchSuggestion {
+                        title: row.get(0)?,
+                        suggestion_type: row.get(1)?,
+                    })
+                }) {
+                    for item in iter.flatten() {
+                        objects.push(item);
+                    }
                 }
             }
+        };
+        if let Some(terms) = fts_match_terms(query) {
+            fetch(
+                "SELECT name, 'tag' FROM fts_tag WHERE fts_tag MATCH ?1 \
+                 UNION SELECT name, 'location' FROM fts_place WHERE fts_place MATCH ?1 \
+                 UNION SELECT name, 'person' FROM fts_person WHERE fts_person MATCH ?1 \
+                 LIMIT 20",
+                terms,
+                &mut objects,
+            );
+        }
+        if objects.is_empty() {
+            fetch(
+                "SELECT name, 'tag' FROM tag WHERE name LIKE ?1 \
+                 UNION SELECT name, 'location' FROM place WHERE name LIKE ?1 \
+                 UNION SELECT name, 'person' FROM people WHERE name IS NOT NULL AND name LIKE ?1 \
+                 LIMIT 20",
+                format!("%{query}%"),
+                &mut objects,
+            );
         }
 
         let q = query.trim();
@@ -2045,48 +2491,57 @@ impl Database {
         let month_like = month_name_to_like(query);
         let month_param = month_like.as_ref().map(|p| p.to_string());
 
-        // Build an FTS5 MATCH expression from the query tokens. Tokens are
-        // sanitized to alphanumeric runs and quoted as prefix terms ("tok"*),
-        // so the expression is always a literal blob of safe characters and can
-        // never inject SQL.
-        let mut fts_terms: Option<String> = None;
-        if !is_uuid && month_param.is_none() && !query.trim().is_empty() {
-            let tokens: Vec<String> = query
-                .split(|c: char| !c.is_alphanumeric())
-                .filter(|t| !t.is_empty())
-                .map(|t| format!("\"{t}\"*"))
-                .collect();
-            if !tokens.is_empty() {
-                fts_terms = Some(tokens.join(" AND "));
-            }
-        }
+        // FTS5 MATCH expression for the query. Built for month queries too:
+        // the month branch now answers its text part from the indexes as
+        // well, instead of LIKE-scanning every source table.
+        let fts_terms: Option<String> = if !is_uuid && !query.trim().is_empty() {
+            fts_match_terms(query)
+        } else {
+            None
+        };
+        // A date-looking query ("2024", "2024-05") also matches `created`
+        // by prefix, which can use idx_photo_created.
+        let created_prefix: Option<String> = if !is_uuid && month_param.is_none() {
+            created_prefix_pattern(query)
+        } else {
+            None
+        };
 
         let q_filter: String = if !query.is_empty() {
             if is_uuid {
                 "AND (p.id = ?3 OR EXISTS(SELECT 1 FROM faces WHERE photo_id=p.id AND person_id = ?3))".to_string()
             } else if month_param.is_some() {
-                "AND (p.location LIKE ?3 OR p.id LIKE ?3 OR p.caption LIKE ?3 \
-                OR EXISTS(SELECT 1 FROM photo_tag pt JOIN tag t ON t.id=pt.tag_id WHERE pt.photo_id=p.id AND t.name LIKE ?3) \
-                OR EXISTS(SELECT 1 FROM ocr WHERE photo_id=p.id AND text LIKE ?3) \
-                OR EXISTS(SELECT 1 FROM faces f JOIN people p_name ON f.person_id = p_name.id WHERE f.photo_id=p.id AND p_name.name LIKE ?3) \
-                OR EXISTS(SELECT 1 FROM place pl WHERE pl.id = p.place_id AND pl.name LIKE ?3) \
-                OR EXISTS(SELECT 1 FROM transcript WHERE photo_id=p.id AND text LIKE ?3) \
-                OR p.created LIKE ?3 OR p.created LIKE ?4)".to_string()
+                // Month queries: text part from FTS, date part from the
+                // month pattern on `created`. The old branch LIKE-scanned
+                // caption, tags, OCR, people, places and transcript too.
+                match &fts_terms {
+                    Some(_) => format!("AND ({} OR p.created LIKE ?4)", fts_photo_match_sql("?3")),
+                    // A month name always contains alphanumeric tokens, so
+                    // this arm is unreachable in practice; keep the date
+                    // match working on its own if it ever fires.
+                    None => "AND (p.created LIKE ?3)".to_string(),
+                }
+            } else if fts_terms.is_some() {
+                // The text branch is now pure FTS5 MATCH plus an optional
+                // date-prefix match on `created`. The old
+                // `p.location/p.id/p.created LIKE '%term%'` forced a full
+                // scan of the photo table (plus a correlated EXISTS scan
+                // per row for the month branch) on every search, even
+                // though the indexes could answer it. File paths are
+                // covered by fts_location; a full UUID is handled by the
+                // uuid branch above, and substring UUID matching was never
+                // a user-facing feature. One deliberate trade-off: FTS
+                // prefix terms match word starts ("sunse" finds "sunset")
+                // but not infixes ("nset" no longer finds "sunset").
+                match &created_prefix {
+                    Some(_) => format!("AND ({} OR p.created LIKE ?4)", fts_photo_match_sql("?3")),
+                    None => format!("AND ({})", fts_photo_match_sql("?3")),
+                }
+            } else if created_prefix.is_some() {
+                "AND (p.created LIKE ?3)".to_string()
             } else {
-                let fts_or = if fts_terms.is_some() {
-                    "OR p.rowid IN (SELECT rowid FROM fts_caption WHERE fts_caption MATCH ?4) \
-                    OR p.id IN (SELECT o.photo_id FROM fts_ocr JOIN ocr o ON o.rowid = fts_ocr.rowid WHERE fts_ocr MATCH ?4) \
-                    OR p.id IN (SELECT tr.photo_id FROM fts_transcript JOIN transcript tr ON tr.rowid = fts_transcript.rowid WHERE fts_transcript MATCH ?4) \
-                    OR p.id IN (SELECT pt.photo_id FROM photo_tag pt JOIN fts_tag ft ON ft.rowid = pt.tag_id WHERE fts_tag MATCH ?4) \
-                    OR p.place_id IN (SELECT pl.id FROM place pl JOIN fts_place fp ON fp.rowid = pl.id WHERE fts_place MATCH ?4) \
-                    OR p.id IN (SELECT f.photo_id FROM faces f JOIN fts_person fp ON fp.person_id = f.person_id WHERE fts_person MATCH ?4)"
-                } else {
-                    ""
-                };
-                format!(
-                    "AND (p.location LIKE ?3 OR p.id LIKE ?3 OR p.created LIKE ?3 \
-                    {fts_or})"
-                )
+                // No searchable tokens and not a date: nothing can match.
+                "AND (1 = 0)".to_string()
             }
         } else {
             String::new()
@@ -2097,12 +2552,25 @@ impl Database {
         let mut extra_params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
         let mut slot = 2usize; // ?1 offset, ?2 limit
         if !query.is_empty() {
-            slot += 1; // ?3 query
-            if month_param.is_some() {
-                slot += 1; // ?4 month
+            if is_uuid {
+                slot += 1; // ?3 exact id
+            } else if month_param.is_some() {
+                // ?3 MATCH terms (or the month pattern when there are no
+                // terms), ?4 month pattern when terms were bound.
+                slot += 1;
+                if fts_terms.is_some() {
+                    slot += 1;
+                }
             } else if fts_terms.is_some() {
-                slot += 1; // ?4 MATCH
+                slot += 1; // ?3 MATCH terms
+                if created_prefix.is_some() {
+                    slot += 1; // ?4 created prefix
+                }
+            } else if created_prefix.is_some() {
+                slot += 1; // ?3 created prefix
             }
+            // No terms and no date prefix: the filter is `1 = 0` and binds
+            // no query parameter.
         }
         if !filter.person_ids.is_empty() {
             let n = filter.person_ids.len();
@@ -2197,19 +2665,27 @@ impl Database {
 
         let where_clause =
             format!("WHERE 1=1 AND p.deleted_at IS NULL {fav_filter} {video_filter} {q_filter} {facet_filters}");
-        let q_param = if is_uuid {
-            query.to_string()
-        } else {
-            format!("%{query}%")
-        };
+        // Bound in exactly the order the placeholders in `q_filter` expect:
+        // ?3 is the MATCH expression (or the created/month pattern when the
+        // MATCH expression does not exist), ?4 the month pattern or created
+        // prefix. Facet parameters follow from `slot`.
         let mut params: Vec<Box<dyn rusqlite::ToSql>> =
             vec![Box::new(offset as i64), Box::new(limit)];
         if !query.is_empty() {
-            params.push(Box::new(q_param));
-            if let Some(ref mp) = month_param {
+            if is_uuid {
+                params.push(Box::new(query.to_string()));
+            } else if let Some(ref mp) = month_param {
+                if let Some(ref terms) = fts_terms {
+                    params.push(Box::new(terms.clone()));
+                }
                 params.push(Box::new(mp.clone()));
             } else if let Some(ref terms) = fts_terms {
                 params.push(Box::new(terms.clone()));
+                if let Some(ref prefix) = created_prefix {
+                    params.push(Box::new(prefix.clone()));
+                }
+            } else if let Some(ref prefix) = created_prefix {
+                params.push(Box::new(prefix.clone()));
             }
         }
         params.extend(extra_params);
@@ -2300,17 +2776,26 @@ impl Database {
             limit as i64,
         );
 
+        // `relevance` ranks by number of matching FTS5 sources. It is only valid when the
+        // query has FTS terms (so ?3 is the MATCH expression bound by the
+        // WHERE clause) and is not a UUID lookup; otherwise it falls back
+        // to newest-first.
+        let is_uuid_query =
+            query.len() == 36 && query.chars().all(|c| c.is_alphanumeric() || c == '-');
         let order_by = if let Some(order) = filter.order_by.as_deref() {
             match order {
-                "oldest" => "ORDER BY p.created ASC",
-                "best" => "ORDER BY p.aesthetics_score DESC NULLS LAST, p.created DESC",
-                "random" => "ORDER BY RANDOM()",
-                _ => "ORDER BY p.created DESC",
+                "oldest" => "ORDER BY p.created ASC".to_string(),
+                "best" => "ORDER BY p.aesthetics_score DESC NULLS LAST, p.created DESC".to_string(),
+                "random" => "ORDER BY RANDOM()".to_string(),
+                "relevance" if !is_uuid_query && fts_match_terms(query).is_some() => {
+                    relevance_order_sql().to_string()
+                }
+                _ => "ORDER BY p.created DESC".to_string(),
             }
         } else if filter.random {
-            "ORDER BY RANDOM()"
+            "ORDER BY RANDOM()".to_string()
         } else {
-            "ORDER BY p.created DESC"
+            "ORDER BY p.created DESC".to_string()
         };
 
         let encoded_col = if include_encoded {
@@ -5246,6 +5731,34 @@ pub struct PeerDevice {
     pub remote_video_count: i64,
 }
 
+/// One person-based live share (issue #17, paid tier): every current and
+/// future photo of `person_id` is auto-pushed to `recipient_device_id` as a
+/// persistent backup. `person_name` / `recipient_name` are display joins
+/// (people / peer_device tables); `pending_count` is how many photos are
+/// queued for push and not yet sent.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PersonShare {
+    pub id: i64,
+    pub person_id: String,
+    pub person_name: Option<String>,
+    pub recipient_device_id: String,
+    pub recipient_name: Option<String>,
+    pub active: bool,
+    pub created_at: String,
+    #[serde(default)]
+    pub pending_count: i64,
+}
+
+/// One queued auto-push: photo `photo_id` matched active share `share_id`
+/// and is waiting for a data channel to that share's recipient.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PersonSharePush {
+    pub share_id: i64,
+    pub person_id: String,
+    pub recipient_device_id: String,
+    pub photo_id: String,
+}
+
 impl Database {
     pub fn upsert_peer_device(&self, device: &PeerDevice) {
         let _ = self.connection.execute(
@@ -5376,6 +5889,285 @@ impl Database {
             "DELETE FROM peer_device WHERE device_id = ?1",
             rusqlite::params![device_id],
         );
+    }
+
+    // ---------- Person-based live sharing (issue #17, paid tier) ----------
+    //
+    // A share is (person_id, recipient_device_id, active). The match hook
+    // (`enqueue_person_share_pushes`, called after face detection writes
+    // `faces` rows) queues matching photos in `person_share_pending`; the
+    // mesh layer drains the queue over the existing data-channel file
+    // transfer. Revoking a share stops future pushes — already-sent files
+    // stay with the recipient, like any backup. Face embeddings never leave
+    // this device: the wire format only ever carries face ids, crop paths
+    // and person ids (see `PhotoSyncInfo`).
+
+    /// True when `person_id` names a known person (a row in `people`, or at
+    /// least one face assigned to it).
+    pub fn person_exists(&self, person_id: &str) -> bool {
+        let in_people: i64 = self
+            .connection
+            .query_row(
+                "SELECT COUNT(*) FROM people WHERE id = ?1",
+                [person_id],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        if in_people > 0 {
+            return true;
+        }
+        let in_faces: i64 = self
+            .connection
+            .query_row(
+                "SELECT COUNT(*) FROM faces WHERE person_id = ?1",
+                [person_id],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        in_faces > 0
+    }
+
+    /// Create a person share and backfill it: every photo the person already
+    /// appears in is queued for push, so the recipient gets the current
+    /// library as well as future photos. Errors on an unknown person, an
+    /// unknown recipient device (shares are only ever to explicitly trusted,
+    /// already-linked devices), or a duplicate active share. Tier gating
+    /// lives with the caller (`MeshManager::is_pro`): this method only
+    /// records the share.
+    pub fn create_person_share(
+        &self,
+        person_id: &str,
+        recipient_device_id: &str,
+    ) -> Result<i64, String> {
+        let person_id = person_id.trim();
+        let recipient_device_id = recipient_device_id.trim();
+        if person_id.is_empty() {
+            return Err("person_id must not be empty".to_string());
+        }
+        if recipient_device_id.is_empty() {
+            return Err("recipient_device_id must not be empty".to_string());
+        }
+        if !self.person_exists(person_id) {
+            return Err(format!("unknown person '{person_id}'"));
+        }
+        if self.get_peer_device(recipient_device_id).is_none() {
+            return Err(format!(
+                "unknown recipient device '{recipient_device_id}': share only to a linked device"
+            ));
+        }
+        let existing: Option<(i64, i64)> = self
+            .connection
+            .query_row(
+                "SELECT id, active FROM shared_scope WHERE scope_type = 'person' AND person_id = ?1 AND recipient_device_id = ?2",
+                rusqlite::params![person_id, recipient_device_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .ok();
+        if let Some((id, active)) = existing {
+            if active == 1 {
+                return Err(format!(
+                    "person '{person_id}' is already shared with device '{recipient_device_id}'"
+                ));
+            }
+            // Re-activate a previously revoked share and re-queue its photos.
+            let _ = self.connection.execute(
+                "UPDATE shared_scope SET active = 1, created_at = datetime('now') WHERE id = ?1",
+                [id],
+            );
+            self.enqueue_share_backfill(id, person_id);
+            return Ok(id);
+        }
+        self.connection
+            .execute(
+                "INSERT INTO shared_scope (scope_type, person_id, recipient_device_id, active) VALUES ('person', ?1, ?2, 1)",
+                rusqlite::params![person_id, recipient_device_id],
+            )
+            .map_err(|e| e.to_string())?;
+        let id = self.connection.last_insert_rowid();
+        self.enqueue_share_backfill(id, person_id);
+        Ok(id)
+    }
+
+    /// Queue every current photo of `person_id` for the given share (the
+    /// backfill half of `create_person_share` / re-activation).
+    fn enqueue_share_backfill(&self, share_id: i64, person_id: &str) {
+        let ids: Vec<String> = self
+            .get_photos_for_person(person_id, 0, usize::MAX)
+            .into_iter()
+            .map(|p| p.id)
+            .collect();
+        for photo_id in ids {
+            let _ = self.connection.execute(
+                "INSERT OR IGNORE INTO person_share_pending (share_id, photo_id) VALUES (?1, ?2)",
+                rusqlite::params![share_id, photo_id],
+            );
+        }
+    }
+
+    /// All person shares (active first, newest first), with display names
+    /// and pending-push counts joined in.
+    pub fn list_person_shares(&self) -> Vec<PersonShare> {
+        let sql = "SELECT s.id, s.person_id, p.name, s.recipient_device_id, d.name, s.active, s.created_at, \
+             (SELECT COUNT(*) FROM person_share_pending pp WHERE pp.share_id = s.id) \
+             FROM shared_scope s \
+             LEFT JOIN people p ON p.id = s.person_id \
+             LEFT JOIN peer_device d ON d.device_id = s.recipient_device_id \
+             WHERE s.scope_type = 'person' ORDER BY s.active DESC, s.created_at DESC";
+        let mut out = Vec::new();
+        if let Ok(mut stmt) = self.connection.prepare(sql) {
+            if let Ok(rows) = stmt.query_map([], |row| {
+                Ok(PersonShare {
+                    id: row.get(0)?,
+                    person_id: row.get(1)?,
+                    person_name: row.get(2).ok(),
+                    recipient_device_id: row.get(3)?,
+                    recipient_name: row.get(4).ok(),
+                    active: row.get::<_, i64>(5).unwrap_or(0) == 1,
+                    created_at: row.get(6)?,
+                    pending_count: row.get(7)?,
+                })
+            }) {
+                for r in rows.flatten() {
+                    out.push(r);
+                }
+            }
+        }
+        out
+    }
+
+    /// Active person shares only.
+    pub fn list_active_person_shares(&self) -> Vec<PersonShare> {
+        self.list_person_shares()
+            .into_iter()
+            .filter(|s| s.active)
+            .collect()
+    }
+
+    /// Revoke a share: no future pushes for it. Pending rows are deleted;
+    /// already-sent files stay with the recipient. Returns false when there
+    /// is no active share with that id (missing, or already revoked).
+    pub fn revoke_person_share(&self, share_id: i64) -> Result<bool, String> {
+        let changed = self
+            .connection
+            .execute(
+                "UPDATE shared_scope SET active = 0 WHERE id = ?1 AND scope_type = 'person' AND active = 1",
+                [share_id],
+            )
+            .map_err(|e| e.to_string())?;
+        if changed == 0 {
+            return Ok(false);
+        }
+        let _ = self.connection.execute(
+            "DELETE FROM person_share_pending WHERE share_id = ?1",
+            [share_id],
+        );
+        Ok(true)
+    }
+
+    /// Active shares whose person appears in `photo_id` (i.e. the photo
+    /// matches the share's person). The match hook calls this after face
+    /// detection writes `faces` rows for a newly indexed photo.
+    pub fn person_shares_for_photo(&self, photo_id: &str) -> Vec<PersonShare> {
+        let sql = "SELECT s.id, s.person_id, p.name, s.recipient_device_id, d.name, s.active, s.created_at, 0 \
+             FROM shared_scope s \
+             LEFT JOIN people p ON p.id = s.person_id \
+             LEFT JOIN peer_device d ON d.device_id = s.recipient_device_id \
+             WHERE s.scope_type = 'person' AND s.active = 1 \
+             AND EXISTS (SELECT 1 FROM faces f WHERE f.photo_id = ?1 AND f.person_id = s.person_id) \
+             ORDER BY s.created_at DESC";
+        let mut out = Vec::new();
+        if let Ok(mut stmt) = self.connection.prepare(sql) {
+            if let Ok(rows) = stmt.query_map([photo_id], |row| {
+                Ok(PersonShare {
+                    id: row.get(0)?,
+                    person_id: row.get(1)?,
+                    person_name: row.get(2).ok(),
+                    recipient_device_id: row.get(3)?,
+                    recipient_name: row.get(4).ok(),
+                    active: row.get::<_, i64>(5).unwrap_or(0) == 1,
+                    created_at: row.get(6)?,
+                    pending_count: row.get(7)?,
+                })
+            }) {
+                for r in rows.flatten() {
+                    out.push(r);
+                }
+            }
+        }
+        out
+    }
+
+    /// The match hook (issue #17): after face detection writes `faces` rows
+    /// for a newly indexed photo, queue the photo for push to every active
+    /// person share it matches. Returns the share ids it queued for.
+    /// Best-effort by design — callers ignore the result so a share-queue
+    /// failure can never fail face analysis itself.
+    pub fn enqueue_person_share_pushes(&self, photo_id: &str) -> Vec<i64> {
+        let mut enqueued = Vec::new();
+        for share in self.person_shares_for_photo(photo_id) {
+            if self
+                .connection
+                .execute(
+                    "INSERT OR IGNORE INTO person_share_pending (share_id, photo_id) VALUES (?1, ?2)",
+                    rusqlite::params![share.id, photo_id],
+                )
+                .is_ok()
+            {
+                enqueued.push(share.id);
+            }
+        }
+        enqueued
+    }
+
+    /// All queued pushes, oldest first, with their share's person/recipient.
+    pub fn list_pending_person_pushes(&self) -> Vec<PersonSharePush> {
+        let sql = "SELECT pp.share_id, s.person_id, s.recipient_device_id, pp.photo_id \
+             FROM person_share_pending pp JOIN shared_scope s ON s.id = pp.share_id \
+             WHERE s.active = 1 ORDER BY pp.created_at ASC, pp.id ASC";
+        let mut out = Vec::new();
+        if let Ok(mut stmt) = self.connection.prepare(sql) {
+            if let Ok(rows) = stmt.query_map([], |row| {
+                Ok(PersonSharePush {
+                    share_id: row.get(0)?,
+                    person_id: row.get(1)?,
+                    recipient_device_id: row.get(2)?,
+                    photo_id: row.get(3)?,
+                })
+            }) {
+                for r in rows.flatten() {
+                    out.push(r);
+                }
+            }
+        }
+        out
+    }
+
+    /// Drop one queued push (after it was sent, or when the photo is gone).
+    pub fn clear_pending_person_push(&self, share_id: i64, photo_id: &str) {
+        let _ = self.connection.execute(
+            "DELETE FROM person_share_pending WHERE share_id = ?1 AND photo_id = ?2",
+            rusqlite::params![share_id, photo_id],
+        );
+    }
+
+    /// Sync info for every photo of a person (the person-scoped manifest a
+    /// share serves). Uses the same `PhotoSyncInfo` as full-library sync, so
+    /// face embeddings — which live only in the `faces.embedding` BLOB — are
+    /// never included: the wire format carries face ids, crop paths and
+    /// person ids only.
+    pub fn get_person_share_photos(&self, person_id: &str) -> Vec<PhotoSyncInfo> {
+        let ids: Vec<String> = self
+            .get_photos_for_person(person_id, 0, usize::MAX)
+            .into_iter()
+            .map(|p| p.id)
+            .collect();
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            if let Ok(info) = self.get_photo_sync_info_by_id(&id) {
+                out.push(info);
+            }
+        }
+        out
     }
 
     // ---------- Albums (local, free tier) ----------
@@ -6621,6 +7413,7 @@ mod tests {
             "fts_tag",
             "fts_place",
             "fts_person",
+            "fts_location",
         ] {
             let n: i64 = db
                 .connection
@@ -7411,6 +8204,205 @@ mod tests {
         assert_eq!(config.get("theme").unwrap(), "light");
     }
 
+    // ── Person-based live sharing (issue #17, paid tier) ──────────────────
+
+    fn person_share_fixture(db: &Database) -> (String, String, String) {
+        // Two people (A and B) and one linked recipient device.
+        let person_a = db.create_anonymous_person(&[0.1; 128]);
+        let person_b = db.create_anonymous_person(&[0.2; 128]);
+        db.upsert_peer_device(&PeerDevice {
+            device_id: "grandma-device".to_string(),
+            name: "Grandma".to_string(),
+            ip: "192.168.1.50".to_string(),
+            port: 35225,
+            device_type: "desktop".to_string(),
+            os: "macOS".to_string(),
+            models_enabled: vec![],
+            protocol_version: 2,
+            storage_used: 0,
+            storage_capacity: 0,
+            last_seen: "2026-01-01".to_string(),
+            photo_count: 0,
+            video_count: 0,
+            remote_photo_count: 0,
+            remote_video_count: 0,
+        });
+        (person_a, person_b, "grandma-device".to_string())
+    }
+
+    fn insert_share_photo(db: &Database, id: &str) {
+        db.connection
+            .execute(
+                "INSERT INTO photo (id, location, created, encoded, received) VALUES (?1, ?2, '2026-01-01', '', 0)",
+                rusqlite::params![id, format!("/tmp/{id}.jpg")],
+            )
+            .unwrap();
+    }
+
+    fn store_share_face(db: &Database, photo_id: &str, face_id: &str, person_id: &str) {
+        db.store_face(Face {
+            photo_id: photo_id.to_string(),
+            face_id: face_id.to_string(),
+            crop_path: String::new(),
+            encoded: String::new(),
+            embedding: vec![0.0; 128],
+            person_id: Some(person_id.to_string()),
+        });
+    }
+
+    #[test]
+    fn test_person_share_migration_v4_tables_exist() {
+        let db = test_db();
+        let v: i64 = db
+            .connection
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(v, DB_SCHEMA_VERSION as i64);
+        for table in ["shared_scope", "person_share_pending"] {
+            let n: i64 = db
+                .connection
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
+                    [table],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(n, 1, "migration v4 table {table} missing");
+        }
+    }
+
+    #[test]
+    fn test_person_share_create_list_revoke() {
+        let db = test_db();
+        let (person_a, _person_b, device) = person_share_fixture(&db);
+
+        let share_id = db
+            .create_person_share(&person_a, &device)
+            .expect("create share");
+        let shares = db.list_person_shares();
+        assert_eq!(shares.len(), 1);
+        assert_eq!(shares[0].id, share_id);
+        assert_eq!(shares[0].person_id, person_a);
+        assert_eq!(shares[0].recipient_device_id, device);
+        assert!(shares[0].active);
+        assert_eq!(shares[0].recipient_name.as_deref(), Some("Grandma"));
+
+        // A duplicate active share for the same person + recipient is an error.
+        assert!(db.create_person_share(&person_a, &device).is_err());
+
+        // Revoke: the share is listed inactive and its pending rows are gone.
+        assert!(db.revoke_person_share(share_id).unwrap());
+        assert!(db.list_active_person_shares().is_empty());
+        assert!(!db.list_person_shares()[0].active);
+        assert!(db.list_pending_person_pushes().is_empty());
+
+        // Revoking an unknown id is a clean false, not an error.
+        assert!(!db.revoke_person_share(9999).unwrap());
+
+        // Re-activating the same person + recipient reuses the row.
+        let again = db
+            .create_person_share(&person_a, &device)
+            .expect("re-activate share");
+        assert_eq!(again, share_id);
+        assert_eq!(db.list_active_person_shares().len(), 1);
+    }
+
+    #[test]
+    fn test_person_share_requires_known_person_and_device() {
+        let db = test_db();
+        let (person_a, _person_b, device) = person_share_fixture(&db);
+
+        assert!(db
+            .create_person_share("no-such-person", &device)
+            .unwrap_err()
+            .contains("unknown person"));
+        assert!(db
+            .create_person_share(&person_a, "no-such-device")
+            .unwrap_err()
+            .contains("unknown recipient device"));
+    }
+
+    #[test]
+    fn test_person_share_match_hook_only_matching_person() {
+        let db = test_db();
+        let (person_a, person_b, device) = person_share_fixture(&db);
+        insert_share_photo(&db, "photo_a");
+        insert_share_photo(&db, "photo_b");
+        store_share_face(&db, "photo_a", "face_a", &person_a);
+        store_share_face(&db, "photo_b", "face_b", &person_b);
+
+        let share_id = db.create_person_share(&person_a, &device).unwrap();
+        // Backfill queued photo_a (already indexed) but not photo_b.
+        let pending = db.list_pending_person_pushes();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].photo_id, "photo_a");
+
+        // The match hook: a newly indexed photo of A queues, of B does not.
+        db.clear_pending_person_push(share_id, "photo_a");
+        assert_eq!(db.enqueue_person_share_pushes("photo_a"), vec![share_id]);
+        assert!(db.enqueue_person_share_pushes("photo_b").is_empty());
+        let pending = db.list_pending_person_pushes();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].photo_id, "photo_a");
+        assert_eq!(pending[0].recipient_device_id, device);
+    }
+
+    #[test]
+    fn test_person_share_backfill_enqueues_existing_photos() {
+        let db = test_db();
+        let (person_a, person_b, device) = person_share_fixture(&db);
+        insert_share_photo(&db, "old_a1");
+        insert_share_photo(&db, "old_a2");
+        insert_share_photo(&db, "old_b1");
+        store_share_face(&db, "old_a1", "f1", &person_a);
+        store_share_face(&db, "old_a2", "f2", &person_a);
+        store_share_face(&db, "old_b1", "f3", &person_b);
+
+        db.create_person_share(&person_a, &device).unwrap();
+        let mut queued: Vec<String> = db
+            .list_pending_person_pushes()
+            .into_iter()
+            .map(|p| p.photo_id)
+            .collect();
+        queued.sort();
+        assert_eq!(queued, vec!["old_a1".to_string(), "old_a2".to_string()]);
+
+        // The person-scoped manifest lists only A's photos.
+        let photos = db.get_person_share_photos(&person_a);
+        let mut ids: Vec<String> = photos.into_iter().map(|p| p.id).collect();
+        ids.sort();
+        assert_eq!(ids, vec!["old_a1".to_string(), "old_a2".to_string()]);
+        // And no embedding ever rides along: the wire faces are a JSON array
+        // of {face_id, crop_path, encoded, person_id} — no embedding key.
+        let info = db.get_photo_sync_info_by_id("old_a1").unwrap();
+        assert!(
+            !info.faces.contains("embedding"),
+            "embeddings must never ride along: {}",
+            info.faces
+        );
+        let faces: Vec<serde_json::Value> =
+            serde_json::from_str(&info.faces).expect("faces JSON parses");
+        assert_eq!(faces.len(), 1);
+        assert_eq!(faces[0]["person_id"].as_str(), Some(person_a.as_str()));
+    }
+
+    #[test]
+    fn test_person_share_revoke_stops_future_pushes() {
+        let db = test_db();
+        let (person_a, _person_b, device) = person_share_fixture(&db);
+        insert_share_photo(&db, "photo_a");
+        store_share_face(&db, "photo_a", "face_a", &person_a);
+
+        let share_id = db.create_person_share(&person_a, &device).unwrap();
+        assert_eq!(db.list_pending_person_pushes().len(), 1);
+        db.revoke_person_share(share_id).unwrap();
+
+        // A newly indexed photo of A after revocation queues nothing.
+        assert!(db.enqueue_person_share_pushes("photo_a").is_empty());
+        assert!(db.list_pending_person_pushes().is_empty());
+        assert!(db.person_shares_for_photo("photo_a").is_empty());
+    }
+
     #[test]
     fn test_add_list_remove_directory() {
         let db = test_db();
@@ -7431,6 +8423,210 @@ mod tests {
     fn test_check_integrity() {
         let db = test_db();
         assert!(db.check_integrity().unwrap_or(false));
+    }
+
+    #[test]
+    fn verify_integrity_passes_on_a_healthy_database() {
+        let db = test_db();
+        db.verify_integrity("test siegu.db")
+            .expect("a healthy database passes the integrity check");
+    }
+
+    #[test]
+    fn verify_integrity_fails_on_a_truncated_database() {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("siegu_trunc_{}_{}", std::process::id(), id));
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::create_dir_all(&dir);
+        {
+            let db = Database::new(&dir.display().to_string());
+            db.connection
+                .execute(
+                    "INSERT INTO photo (id, location, created) VALUES ('t1','/t.jpg','2024-01-01')",
+                    (),
+                )
+                .unwrap();
+        }
+        // Truncate the file to its 100-byte header: the page data is gone,
+        // so any read — including the integrity check — must fail instead
+        // of reporting a healthy library. Drop the WAL sidecars first so
+        // the check reads only the truncated main file.
+        let path = dir.join("siegu.db");
+        let _ = fs::remove_file(dir.join("siegu.db-wal"));
+        let _ = fs::remove_file(dir.join("siegu.db-shm"));
+        let file = fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.set_len(100).unwrap();
+        drop(file);
+        let conn = Connection::open(&path).unwrap();
+        let db = Database { connection: conn };
+        assert!(
+            db.verify_integrity(&path.display().to_string()).is_err(),
+            "a truncated database must fail the integrity check"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn open_creates_a_backup_before_a_schema_migration() {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("siegu_migbak_{}_{}", std::process::id(), id));
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::create_dir_all(&dir);
+        {
+            // A current-schema library, then rewind its version so the next
+            // open has a migration (v2) to run.
+            let db = Database::new(&dir.display().to_string());
+            db.connection
+                .execute(
+                    "INSERT INTO photo (id, location, created) VALUES ('m1','/m.jpg','2024-01-01')",
+                    (),
+                )
+                .unwrap();
+            db.connection
+                .pragma_update(None, "user_version", 1)
+                .unwrap();
+        }
+        assert!(
+            !dir.join("backups").exists(),
+            "no backup before the migration"
+        );
+        let db = Database::open(&dir.display().to_string()).expect("migration opens");
+        let backups_dir = dir.join("backups");
+        let backups: Vec<_> = fs::read_dir(&backups_dir)
+            .expect("backups dir exists after a migration")
+            .flatten()
+            .map(|entry| entry.path())
+            .collect();
+        assert_eq!(backups.len(), 1, "exactly one pre-migration backup is made");
+        assert!(
+            backups[0]
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .contains("pre-migration"),
+            "backup is labelled pre-migration: {}",
+            backups[0].display()
+        );
+        // The backup holds the pre-migration file: schema v1, photo intact.
+        let backup_conn = Connection::open(&backups[0]).unwrap();
+        let version: i64 = backup_conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, 1, "backup predates the migration");
+        let n: i64 = backup_conn
+            .query_row("SELECT COUNT(*) FROM photo WHERE id='m1'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 1, "backup keeps the pre-migration data");
+        // And the live library migrated and kept the photo.
+        let n: i64 = db
+            .connection
+            .query_row("SELECT COUNT(*) FROM photo WHERE id='m1'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 1, "migrated library keeps its data");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn open_does_not_back_up_a_database_that_needs_no_migration() {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("siegu_nobak_{}_{}", std::process::id(), id));
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::create_dir_all(&dir);
+        let _db = Database::new(&dir.display().to_string());
+        // Reopening a current-schema library performs no migration, so no
+        // backup is written (backups are only for pre-migration state).
+        let _db = Database::open(&dir.display().to_string()).expect("reopen opens");
+        assert!(
+            !dir.join("backups").exists(),
+            "no backup without a migration"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backups_are_pruned_to_the_most_recent_three() {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("siegu_prune_{}_{}", std::process::id(), id));
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::create_dir_all(&dir);
+        let config = dir.display().to_string();
+        let db = Database::new(&config);
+        for _ in 0..5 {
+            assert!(
+                db.create_backup(&config, "test").is_some(),
+                "each backup is created"
+            );
+        }
+        let kept: Vec<_> = fs::read_dir(dir.join("backups"))
+            .expect("backups dir exists")
+            .flatten()
+            .map(|entry| entry.path())
+            .collect();
+        assert_eq!(
+            kept.len(),
+            Database::MAX_BACKUPS,
+            "only the newest {} backups are kept, found {}",
+            Database::MAX_BACKUPS,
+            kept.len()
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn restore_from_a_backup_recovers_the_library() {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("siegu_restore_{}_{}", std::process::id(), id));
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::create_dir_all(&dir);
+        let config = dir.display().to_string();
+        let backup = {
+            let db = Database::new(&config);
+            db.connection
+                .execute(
+                    "INSERT INTO photo (id, location, created) VALUES ('r1','/r.jpg','2024-01-01')",
+                    (),
+                )
+                .unwrap();
+            db.create_backup(&config, "test")
+                .expect("backup is created")
+        };
+        // Simulate losing the library: delete the photo, then wipe the file.
+        {
+            let db = Database::open(&config).expect("reopen opens");
+            db.connection
+                .execute("DELETE FROM photo WHERE id='r1'", ())
+                .unwrap();
+        }
+        let restored = Database::restore_from_backup(&config, &backup).expect("restore succeeds");
+        assert_eq!(restored, dir.join("siegu.db"));
+        let db = Database::open(&config).expect("restored library opens");
+        let n: i64 = db
+            .connection
+            .query_row("SELECT COUNT(*) FROM photo WHERE id='r1'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 1, "restored library has the backed-up photo");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn restore_from_a_missing_backup_is_an_error() {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!(
+            "siegu_restore_missing_{}_{}",
+            std::process::id(),
+            id
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::create_dir_all(&dir);
+        let config = dir.display().to_string();
+        let missing = dir.join("backups").join("siegu-nope.db");
+        let error = Database::restore_from_backup(&config, &missing)
+            .expect_err("a missing backup must not restore");
+        assert!(
+            error.to_string().contains("does not exist"),
+            "error names the missing backup: {error}"
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -8197,6 +9393,237 @@ mod tests {
         assert!(ids_for("sunset").contains(&"p2".to_string()));
         assert!(ids_for("tokyo").contains(&"p1".to_string()));
         assert!(ids_for("lovelace").contains(&"p3".to_string()));
+    }
+
+    #[test]
+    fn test_fts_search_covers_ocr_transcript_location_and_dates() {
+        let db = test_db();
+        for (id, location, created) in [
+            ("p1", "/beach-trip/sunrise.jpg", "2026-03-05"),
+            ("p2", "/p2.jpg", "2026-02-10"),
+            ("p3", "/p3.jpg", "2025-12-20"),
+            ("p4", "/p4.jpg", "2024-05-12"),
+        ] {
+            db.connection
+                .execute(
+                    "INSERT INTO photo (id, location, created, encoded) VALUES (?1, ?2, ?3, '')",
+                    (id, location, created),
+                )
+                .unwrap();
+        }
+        db.connection
+            .execute(
+                "UPDATE photo SET caption = 'Quiet sunrise over the bay' WHERE id = 'p1'",
+                (),
+            )
+            .unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO ocr (photo_id, n, text) VALUES ('p2', 0, 'menu from the cafe')",
+                (),
+            )
+            .unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO transcript (photo_id, text) VALUES ('p3', 'we talked about the mountains')",
+                (),
+            )
+            .unwrap();
+
+        let ids_for = |query: &str| {
+            db.list_photos_filtered(query, 0, 10, false, false, &PhotoFilter::default(), false)
+                .into_iter()
+                .map(|photo| photo.id)
+                .collect::<Vec<_>>()
+        };
+        // OCR and transcript words are searchable via FTS.
+        assert!(ids_for("cafe").contains(&"p2".to_string()));
+        assert!(ids_for("mountains").contains(&"p3".to_string()));
+        // File-path tokens are searchable via fts_location.
+        assert!(ids_for("beach-trip").contains(&"p1".to_string()));
+        assert!(ids_for("sunrise.jpg").contains(&"p1".to_string()));
+        // Date prefixes match `created` without a LIKE scan.
+        assert_eq!(ids_for("2024"), vec!["p4".to_string()]);
+        assert_eq!(ids_for("2024-05"), vec!["p4".to_string()]);
+        assert_eq!(ids_for("2026"), vec!["p1".to_string(), "p2".to_string()]);
+        // Month names still resolve to the month.
+        assert!(ids_for("march").contains(&"p1".to_string()));
+        // Prefix terms match word starts; infixes deliberately do not
+        // (the LIKE-scan trade-off of issue #53).
+        assert!(ids_for("sunri").contains(&"p1".to_string()));
+        assert!(ids_for("nset").is_empty());
+    }
+
+    #[test]
+    fn test_fts_index_stays_in_sync_on_update_and_delete() {
+        let db = test_db();
+        db.connection
+            .execute(
+                "INSERT INTO photo (id, location, created, encoded, caption) \
+                 VALUES ('p1', '/beach/sunrise.jpg', '2026-03-05', '', 'Quiet sunrise')",
+                (),
+            )
+            .unwrap();
+        let ids_for = |query: &str| {
+            db.list_photos_filtered(query, 0, 10, false, false, &PhotoFilter::default(), false)
+                .into_iter()
+                .map(|photo| photo.id)
+                .collect::<Vec<_>>()
+        };
+        assert!(ids_for("sunrise").contains(&"p1".to_string()));
+        assert!(ids_for("beach").contains(&"p1".to_string()));
+
+        db.connection
+            .execute(
+                "UPDATE photo SET caption = 'Moonlight over the lake', location = '/lake/moon.jpg' WHERE id = 'p1'",
+                (),
+            )
+            .unwrap();
+        assert!(!ids_for("sunrise").contains(&"p1".to_string()));
+        assert!(!ids_for("beach").contains(&"p1".to_string()));
+        assert!(ids_for("moonlight").contains(&"p1".to_string()));
+        assert!(ids_for("lake").contains(&"p1".to_string()));
+
+        db.connection
+            .execute("DELETE FROM photo WHERE id = 'p1'", ())
+            .unwrap();
+        assert!(ids_for("moonlight").is_empty());
+        assert!(ids_for("lake").is_empty());
+    }
+
+    #[test]
+    fn test_fts_relevance_orders_multi_source_matches_first() {
+        let db = test_db();
+        // p2 is newer, so newest-first returns p2 before p1; relevance must
+        // put p1 first because "beach" matches it in two sources (caption
+        // and tag) instead of one.
+        for (id, created) in [("p1", "2026-01-10"), ("p2", "2026-03-05")] {
+            db.connection
+                .execute(
+                    "INSERT INTO photo (id, location, created, encoded, caption) VALUES (?1, ?2, ?3, '', 'beach')",
+                    (id, format!("/{id}.jpg"), created),
+                )
+                .unwrap();
+        }
+        db.connection
+            .execute("INSERT INTO tag (name) VALUES ('beach')", ())
+            .unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO photo_tag (photo_id, tag_id, probability) \
+                 VALUES ('p1', (SELECT id FROM tag WHERE name = 'beach'), 0.9)",
+                (),
+            )
+            .unwrap();
+
+        let newest = db
+            .list_photos_filtered("beach", 0, 10, false, false, &PhotoFilter::default(), false)
+            .into_iter()
+            .map(|photo| photo.id)
+            .collect::<Vec<_>>();
+        assert_eq!(newest, vec!["p2".to_string(), "p1".to_string()]);
+
+        let relevance_filter = PhotoFilter {
+            order_by: Some("relevance".to_string()),
+            ..PhotoFilter::default()
+        };
+        let relevant = db
+            .list_photos_filtered("beach", 0, 10, false, false, &relevance_filter, false)
+            .into_iter()
+            .map(|photo| photo.id)
+            .collect::<Vec<_>>();
+        assert_eq!(relevant, vec!["p1".to_string(), "p2".to_string()]);
+    }
+
+    #[test]
+    fn test_list_objects_uses_fts_prefix_with_like_fallback() {
+        let db = test_db();
+        db.connection
+            .execute("INSERT INTO tag (name) VALUES ('sunset')", ())
+            .unwrap();
+        db.connection
+            .execute("INSERT INTO place (name) VALUES ('Tokyo, Japan')", ())
+            .unwrap();
+        db.connection
+            .execute(
+                "INSERT INTO people (id, name) VALUES ('person-1', 'Ada Lovelace')",
+                (),
+            )
+            .unwrap();
+
+        let titles_for = |query: &str| {
+            db.list_objects(query)
+                .into_iter()
+                .map(|s| s.title)
+                .collect::<Vec<_>>()
+        };
+        assert!(titles_for("sun").contains(&"sunset".to_string()));
+        assert!(titles_for("tok").contains(&"Tokyo, Japan".to_string()));
+        assert!(titles_for("lov").contains(&"Ada Lovelace".to_string()));
+        // Infixes find nothing in FTS, so the LIKE fallback still applies.
+        assert!(titles_for("nset").contains(&"sunset".to_string()));
+    }
+
+    #[test]
+    fn test_migration_v3_backfills_location_index() {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("siegu_test_{}_{}", std::process::id(), id));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let db = Database::new(&dir.display().to_string());
+
+        db.connection
+            .execute(
+                "INSERT INTO photo (id, location, created, encoded) VALUES ('p1', '/trips/beach-house/IMG_2024.jpg', '2024-06-01', '')",
+                (),
+            )
+            .unwrap();
+
+        // Simulate a v2 database: remove the v3 objects and roll the version
+        // back, while leaving the source row in place.
+        db.connection
+            .execute_batch(
+                r#"
+                DROP TRIGGER IF EXISTS fts_location_ai;
+                DROP TRIGGER IF EXISTS fts_location_ad;
+                DROP TRIGGER IF EXISTS fts_location_au;
+                DROP TABLE IF EXISTS fts_location;
+                PRAGMA user_version = 2;
+                "#,
+            )
+            .unwrap();
+        drop(db);
+
+        let db = Database::new(&dir.display().to_string());
+        let version: i64 = db
+            .connection
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, DB_SCHEMA_VERSION as i64);
+        let count: i64 = db
+            .connection
+            .query_row(
+                "SELECT COUNT(*) FROM fts_location WHERE fts_location MATCH 'beach'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(count > 0, "migration v3 did not backfill fts_location");
+        // And the rebuilt index answers a real search.
+        let ids = db
+            .list_photos_filtered(
+                "beach-house",
+                0,
+                10,
+                false,
+                false,
+                &PhotoFilter::default(),
+                false,
+            )
+            .into_iter()
+            .map(|photo| photo.id)
+            .collect::<Vec<_>>();
+        assert!(ids.contains(&"p1".to_string()));
     }
 
     #[test]
@@ -9066,6 +10493,50 @@ mod tests {
         let db = Database::open(&dir.display().to_string()).expect("fresh library opens");
         assert!(dir.join("siegu.db").exists());
         assert!(db.check_integrity().unwrap_or(false));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn open_returns_an_error_for_a_corrupt_database_file() {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir =
+            std::env::temp_dir().join(format!("siegu_open_corrupt_{}_{}", std::process::id(), id));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create config dir");
+        // A file that is not a SQLite database at all: opening it must
+        // return an error instead of panicking.
+        fs::write(dir.join("siegu.db"), b"this is not a sqlite database")
+            .expect("write corrupt siegu.db");
+
+        let error = match Database::open(&dir.display().to_string()) {
+            Ok(_) => panic!("a corrupt database file must not open"),
+            Err(error) => error,
+        };
+        // The corrupt file is only detected when the first migration runs
+        // its DDL against it, so the failure surfaces as a migration error.
+        assert!(error.to_string().contains("migration"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn open_returns_an_error_when_the_config_path_is_a_file() {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir =
+            std::env::temp_dir().join(format!("siegu_open_notadir_{}_{}", std::process::id(), id));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create temp dir");
+        // The config path itself is a regular file, so create_dir_all inside
+        // open() cannot create the library directory.
+        let file_path = dir.join("not-a-directory");
+        fs::write(&file_path, b"").expect("write placeholder file");
+
+        let error = match Database::open(&file_path.display().to_string()) {
+            Ok(_) => panic!("a file cannot be used as the config directory"),
+            Err(error) => error,
+        };
+        assert!(error.to_string().contains("IO error"));
 
         let _ = fs::remove_dir_all(&dir);
     }

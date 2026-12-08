@@ -5,7 +5,7 @@ use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::Mutex;
 
-use crate::database::{Database, ImportedPhoto, PhotoSyncInfo};
+use crate::database::{Database, ImportedPhoto, PersonSharePush, PhotoSyncInfo};
 use crate::sync_transport::{
     cleanup_sync_temp, resolve_sync_target_dir, sanitize_filename, sync_temp_dir,
 };
@@ -676,8 +676,16 @@ impl MeshManager {
                         thumbnail: Some(thumb.clone()),
                     });
                 }
-                let db = Database::new(&event.get_config_path());
-                db.update_photo_thumbnail(&photo_id, &thumb);
+                // Thumbnail caching is best-effort: a corrupt library
+                // must not abort the file transfer.
+                match Database::open(&event.get_config_path()) {
+                    Ok(db) => {
+                        db.update_photo_thumbnail(&photo_id, &thumb);
+                    }
+                    Err(e) => event.on_log(&format!(
+                        "WARN could not open database to cache thumbnail for {filename}: {e}"
+                    )),
+                }
             }
             thumb
         } else {
@@ -824,6 +832,11 @@ impl MeshManager {
         session_scope: &Arc<tokio::sync::Mutex<Option<crate::view_only::AlbumScope>>>,
         items_failed: &Arc<std::sync::atomic::AtomicUsize>,
         retries: &Arc<tokio::sync::Mutex<HashMap<String, u32>>>,
+        // The peer's linked device id, recorded when its `VersionNegotiate`
+        // arrives. Session-scoped (one data channel = one peer) so the
+        // `ManifestRequest` arm below can drain person shares for the same
+        // peer without guessing which device is on the other end.
+        peer_device_id: &Arc<tokio::sync::Mutex<Option<String>>>,
     ) {
         match msg {
             // Liveness probes never enter the sync pipeline: a Ping is
@@ -834,7 +847,15 @@ impl MeshManager {
             SyncMessage::Pong => {}
             SyncMessage::ManifestRequest => {
                 event.on_log("DEBUG handle ManifestRequest");
-                let db = Database::new(config_path);
+                let db = match Database::open(config_path) {
+                    Ok(db) => db,
+                    Err(e) => {
+                        event.on_sync_error(format!(
+                            "Could not open database to answer manifest request: {e}"
+                        ));
+                        return;
+                    }
+                };
                 // Announce our full library size so the peer's linked-devices
                 // page can show real totals for this device.
                 let (photo_count, video_count) = db.get_media_counts();
@@ -855,6 +876,14 @@ impl MeshManager {
                     event.on_log(&format!("ERROR sending manifest response: {e}"));
                 }
                 event.on_log("DEBUG sent ManifestResponse (chunked)");
+                // Person-based live sharing (#17): the manifest exchange
+                // just completed — drain again so photos queued while the
+                // recipient was offline (or indexed during the exchange)
+                // flow on this connect instead of waiting for the next one.
+                if let Some(recipient) = peer_device_id.lock().await.clone() {
+                    Self::drain_person_shares(dc, config_path, &recipient, share_mode, &event)
+                        .await;
+                }
             }
             SyncMessage::ManifestResponse { photos, more } => {
                 if view_state()
@@ -897,7 +926,15 @@ impl MeshManager {
                     "DEBUG manifest complete, comparing {} photos",
                     photos.len()
                 ));
-                let db = Database::new(config_path);
+                let db = match Database::open(config_path) {
+                    Ok(db) => db,
+                    Err(e) => {
+                        event.on_sync_error(format!(
+                            "Could not open database to compare manifest: {e}"
+                        ));
+                        return;
+                    }
+                };
                 let my_manifest = db.get_photo_sync_info();
                 // Membership-check against a HashSet instead of an O(n) scan per
                 // peer photo: a large library would otherwise do n*m id
@@ -978,7 +1015,15 @@ impl MeshManager {
                 }
             }
             SyncMessage::FileRequest { id } => {
-                let db = Database::new(config_path);
+                let db = match Database::open(config_path) {
+                    Ok(db) => db,
+                    Err(e) => {
+                        event.on_log(&format!(
+                            "ERROR FileRequest {id}: could not open database: {e}"
+                        ));
+                        return;
+                    }
+                };
                 match db.connection.query_row(
                     "SELECT p.location, p.created, p.latitude, p.longitude,
                      (SELECT json_group_array(json_object('class', t.name, 'probability', CAST(pt.probability AS TEXT))) FROM photo_tag pt JOIN tag t ON t.id = pt.tag_id WHERE pt.photo_id = p.id),
@@ -1055,7 +1100,7 @@ impl MeshManager {
                                     encoded,
                                     restore: false,
                                 },
-                                event_arc,
+                                Arc::clone(&event_arc),
                                 &completed_task,
                                 &total_task,
                                 &mirror_completed_task,
@@ -1063,8 +1108,12 @@ impl MeshManager {
                             )
                             .await;
                             if result.is_ok() {
-                                let db = Database::new(&config_path_clone);
-                                db.clear_sync_needed(&id_clone);
+                                match Database::open(&config_path_clone) {
+                                    Ok(db) => db.clear_sync_needed(&id_clone),
+                                    Err(e) => event_arc.on_log(&format!(
+                                        "ERROR could not open database to clear sync flag for {id_clone}: {e}"
+                                    )),
+                                }
                                 // No local counter bump here: the requesting
                                 // side owns the canonical batch counters and
                                 // mirrors them to us via PeerProgress, so both
@@ -1256,7 +1305,15 @@ impl MeshManager {
                         let config_clone = config_path.to_string();
                         let id_clone = file_state.id.clone();
                         tokio::task::spawn_blocking(move || {
-                            let mut db = Database::new(&config_clone);
+                            let mut db = match Database::open(&config_clone) {
+                                Ok(db) => db,
+                                Err(e) => {
+                                    tracing::error!(
+                                        "could not open database to store {id_clone} as view-only: {e}"
+                                    );
+                                    return;
+                                }
+                            };
                             db.import_photo(ImportedPhoto {
                                 id: &id_clone,
                                 location: "",
@@ -1338,7 +1395,17 @@ impl MeshManager {
                         return;
                     }
 
-                    let db = Database::new(config_path);
+                    let db = match Database::open(config_path) {
+                        Ok(db) => db,
+                        Err(e) => {
+                            event.on_sync_error(format!(
+                                "Could not open database to store {}: {e}",
+                                file_state.filename
+                            ));
+                            let _ = tokio::fs::remove_file(&temp_path).await;
+                            return;
+                        }
+                    };
                     let state = db.get_state();
                     let sync_path_str = state.get("sync_path");
                     let dirs = db.list_directories();
@@ -1387,7 +1454,15 @@ impl MeshManager {
                             } else {
                                 encoded_clone
                             };
-                            let mut db = Database::new(&config_clone);
+                            let mut db = match Database::open(&config_clone) {
+                                Ok(db) => db,
+                                Err(e) => {
+                                    tracing::error!(
+                                        "could not open database to store {id_clone}: {e}"
+                                    );
+                                    return;
+                                }
+                            };
                             db.import_photo(ImportedPhoto {
                                 id: &id_clone,
                                 location: &path_str,
@@ -1438,7 +1513,15 @@ impl MeshManager {
                             } else {
                                 encoded_clone
                             };
-                            let mut db = Database::new(&config_clone);
+                            let mut db = match Database::open(&config_clone) {
+                                Ok(db) => db,
+                                Err(e) => {
+                                    tracing::error!(
+                                        "could not open database to store {id_clone}: {e}"
+                                    );
+                                    return;
+                                }
+                            };
                             db.import_photo(ImportedPhoto {
                                 id: &id_clone,
                                 location: &path_str,
@@ -1632,7 +1715,15 @@ impl MeshManager {
                     event.on_log("DEBUG ignoring MetadataUpdate from view-only peer");
                     return;
                 }
-                let db = Database::new(config_path);
+                let db = match Database::open(config_path) {
+                    Ok(db) => db,
+                    Err(e) => {
+                        event.on_log(&format!(
+                            "ERROR MetadataUpdate {photo_id}: could not open database: {e}"
+                        ));
+                        return;
+                    }
+                };
                 if let Some(ref dt) = deleted_at {
                     if !dt.is_empty() {
                         let _ = db.trash_photo(&photo_id);
@@ -1673,19 +1764,45 @@ impl MeshManager {
                     models_enabled.len(),
                     models_enabled
                 ));
-                event.on_peer_connected(device_id, device_name, os, models_enabled, version);
+                event.on_peer_connected(
+                    device_id.clone(),
+                    device_name,
+                    os,
+                    models_enabled,
+                    version,
+                );
+                // Person-based live sharing (#17): the session is
+                // established and the peer's linked device id is known —
+                // push any photos queued for it (e.g. indexed while it
+                // was offline). Record the id first so the manifest
+                // exchange below can drain for the same peer.
+                {
+                    let mut guard = peer_device_id.lock().await;
+                    *guard = Some(device_id.clone());
+                }
+                Self::drain_person_shares(dc, config_path, &device_id, share_mode, &event).await;
             }
             SyncMessage::VersionReject { reason } => {
                 event.on_sync_error(format!("Peer rejected connection: {reason}"));
             }
             SyncMessage::EnterViewOnly => {
+                // Open the database first: if it is corrupt the session
+                // must not flip to view-only serving with no manifest.
+                let db = match Database::open(config_path) {
+                    Ok(db) => db,
+                    Err(e) => {
+                        event.on_log(&format!(
+                            "ERROR EnterViewOnly: could not open database: {e}"
+                        ));
+                        return;
+                    }
+                };
                 // Serve our manifest as read-only metadata. Nothing on this
                 // device may mutate from here on until the session ends.
                 view_state()
                     .serving_view_only
                     .store(true, std::sync::atomic::Ordering::SeqCst);
                 event.on_log("DEBUG peer entered view-only mode; serving manifest");
-                let db = Database::new(config_path);
                 let photos = db.get_photo_sync_info();
                 if let Err(e) = Self::send_manifest_view_only(dc, photos).await {
                     event.on_log(&format!("ERROR sending view-only manifest: {e}"));
@@ -1694,7 +1811,18 @@ impl MeshManager {
             SyncMessage::EnterAlbumShare { album_id } => {
                 // Album-scoped share: the guest only ever learns about
                 // (and can only fetch) photos that belong to this album.
-                let db = Database::new(config_path);
+                let db = match Database::open(config_path) {
+                    Ok(db) => db,
+                    Err(e) => {
+                        event.on_log(&format!(
+                            "WARN album share rejected: could not open database: {e}"
+                        ));
+                        // Do NOT set serving_view_only — same as an
+                        // unknown album, a DB failure must not change
+                        // session state.
+                        return;
+                    }
+                };
                 let Some(album) = db.get_album(&album_id) else {
                     event.on_log(&format!(
                         "WARN album share rejected: unknown album {album_id}"
@@ -1719,7 +1847,15 @@ impl MeshManager {
                 let session_scope = Arc::clone(session_scope);
                 let album_id = album_id.clone();
                 tokio::spawn(async move {
-                    let db = Database::new(&config_path);
+                    let db = match Database::open(&config_path) {
+                        Ok(db) => db,
+                        Err(e) => {
+                            event.on_log(&format!(
+                                "ERROR album share {album_id}: could not open database: {e}"
+                            ));
+                            return;
+                        }
+                    };
                     let photos = db.get_album_photo_sync_info(&album_id);
                     let members: std::collections::HashSet<String> =
                         photos.iter().map(|p| p.id.clone()).collect();
@@ -1786,7 +1922,15 @@ impl MeshManager {
                     // A photo that was scanned but never analyzed stores an
                     // empty `encoded`, which decodes to a zero-byte vec —
                     // treat that as "no cached thumbnail" and generate.
-                    let db = Database::new(config_path);
+                    let db = match Database::open(config_path) {
+                        Ok(db) => db,
+                        Err(e) => {
+                            event.on_log(&format!(
+                                "WARN no thumbnail available for view-only request {id}: could not open database: {e}"
+                            ));
+                            return;
+                        }
+                    };
                     let bytes = match db.get_photo_thumbnail_bytes(&id) {
                         Some(b) if !b.is_empty() => Some(b),
                         _ => db
@@ -1815,7 +1959,15 @@ impl MeshManager {
                 }
 
                 // Original: stream via the normal header/chunk/end protocol.
-                let db = Database::new(config_path);
+                let db = match Database::open(config_path) {
+                    Ok(db) => db,
+                    Err(e) => {
+                        event.on_log(&format!(
+                            "ERROR FetchMediaRequest {id}: could not open database: {e}"
+                        ));
+                        return;
+                    }
+                };
                 let Ok((path, created, lat, lon, objects, faces, caption, aesthetics_score, encoded)) =
                     db.connection.query_row(
                         "SELECT p.location, p.created, p.latitude, p.longitude,
@@ -1957,7 +2109,15 @@ impl MeshManager {
         if need_bytes == 0 {
             return 0;
         }
-        let db = Database::new(config_path);
+        // No database, no eviction candidates: report nothing freed so
+        // the caller falls back to metadata-only receive.
+        let db = match Database::open(config_path) {
+            Ok(db) => db,
+            Err(e) => {
+                tracing::warn!("storage cap: could not open database to evict originals: {e}");
+                return 0;
+            }
+        };
         let mut freed: u64 = 0;
         for (id, location) in db.list_eviction_candidates() {
             if freed >= need_bytes {
@@ -1993,7 +2153,16 @@ impl MeshManager {
     /// Check if adding `additional_bytes` would exceed the configured storage quota.
     /// Returns true if quota would be exceeded.
     pub fn check_storage_quota(config_path: &str, additional_bytes: u64) -> bool {
-        let db = Database::new(config_path);
+        // Fail closed: with no database the quota and usage are unknown,
+        // so treat the quota as exceeded and let the caller receive
+        // metadata-only instead of writing files it cannot account for.
+        let db = match Database::open(config_path) {
+            Ok(db) => db,
+            Err(e) => {
+                tracing::warn!("storage cap: could not open database to check quota: {e}");
+                return true;
+            }
+        };
         let state = db.get_state();
         let max_mb = state
             .get("max_storage_mb")
@@ -2007,7 +2176,14 @@ impl MeshManager {
 
     /// Get the configured storage quota in bytes.
     pub fn get_storage_quota(config_path: &str) -> u64 {
-        let db = Database::new(config_path);
+        // Default quota (10 GiB) when the database cannot be opened.
+        let db = match Database::open(config_path) {
+            Ok(db) => db,
+            Err(e) => {
+                tracing::warn!("could not open database to read storage quota: {e}");
+                return 10240 * 1024 * 1024;
+            }
+        };
         let state = db.get_state();
         let max_mb = state
             .get("max_storage_mb")
@@ -2018,7 +2194,13 @@ impl MeshManager {
 
     /// Get the actual storage used in bytes by walking the sync directory and sync_temp.
     pub fn get_storage_used(config_path: &str) -> u64 {
-        let db = Database::new(config_path);
+        let db = match Database::open(config_path) {
+            Ok(db) => db,
+            Err(e) => {
+                tracing::warn!("could not open database to measure storage used: {e}");
+                return 0;
+            }
+        };
         let state = db.get_state();
         let sync_path = state.get("sync_path");
         let dirs = db.list_directories();
@@ -2037,7 +2219,13 @@ impl MeshManager {
     /// sync/temp dirs are deduped so a synced file already counted by
     /// `get_storage_used` isn't added again (#storage).
     pub fn get_total_storage_used(config_path: &str) -> u64 {
-        let db = Database::new(config_path);
+        let db = match Database::open(config_path) {
+            Ok(db) => db,
+            Err(e) => {
+                tracing::warn!("could not open database to measure total storage used: {e}");
+                return 0;
+            }
+        };
         let state = db.get_state();
         let sync_path = state.get("sync_path");
         let dirs = db.list_directories();
@@ -2083,7 +2271,14 @@ impl MeshManager {
     /// config, which is set to `paid` only after the email-link verification
     /// flow completes (see ProSection + license worker).
     pub fn is_pro(config_path: &str) -> bool {
-        let db = Database::new(config_path);
+        // Fail closed to the free tier when the database cannot be opened.
+        let db = match Database::open(config_path) {
+            Ok(db) => db,
+            Err(e) => {
+                tracing::warn!("could not open database to check Pro tier: {e}");
+                return false;
+            }
+        };
         db.get_state()
             .get("tier")
             .map(|v| v == "paid")
@@ -2123,6 +2318,121 @@ impl MeshManager {
             return false;
         }
         true
+    }
+
+    /// Person-based live sharing (issue #17, paid tier): the queued
+    /// auto-pushes waiting for `recipient_device_id`, as (queue row, photo)
+    /// pairs. Scoped to one recipient on purpose — a push queue row belongs
+    /// to exactly one share, and a data channel belongs to exactly one
+    /// peer, so draining "everything pending" over the wrong channel would
+    /// send Grandma's photos to the wrong device.
+    ///
+    /// Pro is checked here as well as at share creation, so a share stops
+    /// pushing the moment the tier lapses (free tier gets an empty list).
+    /// Photos that no longer exist in the library are dropped from the
+    /// queue instead of being sent.
+    pub fn person_share_push_photos(
+        config_path: &str,
+        recipient_device_id: &str,
+    ) -> Result<Vec<(PersonSharePush, PhotoSyncInfo)>, String> {
+        if !Self::is_pro(config_path) {
+            return Ok(Vec::new());
+        }
+        let db = Database::open(config_path).map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for push in db.list_pending_person_pushes() {
+            if push.recipient_device_id != recipient_device_id {
+                continue;
+            }
+            match db.get_photo_sync_info_by_id(&push.photo_id) {
+                Ok(info) => out.push((push, info)),
+                Err(_) => db.clear_pending_person_push(push.share_id, &push.photo_id),
+            }
+        }
+        Ok(out)
+    }
+
+    /// Best-effort drain of the person-share push queue (#17) for one peer,
+    /// used by the session-established and manifest-exchange call sites in
+    /// `handle_sync_message`. Never fails the session: free tier, an empty
+    /// queue, or a push error are all logged and ignored — the queue is
+    /// durable, so the next drain (or the next connect) retries. View-only
+    /// guests never receive pushes: they only get the manifest they asked
+    /// for.
+    async fn drain_person_shares(
+        dc: &Arc<webrtc::data_channel::RTCDataChannel>,
+        config_path: &str,
+        recipient_device_id: &str,
+        share_mode: Option<crate::rpc::ShareMode>,
+        event: &Arc<dyn SyncEvent>,
+    ) {
+        if matches!(share_mode, Some(crate::rpc::ShareMode::ReadOnly)) {
+            return;
+        }
+        match Self::push_pending_person_shares(dc, config_path, recipient_device_id).await {
+            Ok(0) => {}
+            Ok(pushed) => event.on_log(&format!(
+                "Pushed {pushed} person-share photo(s) to {recipient_device_id}"
+            )),
+            Err(e) => event.on_log(&format!("DEBUG person-share push skipped: {e}")),
+        }
+    }
+
+    /// Drain the person-share push queue for `recipient_device_id` over an
+    /// open data channel, using the existing `SyncMessage::SyncFile` path:
+    /// the recipient answers with `FileRequest`, the host streams the file
+    /// with the usual chunk/retry machinery, and the recipient imports it
+    /// as a normal synced backup (persistent, not ephemeral). Each pending
+    /// row is cleared after its `SyncFile` is sent; a failed transfer stays
+    /// recoverable because the photo's `sync_needed` flag still brings it
+    /// back on the next manifest exchange.
+    ///
+    /// Pro is enforced at push time, not just at share creation: when the
+    /// tier has lapsed this returns an error and nothing is sent. A share
+    /// revoked since the queue was read is skipped (and its pending rows
+    /// dropped). Returns the number of photos pushed.
+    ///
+    /// Call sites: after a mesh session is established with a known device
+    /// id, and again after a manifest exchange, so a photo indexed while
+    /// the recipient was offline flows on the next connect. The recipient
+    /// needs no changes — it sees ordinary `SyncFile` traffic.
+    pub async fn push_pending_person_shares(
+        dc: &Arc<webrtc::data_channel::RTCDataChannel>,
+        config_path: &str,
+        recipient_device_id: &str,
+    ) -> Result<usize, String> {
+        if !Self::is_pro(config_path) {
+            return Err(
+                "person sharing requires Pro — upgrade to Pro to share photos of a person automatically"
+                    .to_string(),
+            );
+        }
+        let db = Database::open(config_path).map_err(|e| e.to_string())?;
+        let mut pushed = 0usize;
+        for (push, photo) in Self::person_share_push_photos(config_path, recipient_device_id)? {
+            // Re-check before every send: the share may have been revoked
+            // (or the tier lapsed) since the queue was read.
+            if !Self::is_pro(config_path) {
+                return Err(
+                    "person sharing requires Pro — upgrade to Pro to share photos of a person automatically"
+                        .to_string(),
+                );
+            }
+            let still_active = db
+                .list_active_person_shares()
+                .iter()
+                .any(|s| s.id == push.share_id);
+            if !still_active {
+                db.clear_pending_person_push(push.share_id, &push.photo_id);
+                continue;
+            }
+            Self::send_sync_message(dc, &SyncMessage::SyncFile { photo })
+                .await
+                .map_err(|e| e.to_string())?;
+            db.clear_pending_person_push(push.share_id, &push.photo_id);
+            pushed += 1;
+        }
+        Ok(pushed)
     }
 }
 
@@ -2318,6 +2628,43 @@ mod tests {
             "paid".into(),
         )]));
         assert!(MeshManager::is_pro(&config_path));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_storage_helpers_fail_safe_on_corrupt_database() {
+        // The sync helpers must return safe defaults instead of panicking
+        // when the library cannot be opened (corrupt siegu.db).
+        let dir = std::env::temp_dir().join(format!(
+            "siegu_corrupt_db_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .subsec_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("siegu.db"), b"this is not a sqlite database").unwrap();
+        let config_path = dir.display().to_string();
+
+        assert!(
+            !MeshManager::is_pro(&config_path),
+            "free tier on corrupt DB"
+        );
+        assert_eq!(
+            MeshManager::get_storage_quota(&config_path),
+            10240 * 1024 * 1024,
+            "default quota on corrupt DB"
+        );
+        assert!(
+            MeshManager::check_storage_quota(&config_path, 1),
+            "quota treated as exceeded on corrupt DB"
+        );
+        assert_eq!(MeshManager::evict_originals(&config_path, 100), 0);
+        assert_eq!(MeshManager::get_storage_used(&config_path), 0);
+        assert_eq!(MeshManager::get_total_storage_used(&config_path), 0);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2685,5 +3032,125 @@ mod tests {
         let parsed: SyncProgress = serde_json::from_str(&json).unwrap();
         assert_eq!(parsed.filename, None);
         assert_eq!(parsed.thumbnail, None);
+    }
+
+    // ── Person-based live sharing (issue #17, paid tier) ──────────────────
+
+    fn person_share_mesh_db() -> (std::path::PathBuf, String, String, String) {
+        let dir = std::env::temp_dir().join(format!(
+            "siegu_person_share_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .subsec_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config_path = dir.display().to_string();
+        let db = Database::new(&config_path);
+        let person = db.create_anonymous_person(&[0.1; 128]);
+        db.upsert_peer_device(&crate::database::PeerDevice {
+            device_id: "grandma-device".to_string(),
+            name: "Grandma".to_string(),
+            ip: "192.168.1.50".to_string(),
+            port: 35225,
+            device_type: "desktop".to_string(),
+            os: "macOS".to_string(),
+            models_enabled: vec![],
+            protocol_version: 2,
+            storage_used: 0,
+            storage_capacity: 0,
+            last_seen: "2026-01-01".to_string(),
+            photo_count: 0,
+            video_count: 0,
+            remote_photo_count: 0,
+            remote_video_count: 0,
+        });
+        db.connection
+            .execute(
+                "INSERT INTO photo (id, location, created, encoded, received) VALUES ('photo_a', '/tmp/photo_a.jpg', '2026-01-01', '', 0)",
+                [],
+            )
+            .unwrap();
+        db.store_face(crate::database::Face {
+            photo_id: "photo_a".to_string(),
+            face_id: "face_a".to_string(),
+            crop_path: String::new(),
+            encoded: String::new(),
+            embedding: vec![0.0; 128],
+            person_id: Some(person.clone()),
+        });
+        (dir, config_path, person, "grandma-device".to_string())
+    }
+
+    fn set_tier(db: &Database, tier: &str) {
+        let mut state = std::collections::HashMap::new();
+        state.insert("tier".to_string(), tier.to_string());
+        db.set_state(state);
+    }
+
+    #[test]
+    fn test_person_share_push_photos_requires_pro() {
+        let (dir, config_path, person, device) = person_share_mesh_db();
+        let db = Database::open(&config_path).unwrap();
+        let share_id = db.create_person_share(&person, &device).unwrap();
+        assert_eq!(db.list_pending_person_pushes().len(), 1);
+
+        // Free tier: nothing to push, even though a share and a queued photo exist.
+        assert!(!MeshManager::is_pro(&config_path));
+        assert!(MeshManager::person_share_push_photos(&config_path, &device)
+            .unwrap()
+            .is_empty());
+
+        // Pro tier: the queued photo is selected for this recipient only.
+        set_tier(&db, "paid");
+        assert!(MeshManager::is_pro(&config_path));
+        let pushes = MeshManager::person_share_push_photos(&config_path, &device).unwrap();
+        assert_eq!(pushes.len(), 1);
+        assert_eq!(pushes[0].0.share_id, share_id);
+        assert_eq!(pushes[0].1.id, "photo_a");
+
+        // A different recipient's channel gets nothing — pushes are scoped
+        // to one recipient so photos never leak to the wrong device.
+        assert!(
+            MeshManager::person_share_push_photos(&config_path, "someone-else")
+                .unwrap()
+                .is_empty()
+        );
+
+        // Tier lapses again: pushes stop immediately.
+        set_tier(&db, "free");
+        assert!(MeshManager::person_share_push_photos(&config_path, &device)
+            .unwrap()
+            .is_empty());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_person_share_push_photos_drops_stale_photos() {
+        let (dir, config_path, person, device) = person_share_mesh_db();
+        let db = Database::open(&config_path).unwrap();
+        db.create_person_share(&person, &device).unwrap();
+        set_tier(&db, "paid");
+
+        // The photo is deleted from the library but its queue row remains.
+        db.connection
+            .execute("DELETE FROM photo WHERE id = 'photo_a'", [])
+            .unwrap();
+        assert_eq!(
+            MeshManager::person_share_push_photos(&config_path, &device)
+                .unwrap()
+                .len(),
+            0,
+            "deleted photo must not be pushed"
+        );
+        assert!(
+            db.list_pending_person_pushes().is_empty(),
+            "stale queue row is dropped instead of retried forever"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

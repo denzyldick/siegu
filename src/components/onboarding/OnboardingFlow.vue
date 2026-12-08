@@ -8,6 +8,7 @@ import { markOnboardingComplete, addDirectory } from '@/services/tauri';
 import SettingsView from '@/components/SettingsView.vue';
 import ConnectView from '@/components/ConnectView.vue';
 import GreetView from '@/components/GreetView.vue';
+import FolderPicker from '@/components/FolderPicker.vue';
 
 const { t } = useI18n();
 const appStore = useAppStore();
@@ -83,7 +84,7 @@ async function finishSetupAndScan(showTour = true): Promise<void> {
   <v-container v-else-if="step === 'folders'" class="fill-height" fluid>
     <v-row justify="center">
       <v-col cols="12" sm="10" md="8" lg="6">
-        <v-card variant="flat" rounded="xl" class="pa-8 border">
+        <v-card variant="flat" rounded="xl" class="pa-8 border onboarding-card">
           <div class="text-center mb-8">
             <v-avatar color="rgb(var(--v-theme-surface-light))" size="48" class="mx-auto mb-4">
               <v-icon color="rgb(var(--v-theme-on-surface))">mdi-folder-plus</v-icon>
@@ -94,7 +95,13 @@ async function finishSetupAndScan(showTour = true): Promise<void> {
             <p class="text-medium-emphasis">{{ t('onboarding.add_media_desc') }}</p>
           </div>
           <SettingsView :embedded="true" hide-ai-section />
-          <v-btn block color="primary" height="56" class="mt-8" @click="goToStep('models')">
+          <v-btn
+            block
+            color="primary"
+            height="56"
+            class="mt-8 siegu-btn"
+            @click="goToStep('models')"
+          >
             {{ t('onboarding.continue_ai') }}
           </v-btn>
         </v-card>
@@ -105,7 +112,7 @@ async function finishSetupAndScan(showTour = true): Promise<void> {
   <v-container v-else-if="step === 'models'" class="fill-height" fluid>
     <v-row justify="center">
       <v-col cols="12" sm="10" md="8" lg="6">
-        <v-card variant="flat" rounded="xl" class="pa-8 border">
+        <v-card variant="flat" rounded="xl" class="pa-8 border onboarding-card">
           <div class="text-center mb-8">
             <v-avatar color="on-surface" size="48" class="mx-auto mb-4">
               <v-icon color="surface">mdi-auto-fix</v-icon>
@@ -120,7 +127,7 @@ async function finishSetupAndScan(showTour = true): Promise<void> {
             block
             color="primary"
             height="56"
-            class="mt-8"
+            class="mt-8 siegu-btn"
             :loading="modelsStore.downloading"
             @click="goToStep('sync')"
           >
@@ -137,7 +144,7 @@ async function finishSetupAndScan(showTour = true): Promise<void> {
   <v-container v-else-if="step === 'sync'" class="fill-height" fluid>
     <v-row justify="center">
       <v-col cols="12" sm="10" md="8" lg="6">
-        <v-card variant="flat" rounded="xl" class="pa-8 border">
+        <v-card variant="flat" rounded="xl" class="pa-8 border onboarding-card">
           <div class="text-center mb-8">
             <v-avatar color="rgb(var(--v-theme-surface-light))" size="48" class="mx-auto mb-4">
               <v-icon color="rgb(var(--v-theme-on-surface))">mdi-cellphone-link</v-icon>
@@ -252,7 +259,7 @@ async function finishSetupAndScan(showTour = true): Promise<void> {
               block
               color="primary"
               height="56"
-              class=""
+              class="siegu-btn"
               @click="showConnectUI = true"
             >
               <v-icon start class="mr-2">mdi-link-variant</v-icon>
@@ -273,7 +280,7 @@ async function finishSetupAndScan(showTour = true): Promise<void> {
               block
               color="primary"
               height="56"
-              class=""
+              class="siegu-btn"
               @click="finishSetupAndScan"
             >
               <v-icon start class="mr-2">mdi-sync</v-icon>
@@ -298,7 +305,7 @@ async function finishSetupAndScan(showTour = true): Promise<void> {
   <v-container v-else-if="step === 'finalize'" class="fill-height" fluid>
     <v-row justify="center">
       <v-col cols="12" sm="10" md="8" lg="6">
-        <v-card variant="flat" rounded="xl" class="pa-8 border text-center">
+        <v-card variant="flat" rounded="xl" class="pa-8 border text-center onboarding-card">
           <div class="success-check-animation mb-8">
             <v-icon size="80" color="success">mdi-check-decagram</v-icon>
           </div>
@@ -306,7 +313,13 @@ async function finishSetupAndScan(showTour = true): Promise<void> {
             {{ t('onboarding.ready_title') }}
           </h2>
           <p class="text-body-1 text-medium-emphasis mb-10">{{ t('onboarding.ready_desc') }}</p>
-          <v-btn block color="primary" height="64" class="mb-4" @click="finishSetupAndScan">
+          <v-btn
+            block
+            color="primary"
+            height="64"
+            class="mb-4 siegu-btn"
+            @click="finishSetupAndScan"
+          >
             <v-icon start class="mr-2">{{
               deviceConnected ? 'mdi-sync' : 'mdi-magnify-scan'
             }}</v-icon>
@@ -318,3 +331,18 @@ async function finishSetupAndScan(showTour = true): Promise<void> {
     </v-row>
   </v-container>
 </template>
+
+<style scoped>
+/* At phone widths the 32px card padding and 34–48px step headings leave
+ * almost no room for the content itself. */
+@media (max-width: 600px) {
+  .onboarding-card {
+    padding: 20px !important;
+  }
+
+  .onboarding-card h2 {
+    font-size: 26px !important;
+    line-height: 1.25;
+  }
+}
+</style>

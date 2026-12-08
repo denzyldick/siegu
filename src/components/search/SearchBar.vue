@@ -6,6 +6,7 @@ import { useAlbumsStore } from '@/stores/albums';
 import { getFaceImageSrc, getMediaThumbnailSrc } from '@/composables/useMediaUtils';
 import { listFiles } from '@/services/tauri';
 import DateRangePicker from '@/components/search/DateRangePicker.vue';
+import SearchMagicTiles, { type MagicTile } from '@/components/search/SearchMagicTiles.vue';
 import BrandIcon from '@/components/search/BrandIcon.vue';
 import LazyThumbnail from '@/components/search/LazyThumbnail.vue';
 import PersonMatchControls from '@/components/search/PersonMatchControls.vue';
@@ -17,22 +18,7 @@ const { t } = useI18n();
 const searchStore = useSearchStore();
 const albumsStore = useAlbumsStore();
 
-const vEdgeScroll = {
-  mounted(el: HTMLElement) {
-    const update = (): void => {
-      el.classList.toggle('edge-scroll', el.scrollWidth > el.clientWidth + 1);
-    };
-    update();
-    if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(update);
-      ro.observe(el);
-      (el as unknown as { __edgeScrollRO__?: ResizeObserver }).__edgeScrollRO__ = ro;
-    }
-  },
-  unmounted(el: HTMLElement) {
-    (el as unknown as { __edgeScrollRO__?: ResizeObserver }).__edgeScrollRO__?.disconnect();
-  },
-};
+import { vEdgeScroll } from '@/directives/edgeScroll';
 
 const searchWrapRef = ref<HTMLElement | null>(null);
 const dropdownOpen = ref(false);
@@ -371,6 +357,61 @@ function activeCount(type: string): number {
   return counts[type] as number;
 }
 
+// Discover tiles for SearchMagicTiles: one per media filter plus the
+// "surprise me" action. The NSFW tile only shows when there is NSFW content.
+const magicTiles = computed<MagicTile[]>(() => [
+  {
+    key: 'favorites',
+    icon: 'mdi-heart',
+    label: t('search.magic.favorites'),
+    count: activeCount('favorites'),
+    active: isMediaActive('favoritesOnly'),
+  },
+  {
+    key: 'videos',
+    icon: 'mdi-video',
+    label: t('search.magic.videos'),
+    count: activeCount('videos'),
+    active: isMediaActive('videosOnly'),
+  },
+  {
+    key: 'faces',
+    icon: 'mdi-face-man',
+    label: t('search.magic.faces'),
+    count: activeCount('faces'),
+    active: isMediaActive('facesOnly'),
+  },
+  {
+    key: 'papers',
+    icon: 'mdi-file-document-outline',
+    label: t('search.magic.papers'),
+    count: activeCount('papers'),
+    active: isMediaActive('papersOnly'),
+  },
+  {
+    key: 'nsfw',
+    icon: 'mdi-alert-octagon',
+    label: t('search.magic.nsfw'),
+    count: activeCount('nsfw'),
+    active: isMediaActive('nsfwOnly'),
+    hidden: activeCount('nsfw') === 0,
+  },
+  {
+    key: 'storage',
+    icon: 'mdi-cloud-outline',
+    label: storageLabel.value,
+    count: activeCount('storage'),
+    active: storageActive.value,
+  },
+  {
+    key: 'surprise',
+    icon: 'mdi-dice-multiple',
+    label: t('search.magic.surprise'),
+    count: '?',
+    active: false,
+  },
+]);
+
 function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Enter') {
     runSearch();
@@ -509,83 +550,12 @@ function iconForFilter(type: string): string {
               </div>
             </div>
 
-            <!-- Magic toggles -->
-            <div v-edge-scroll class="magic-grid">
-              <v-btn
-                class="magic-card"
-                :class="{ 'magic-card--active': isMediaActive('favoritesOnly') }"
-                @click="toggleMedia('favorites')"
-              >
-                <div class="magic-icon" style="--magic: rgb(var(--v-theme-primary))">
-                  <v-icon size="20">mdi-heart</v-icon>
-                </div>
-                <div class="magic-label">{{ t('search.magic.favorites') }}</div>
-                <div class="magic-count">{{ activeCount('favorites') }}</div>
-              </v-btn>
-              <v-btn
-                class="magic-card"
-                :class="{ 'magic-card--active': isMediaActive('videosOnly') }"
-                @click="toggleMedia('videos')"
-              >
-                <div class="magic-icon" style="--magic: rgb(var(--v-theme-primary))">
-                  <v-icon size="20">mdi-video</v-icon>
-                </div>
-                <div class="magic-label">{{ t('search.magic.videos') }}</div>
-                <div class="magic-count">{{ activeCount('videos') }}</div>
-              </v-btn>
-              <v-btn
-                class="magic-card"
-                :class="{ 'magic-card--active': isMediaActive('facesOnly') }"
-                @click="toggleMedia('faces')"
-              >
-                <div class="magic-icon" style="--magic: rgb(var(--v-theme-primary))">
-                  <v-icon size="20">mdi-face-man</v-icon>
-                </div>
-                <div class="magic-label">{{ t('search.magic.faces') }}</div>
-                <div class="magic-count">{{ activeCount('faces') }}</div>
-              </v-btn>
-              <v-btn
-                class="magic-card"
-                :class="{ 'magic-card--active': isMediaActive('papersOnly') }"
-                @click="toggleMedia('papers')"
-              >
-                <div class="magic-icon" style="--magic: rgb(var(--v-theme-primary))">
-                  <v-icon size="20">mdi-file-document-outline</v-icon>
-                </div>
-                <div class="magic-label">{{ t('search.magic.papers') }}</div>
-                <div class="magic-count">{{ activeCount('papers') }}</div>
-              </v-btn>
-              <v-btn
-                v-if="activeCount('nsfw') > 0"
-                class="magic-card"
-                :class="{ 'magic-card--active': isMediaActive('nsfwOnly') }"
-                @click="toggleMedia('nsfw')"
-              >
-                <div class="magic-icon" style="--magic: rgb(var(--v-theme-primary))">
-                  <v-icon size="20">mdi-alert-octagon</v-icon>
-                </div>
-                <div class="magic-label">{{ t('search.magic.nsfw') }}</div>
-                <div class="magic-count">{{ activeCount('nsfw') }}</div>
-              </v-btn>
-              <v-btn
-                class="magic-card"
-                :class="{ 'magic-card--active': storageActive }"
-                @click="toggleMedia('storage')"
-              >
-                <div class="magic-icon" style="--magic: rgb(var(--v-theme-primary))">
-                  <v-icon size="20">mdi-cloud-outline</v-icon>
-                </div>
-                <div class="magic-label">{{ storageLabel }}</div>
-                <div class="magic-count">{{ activeCount('storage') }}</div>
-              </v-btn>
-              <v-btn class="magic-card" @click="surpriseMe">
-                <div class="magic-icon" style="--magic: rgb(var(--v-theme-primary))">
-                  <v-icon size="20">mdi-dice-multiple</v-icon>
-                </div>
-                <div class="magic-label">{{ t('search.magic.surprise') }}</div>
-                <div class="magic-count">?</div>
-              </v-btn>
-            </div>
+            <!-- Magic toggles (rendered by SearchMagicTiles) -->
+            <SearchMagicTiles
+              :tiles="magicTiles"
+              @toggle-media="toggleMedia"
+              @surprise="surpriseMe"
+            />
 
             <!-- Recent searches -->
             <div v-if="recentSearches.length" class="discover-section">
@@ -1121,74 +1091,6 @@ function iconForFilter(type: string): string {
   padding: 6px 18px 10px;
 }
 
-.magic-grid {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: stretch;
-  gap: 10px;
-  padding: 8px 18px 14px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.magic-grid::-webkit-scrollbar {
-  display: none;
-}
-
-.magic-card {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  width: 88px;
-  height: 88px;
-  padding: 12px;
-  border-radius: 8px;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  -webkit-appearance: none;
-  appearance: none;
-  background: rgb(var(--v-theme-surface));
-  cursor: pointer;
-  user-select: none;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.magic-card:hover {
-  transform: translateY(-2px);
-  background: color-mix(in srgb, rgb(var(--v-theme-on-surface)) 6%, transparent);
-}
-
-.magic-card--active {
-  background: color-mix(in srgb, rgb(var(--v-theme-on-surface)) 8%, transparent);
-}
-
-.magic-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: color-mix(in srgb, var(--magic) 16%, transparent);
-  color: var(--magic);
-}
-
-.magic-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: rgb(var(--v-theme-on-surface));
-  text-align: center;
-  line-height: 1.2;
-}
-
-.magic-count {
-  font-size: 11px;
-  font-weight: 700;
-  color: rgba(var(--v-theme-on-surface), 0.6);
-}
-
 .discover-section {
   padding: 8px 18px 12px;
 }
@@ -1607,11 +1509,6 @@ function iconForFilter(type: string): string {
 }
 
 @media (max-width: 640px) {
-  .magic-grid {
-    grid-template-columns: repeat(5, 1fr);
-    padding: 8px 12px 12px;
-  }
-
   .discover-section {
     padding: 6px 12px 10px;
   }

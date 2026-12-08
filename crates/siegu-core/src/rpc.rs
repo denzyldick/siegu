@@ -209,7 +209,10 @@ pub fn dispatch(ctx: &RpcContext, name: &str, payload: &Value) -> Result<Value, 
         ));
     }
 
-    let mut db = Database::new(ctx.config_path);
+    // Fallible open: a corrupt library or failed migration is reported back
+    // to the caller as a command error instead of panicking the UI thread
+    // (Tauri), the web host, or the CLI process that dispatched the command.
+    let mut db = Database::open(ctx.config_path).map_err(|e| e.to_string())?;
 
     match name {
         // ── library browsing ──────────────────────────────────────────────
@@ -667,6 +670,41 @@ pub fn dispatch(ctx: &RpcContext, name: &str, payload: &Value) -> Result<Value, 
         "get_models_loaded" => {
             let ml = crate::ml_commands::require_worker(ctx.ml, name)?;
             Ok(json!(crate::ml_commands::do_get_models_loaded(&ml.models)))
+        }
+        // ── person-based live sharing (issue #17, paid tier) ──────────────
+        // Pro is enforced here at share start AND at push time (mesh.rs), so
+        // a share stops pushing the moment the tier lapses. The catalog
+        // additionally gates these to Owner mode only.
+        "start_person_share" => {
+            if !crate::mesh::MeshManager::is_pro(ctx.config_path) {
+                return Err(
+                    "person sharing requires Pro — upgrade to Pro to share photos of a person automatically"
+                        .to_string(),
+                );
+            }
+            let person_id = payload.must_str("person_id")?;
+            let recipient_device_id = payload.must_str("recipient_device_id")?;
+            let share_id = db.create_person_share(&person_id, &recipient_device_id)?;
+            let share = db
+                .list_person_shares()
+                .into_iter()
+                .find(|s| s.id == share_id)
+                .ok_or_else(|| "person share was created but could not be read back".to_string())?;
+            Ok(to_json(&share, json!(null)))
+        }
+        "stop_person_share" => {
+            let share_id = payload
+                .opt_i64("share_id")?
+                .ok_or_else(|| "missing field 'share_id'".to_string())?;
+            match db.revoke_person_share(share_id)? {
+                true => Ok(json!(true)),
+                false => Err(format!("no active person share with id {share_id}")),
+            }
+        }
+        "list_person_shares" => Ok(to_json(&db.list_person_shares(), json!([]))),
+        "list_person_share_photos" => {
+            let person_id = payload.must_str("person_id")?;
+            Ok(to_json(&db.get_person_share_photos(&person_id), json!([])))
         }
 
         _ => Err(format!("unknown command '{name}'")),
@@ -1151,6 +1189,136 @@ mod tests {
             dispatch(&c, "get_location_names", &json!({})).unwrap(),
             json!(["Paris"])
         );
+    }
+
+    // ── Person-based live sharing (issue #17, paid tier) ──────────────────
+
+    fn seed_person_share_db(c: &RpcContext) -> (String, String) {
+        let mut db = Database::new(c.config_path);
+        let person = db.create_anonymous_person(&[0.1; 128]);
+        db.upsert_peer_device(&crate::database::PeerDevice {
+            device_id: "grandma-device".to_string(),
+            name: "Grandma".to_string(),
+            ip: "192.168.1.50".to_string(),
+            port: 35225,
+            device_type: "desktop".to_string(),
+            os: "macOS".to_string(),
+            models_enabled: vec![],
+            protocol_version: 2,
+            storage_used: 0,
+            storage_capacity: 0,
+            last_seen: "2026-01-01".to_string(),
+            photo_count: 0,
+            video_count: 0,
+            remote_photo_count: 0,
+            remote_video_count: 0,
+        });
+        db.store_photo_batch(&[make_photo("photo_a", "/photo_a.jpg")])
+            .unwrap();
+        db.store_face(crate::database::Face {
+            photo_id: "photo_a".to_string(),
+            face_id: "face_a".to_string(),
+            crop_path: String::new(),
+            encoded: String::new(),
+            embedding: vec![0.0; 128],
+            person_id: Some(person.clone()),
+        });
+        (person, "grandma-device".to_string())
+    }
+
+    fn set_pro_tier(c: &RpcContext) {
+        let db = Database::open(c.config_path).unwrap();
+        let mut state = HashMap::new();
+        state.insert("tier".to_string(), "paid".to_string());
+        db.set_state(state);
+    }
+
+    #[test]
+    fn person_share_start_rejected_for_free_tier() {
+        let c = test_ctx(ShareMode::Owner);
+        let (person, device) = seed_person_share_db(&c);
+        // Tier is unset (free): starting a share fails with a clear Pro error.
+        let err = dispatch(
+            &c,
+            "start_person_share",
+            &json!({"person_id": person, "recipient_device_id": device}),
+        )
+        .unwrap_err();
+        assert!(err.contains("Pro"), "{err}");
+        // Listing still works for free tier (so a lapsed user can see and
+        // revoke their inert shares); it just lists none.
+        let shares = dispatch(&c, "list_person_shares", &json!({})).unwrap();
+        assert_eq!(shares.as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn person_share_commands_are_owner_only() {
+        for mode in [ShareMode::ReadOnly, ShareMode::ReadWrite] {
+            let c = test_ctx(mode);
+            let err = dispatch(
+                &c,
+                "start_person_share",
+                &json!({"person_id": "p", "recipient_device_id": "d"}),
+            )
+            .unwrap_err();
+            assert!(err.contains("owner-only"), "{err}");
+            let err = dispatch(&c, "list_person_shares", &json!({})).unwrap_err();
+            assert!(err.contains("owner-only"), "{err}");
+        }
+    }
+
+    #[test]
+    fn person_share_start_list_photos_stop_round_trip() {
+        let c = test_ctx(ShareMode::Owner);
+        let (person, device) = seed_person_share_db(&c);
+        set_pro_tier(&c);
+
+        // Unknown person / device are clean errors, not panics.
+        let err = dispatch(
+            &c,
+            "start_person_share",
+            &json!({"person_id": "no-such-person", "recipient_device_id": device}),
+        )
+        .unwrap_err();
+        assert!(err.contains("unknown person"), "{err}");
+
+        let share = dispatch(
+            &c,
+            "start_person_share",
+            &json!({"person_id": person, "recipient_device_id": device}),
+        )
+        .unwrap();
+        assert_eq!(share["person_id"], person);
+        assert_eq!(share["recipient_device_id"], device);
+        assert_eq!(share["active"], true);
+        let share_id = share["id"].as_i64().unwrap();
+
+        // Only the chosen person's photos are in the share's manifest.
+        let photos = dispatch(
+            &c,
+            "list_person_share_photos",
+            &json!({"person_id": person}),
+        )
+        .unwrap();
+        let photos = photos.as_array().unwrap();
+        assert_eq!(photos.len(), 1);
+        assert_eq!(photos[0]["id"], "photo_a");
+
+        let shares = dispatch(&c, "list_person_shares", &json!({})).unwrap();
+        let shares = shares.as_array().unwrap();
+        assert_eq!(shares.len(), 1);
+        assert_eq!(shares[0]["pending_count"], 1, "backfill queued photo_a");
+
+        // Stopping the share stops further pushes: the share goes inactive
+        // and a second stop is a clean error.
+        assert_eq!(
+            dispatch(&c, "stop_person_share", &json!({"share_id": share_id})).unwrap(),
+            json!(true)
+        );
+        let shares = dispatch(&c, "list_person_shares", &json!({})).unwrap();
+        assert_eq!(shares[0]["active"], false);
+        let err = dispatch(&c, "stop_person_share", &json!({"share_id": share_id})).unwrap_err();
+        assert!(err.contains("no active person share"), "{err}");
     }
 }
 

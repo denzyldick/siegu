@@ -1,7 +1,9 @@
 {
   "app": {
     "name": "Siegu",
-    "sync": "Sync"
+    "sync": "Sync",
+    "boot_failed": "Siegu konnte nicht starten.",
+    "boot_failed_hint": "Prüfe, ob deine Fotobibliothek noch verfügbar ist, und versuche es erneut."
   },
   "dock": {
     "home": "Bibliothek",
@@ -29,7 +31,8 @@
     "share_ended": "This shared collection session has ended.",
     "connecting": "Connecting to the owner's device…",
     "connected": "Connected — streamed live from the owner",
-    "error": "Couldn't connect to this shared collection."
+    "error": "Couldn't connect to this shared collection.",
+    "upsell_external_cta": "Überall teilen mit Pro"
   },
   "onboarding": {
     "add_media_title": "Medien hinzufügen",
@@ -257,6 +260,17 @@
     "name_placeholder": "Gib einen Namen ein...",
     "confirm_identity": "Identität bestätigen",
     "profile_actions": "Profilaktionen",
+    "share_person": "Diese Person teilen",
+    "share_title": "{name} teilen",
+    "share_desc": "Fotos von {name} werden automatisch an dein Gerät gesendet, sobald sie hinzukommen.",
+    "share_recipient": "An Gerät senden",
+    "share_no_devices": "Noch keine verknüpften Geräte",
+    "share_no_devices_desc": "Verbinde zuerst ein Gerät, dann kannst du diese Person mit ihm teilen.",
+    "share_start": "Teilen starten",
+    "share_stop": "Teilen beenden",
+    "share_active": "Wird geteilt mit {device}",
+    "share_pending": "{count} Fotos warten auf den Versand",
+    "share_up_to_date": "Aktuell — nichts wartet",
     "new_name_for": "Neuer Name für {name}",
     "update_name": "Namen aktualisieren",
     "merge_desc": "{name} in ein anderes Profil zusammenführen",
@@ -518,7 +532,11 @@
     "pro_upsell_title": "Siegu Pro entsperren",
     "pro_upsell_desc": "Privat, auf dem Gerät, ein Preis für jedes Gerät.",
     "pro_upsell_cta": "Pro holen",
-    "map_tiles_enabled": "Use online map tiles"
+    "map_tiles_enabled": "Use online map tiles",
+    "pro_how_title": "Pro schon gekauft? Hier freischalten",
+    "pro_how_step1": "Gib unten die E-Mail ein, mit der du bezahlt hast",
+    "pro_how_step2": "Tippe auf „Pro verifizieren“ — wir senden dir einen Link",
+    "pro_how_step3": "Tippe auf den Link — Pro wird automatisch freigeschaltet"
   },
   "open_with": {
     "opened_in_siegu": "In Siegu geöffnet: {file}"
@@ -570,7 +588,10 @@
     "loading": "Laden...",
     "create": "Erstellen",
     "collapse_menu": "Menü einklappen",
-    "expand_menu": "Menü ausklappen"
+    "expand_menu": "Menü ausklappen",
+    "retry": "Erneut versuchen",
+    "something_went_wrong": "Etwas ist schiefgelaufen",
+    "error_retry_hint": "Versuche es erneut — falls es weiterhin auftritt, starte Siegu neu."
   },
   "media_card": {
     "alt_photo": "Foto",
@@ -708,7 +729,11 @@
     "copy_failed": "Kopieren fehlgeschlagen",
     "share_photo": "Foto teilen",
     "share_upsell_hint": "Teile Fotos ueber Siegus Signalisierungsserver fuer sicheres, privates Teilen.",
-    "add_to_album": "Zur Sammlung hinzufuegen"
+    "add_to_album": "Zur Sammlung hinzufuegen",
+    "previous_photo": "Vorheriges Foto",
+    "next_photo": "Nächstes Foto",
+    "more_options": "Weitere Optionen",
+    "show_details": "Details anzeigen"
   },
   "folder_picker": {
     "select_folder": "Ordner auswählen",
@@ -876,7 +901,9 @@
     "item_count_one": "{count} Element",
     "item_count_other": "{count} Elemente",
     "kind_manual": "Sammlung",
-    "delete_confirm_named": "„{name}“ löschen? Die Fotos darin bleiben in deiner Bibliothek."
+    "delete_confirm_named": "„{name}“ löschen? Die Fotos darin bleiben in deiner Bibliothek.",
+    "delete_photo_confirm": "Dieses Foto endgültig löschen? Das kann nicht rückgängig gemacht werden.",
+    "empty_trash_confirm": "Papierkorb leeren? Alle Fotos im Papierkorb werden endgültig gelöscht."
   },
   "scan": {
     "discovering": "Ihre Fotos werden entdeckt",
@@ -1032,5 +1059,17 @@
     "setting_last_scan_short": "Letzter Scan",
     "library_reset": "Indexierte Bibliotheksdaten gelöscht. Deine Originaldateien wurden nicht berührt.",
     "library_reset_failed": "Die indexierten Bibliotheksdaten konnten nicht gelöscht werden."
+  },
+  "pro": {
+    "upsell_title": "Von überall synchronisieren und teilen",
+    "upsell_desc": "Pro schaltet das gehostete Relay frei, damit sich deine Geräte übers Internet finden — kein gemeinsames WLAN, keine Router-Einrichtung.",
+    "benefit_internet": "Über das Internet synchronisieren und teilen, auch mit mobilen Daten",
+    "benefit_relay": "Gehostetes Relay — keine Router- oder NAT-Einrichtung",
+    "benefit_early": "Früher Zugang zu neuen Funktionen",
+    "benefit_support": "Prioritäts-Support",
+    "active_title": "Du bist Pro",
+    "active_desc": "Synchronisiere und teile von überall — dein gehostetes Relay ist freigeschaltet.",
+    "price": "$9.99/month, or $7.99/month billed yearly",
+    "cta": "Pro holen"
   }
 }

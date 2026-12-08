@@ -1,7 +1,9 @@
 {
   "app": {
     "name": "Siegu",
-    "sync": "Sync"
+    "sync": "Sync",
+    "boot_failed": "Siegu couldn't start.",
+    "boot_failed_hint": "Check that your photo library is still available, then try again."
   },
   "dock": {
     "home": "Library",
@@ -29,7 +31,8 @@
     "share_ended": "This shared collection session has ended.",
     "connecting": "Connecting to the owner's device…",
     "connected": "Connected — streamed live from the owner",
-    "error": "Couldn't connect to this shared collection."
+    "error": "Couldn't connect to this shared collection.",
+    "upsell_external_cta": "Share anywhere with Pro"
   },
   "common": {
     "close": "Close",
@@ -41,7 +44,10 @@
     "save": "Save",
     "loading": "Loading...",
     "collapse_menu": "Collapse menu",
-    "expand_menu": "Expand menu"
+    "expand_menu": "Expand menu",
+    "retry": "Try again",
+    "something_went_wrong": "Something went wrong",
+    "error_retry_hint": "Try again — if it keeps happening, restart Siegu."
   },
   "media_card": {
     "alt_photo": "Photo",
@@ -173,6 +179,17 @@
     "name_placeholder": "Enter a name...",
     "confirm_identity": "Confirm Identity",
     "profile_actions": "Profile Actions",
+    "share_person": "Share this person",
+    "share_title": "Share {name}",
+    "share_desc": "Photos of {name} are sent to your device automatically as they're added.",
+    "share_recipient": "Send to device",
+    "share_no_devices": "No linked devices yet",
+    "share_no_devices_desc": "Connect a device first, then you can share this person with it.",
+    "share_start": "Start sharing",
+    "share_stop": "Stop sharing",
+    "share_active": "Sharing with {device}",
+    "share_pending": "{count} photos waiting to send",
+    "share_up_to_date": "Up to date — nothing waiting",
     "rename": "Rename",
     "best_photos": "Best photos",
     "solo_portraits": "Solo portraits",
@@ -432,7 +449,11 @@
     "restore_started": "Restoring original from your device...",
     "copy_failed": "Copy failed",
     "share_photo": "Share Photo",
-    "share_upsell_hint": "Share photos via Siegu's signalling server for secure, private sharing."
+    "share_upsell_hint": "Share photos via Siegu's signalling server for secure, private sharing.",
+    "previous_photo": "Previous photo",
+    "next_photo": "Next photo",
+    "more_options": "More options",
+    "show_details": "Show details"
   },
   "folder_picker": {
     "select_folder": "Select Folder",
@@ -540,7 +561,9 @@
     "item_count_one": "{count} item",
     "item_count_other": "{count} items",
     "kind_manual": "Collection",
-    "delete_confirm_named": "Delete “{name}”? The photos inside will stay in your library."
+    "delete_confirm_named": "Delete “{name}”? The photos inside will stay in your library.",
+    "delete_photo_confirm": "Delete this photo forever? This can't be undone.",
+    "empty_trash_confirm": "Empty the trash? Every photo in the trash will be deleted forever."
   },
   "settings": {
     "title": "Settings",
@@ -740,7 +763,11 @@
     "pro_upsell_title": "Unlock Siegu Pro",
     "pro_upsell_desc": "Private, on-device, one price for every device.",
     "pro_upsell_cta": "Get Pro",
-    "map_tiles_enabled": "Use online map tiles"
+    "map_tiles_enabled": "Use online map tiles",
+    "pro_how_title": "Already bought Pro? Unlock it here",
+    "pro_how_step1": "Enter the email you paid with below",
+    "pro_how_step2": "Tap “Verify Pro” — we'll email you a link",
+    "pro_how_step3": "Tap the link — Pro unlocks automatically"
   },
   "open_with": {
     "opened_in_siegu": "Opened in Siegu: {file}"
@@ -1032,5 +1059,17 @@
     "setting_last_scan_short": "Last scan",
     "library_reset": "Indexed library data cleared. Your original files were not touched.",
     "library_reset_failed": "Could not clear the indexed library data."
+  },
+  "pro": {
+    "upsell_title": "Sync and share from anywhere",
+    "upsell_desc": "Pro unlocks the hosted relay, so your devices find each other over the internet — no same Wi-Fi, no router setup.",
+    "benefit_internet": "Sync & share over the internet, even on mobile data",
+    "benefit_relay": "Hosted relay — no router or NAT setup",
+    "benefit_early": "Early access to new features",
+    "benefit_support": "Priority support",
+    "active_title": "You're Pro",
+    "active_desc": "Sync and share from anywhere — your hosted relay is unlocked.",
+    "price": "$9.99/month, or $7.99/month billed yearly",
+    "cta": "Get Pro"
   }
 }

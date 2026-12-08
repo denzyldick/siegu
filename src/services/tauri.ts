@@ -1,7 +1,7 @@
 import { invoke } from '@/services/invoke';
 import { platform } from '@tauri-apps/plugin-os';
 import type { MediaItem, ListFilesOptions } from '@/types/media';
-import type { Person, UnnamedFace } from '@/types/person';
+import type { Person, PersonShare, UnnamedFace } from '@/types/person';
 import type { PairingCodes, DiscoveredHost } from '@/types/sync';
 import type { SearchFacetsData, DayCount } from '@/types/search';
 import type { Album, AlbumSection } from '@/types/albums';
@@ -231,6 +231,37 @@ export async function renamePerson(id: number, newName: string): Promise<void> {
 
 export async function mergePeople(fromId: number, toId: number): Promise<void> {
   await call<unknown>('merge_people', { fromId, toId });
+}
+
+/**
+ * Person-based live sharing (issue #17, paid tier). The backend returns
+ * JSON strings for the stringified commands; `stop_person_share` returns a
+ * plain boolean. Errors surface as TauriError — including the Pro error
+ * ("person sharing requires Pro …") when the tier is not paid.
+ */
+export async function startPersonShare(
+  personId: string,
+  recipientDeviceId: string,
+): Promise<PersonShare> {
+  const raw = await call<string>('start_person_share', {
+    person_id: personId,
+    recipient_device_id: recipientDeviceId,
+  });
+  return parseJsonObject<PersonShare>(raw);
+}
+
+export async function stopPersonShare(shareId: number): Promise<boolean> {
+  return call<boolean>('stop_person_share', { share_id: shareId });
+}
+
+export async function listPersonShares(): Promise<PersonShare[]> {
+  const raw = await call<string>('list_person_shares', {});
+  return parseJsonArray<PersonShare>(raw);
+}
+
+export async function listPersonSharePhotos(personId: string): Promise<unknown[]> {
+  const raw = await call<string>('list_person_share_photos', { person_id: personId });
+  return parseJsonArray<unknown>(raw);
 }
 
 export async function deleteFace(faceId: number): Promise<void> {

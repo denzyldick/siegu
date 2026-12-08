@@ -945,9 +945,12 @@ impl Drop for ScanSession {
     }
 }
 
-pub fn load_existing_paths(db_path: &str) -> std::collections::HashSet<String> {
-    let db = crate::database::Database::new(db_path);
-    db.existing_locations()
+/// Paths already in the library, used to skip re-importing them on a scan.
+/// Fallible: a corrupt or unopenable library is reported to the caller
+/// instead of panicking the scan.
+pub fn load_existing_paths(db_path: &str) -> crate::Result<std::collections::HashSet<String>> {
+    let db = crate::database::Database::open(db_path)?;
+    Ok(db.existing_locations())
 }
 
 #[cfg(test)]
@@ -1080,8 +1083,17 @@ mod tests {
     fn test_load_existing_paths_empty_db() {
         let dir = TempDir::new().unwrap();
         let db_path = dir.path().to_str().unwrap();
-        let paths = load_existing_paths(db_path);
+        let paths = load_existing_paths(db_path).expect("fresh database opens");
         assert!(paths.is_empty());
+    }
+
+    #[test]
+    fn test_load_existing_paths_returns_an_error_for_a_corrupt_db() {
+        let dir = TempDir::new().unwrap();
+        let db_path = dir.path().to_str().unwrap();
+        std::fs::write(dir.path().join("siegu.db"), b"not a database")
+            .expect("write corrupt siegu.db");
+        assert!(load_existing_paths(db_path).is_err());
     }
 
     #[test]

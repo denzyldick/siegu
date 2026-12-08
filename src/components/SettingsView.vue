@@ -66,6 +66,7 @@
           :result="proStatus"
           :license-url="proLicenseUrl"
           :pro-url="APP_PRO_URL"
+          :is-pro="isPro"
           :signalling-url="signalingUrl"
           :signalling-token="signalingToken"
           :signalling-testing="signalingTesting"
@@ -75,7 +76,6 @@
           :turn-port="turnPort"
           :turn-public-host="turnPublicHost"
           :turn-saving="turnSaving"
-          :connect-url="APP_CONNECT_URL"
           @update:email="onProEmail"
           @update:license-url="onProLicenseUrl"
           @update:signalling-url="onSignallingUrl"
@@ -302,8 +302,8 @@ const {
   proVerifying,
   proStatus,
   proLicenseUrl,
+  isPro,
   APP_PRO_URL,
-  APP_CONNECT_URL,
   startProVerification,
   closeProDialog,
   proDialogOpen,
