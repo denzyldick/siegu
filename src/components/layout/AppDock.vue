@@ -153,6 +153,7 @@ function navigate(
               class="siegu-dock-btn"
               :class="{ 'siegu-dock-btn--active': uiStore.currentPage === item.page }"
               :data-tour="item.tour"
+              :aria-label="t(item.label)"
               @click="navigate(item.page)"
             >
               <template v-if="item.useLogo">
