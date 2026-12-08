@@ -107,14 +107,17 @@ export function useMediaUrl() {
   // ── Mode-aware media resolution (all modes) ───────────────────────────────
   // The single seam for rendering media. Components should call these instead
   // of reaching into the Tauri-only URL helpers above. Resolution:
-  //   - inline `encoded` bytes (base64) always win when present — they render
-  //     identically in tauri, webHost and guest.
-  //   - webHost / guest: delegate to the active Backend `mediaUrl(id, kind)`
-  //     (webHost → `/thumb|/media/{id}?token=`, guest → WebRTC blob URL).
+  //   - a cacheable URL wins for thumbnails: the media-server `/thumb` URL
+  //     (tauri), `/thumb/{id}` (webHost), or a blob URL from the peer
+  //     (guest). A data URL is re-decoded on every mount, can't be cached by
+  //     the browser, and keeps a second copy of the bytes in JS memory.
+  //   - inline `encoded` bytes (base64) are only a fallback — for items
+  //     whose bytes exist solely inline (e.g. view-only items). The Rust
+  //     list responses strip `encoded` anyway ("Thumbnails load separately
+  //     through /thumb URLs on demand"), so this rarely fires for grid items.
   //   - tauri: local media-server URL by `location`.
   async function mediaSrc(item: MediaItem, kind: MediaKind): Promise<string | null> {
     if (!item) return null;
-    if (item.encoded) return item.encoded;
     const cached = cacheGet(item, kind);
     if (cached) return cached;
     const backendUrl = await resolveBackendMedia(item, kind);
@@ -124,7 +127,7 @@ export function useMediaUrl() {
     }
     await ensurePort();
     const location = item.location;
-    if (!location) return null;
+    if (!location) return item.encoded || null;
     // Tauri desktop: media server port may be 0 (not running). Fall back to
     // convertFileSrc so local file paths load directly via asset:// URL.
     if (!sharedPort.value) {
@@ -133,12 +136,15 @@ export function useMediaUrl() {
         cacheSet(item, kind, url);
         return url;
       } catch {
-        return null;
+        return item.encoded || null;
       }
     }
     const url = (kind === 'thumb' ? thumbUrl(location) : imageUrl(location)) ?? null;
-    if (url) cacheSet(item, kind, url);
-    return url;
+    if (url) {
+      cacheSet(item, kind, url);
+      return url;
+    }
+    return item.encoded || null;
   }
 
   function thumbSrc(item: MediaItem | null | undefined): Promise<string | null> {
