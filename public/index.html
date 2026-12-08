@@ -27,6 +27,7 @@
   <meta property="og:image" content="https://denzyldick.github.io/siegu/social-card.jpg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Siegu — a private, local-first photo library on your device" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Siegu — Your photos, on your machine. AI that never phones home." />
   <meta name="twitter:description" content="Your photos, on your machine, with AI that never phones home. Private, local-first photo library. No cloud, no uploads." />
@@ -35,6 +36,16 @@
 
   <!-- SEO -->
   <link rel="canonical" href="https://denzyldick.github.io/siegu/" />
+  <!-- One URL serves all locales (JS i18n); hreflang still signals the languages. -->
+  <link rel="alternate" hreflang="en" href="https://denzyldick.github.io/siegu/" />
+  <link rel="alternate" hreflang="nl" href="https://denzyldick.github.io/siegu/" />
+  <link rel="alternate" hreflang="fr" href="https://denzyldick.github.io/siegu/" />
+  <link rel="alternate" hreflang="es" href="https://denzyldick.github.io/siegu/" />
+  <link rel="alternate" hreflang="pap" href="https://denzyldick.github.io/siegu/" />
+  <link rel="alternate" hreflang="de" href="https://denzyldick.github.io/siegu/" />
+  <link rel="alternate" hreflang="it" href="https://denzyldick.github.io/siegu/" />
+  <link rel="alternate" hreflang="pt" href="https://denzyldick.github.io/siegu/" />
+  <link rel="alternate" hreflang="x-default" href="https://denzyldick.github.io/siegu/" />
   <meta name="robots" content="index, follow" />
   <meta name="author" content="Denzyl Dick" />
   <meta name="keywords" content="photo library, photo manager, local-first, on-device AI, private photos, photo search, offline photo app, open source photo, privacy, self-hosted, photo organizer" />
@@ -60,7 +71,7 @@
         "@id": "https://denzyldick.github.io/siegu/#software",
         "name": "Siegu",
         "applicationCategory": "MultimediaApplication",
-        "operatingSystem": "Windows, macOS, Linux, Android",
+        "operatingSystem": "Windows, macOS (Apple Silicon), Linux, Android",
         "offers": {
           "@type": "Offer",
           "price": "0",
@@ -95,7 +106,7 @@
         "name": "Siegu",
         "url": "https://denzyldick.github.io/siegu/",
         "image": "https://denzyldick.github.io/siegu/social-card.jpg",
-        "description": "Private, local-first photo library. Your photos never leave your device; on-device AI does the searching. Runs on Windows, macOS and Linux.",
+        "description": "Private, local-first photo library. Your photos never leave your device; on-device AI does the searching. Runs on Windows, macOS (Apple Silicon), Linux and Android. iOS coming soon; Intel Macs not supported.",
         "brand": {
           "@type": "Brand",
           "name": "Siegu"
@@ -104,9 +115,9 @@
         "offers": {
           "@type": "AggregateOffer",
           "lowPrice": "0",
-          "highPrice": "29.99",
+          "highPrice": "9.99",
           "priceCurrency": "USD",
-          "offerCount": "6",
+          "offerCount": "4",
           "offers": [
             {
               "@type": "Offer",
@@ -165,39 +176,8 @@
             {
               "@type": "Offer",
               "name": "Siegu Pro (monthly billing)",
-              "description": "Sponsored hosted relay for anywhere access plus all free features. Billed yearly at 7.99/month (Save 20%).",
+              "description": "Sponsored hosted relay for anywhere access plus all free features. Billed monthly at 9.99/month.",
               "price": "9.99",
-              "priceCurrency": "USD",
-              "availability": "https://schema.org/InStock"
-            },
-            {
-              "@type": "Offer",
-              "name": "Siegu Family (yearly billing)",
-              "description": "Pro plus a curated family feed across multiple accounts. Billed yearly at 23.99/month (Save 20%).",
-              "price": "23.99",
-              "priceCurrency": "USD",
-              "priceSpecification": {
-                "@type": "UnitPriceSpecification",
-                "price": "23.99",
-                "priceCurrency": "USD",
-                "billingDuration": {
-                  "@type": "QuantitativeValue",
-                  "value": 12,
-                  "unitCode": "MON"
-                },
-                "referenceQuantity": {
-                  "@type": "QuantitativeValue",
-                  "value": 1,
-                  "unitCode": "MON"
-                }
-              },
-              "availability": "https://schema.org/InStock"
-            },
-            {
-              "@type": "Offer",
-              "name": "Siegu Family (monthly billing)",
-              "description": "Pro plus a curated family feed across multiple accounts. Billed yearly at 23.99/month (Save 20%).",
-              "price": "29.99",
               "priceCurrency": "USD",
               "availability": "https://schema.org/InStock"
             }
@@ -253,7 +233,7 @@
             "name": "What platforms are supported?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Siegu runs on Windows, macOS and Linux, with a full web experience for guests."
+              "text": "Siegu runs on Windows, macOS (Apple Silicon), Linux and Android. iOS coming soon; Intel Macs not supported. Guests get the full web experience."
             }
           },
           {
@@ -285,10 +265,8 @@
   <link rel="manifest" href="manifest.webmanifest" />
 
 
-  <!-- Fonts (same typeface as the app) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <!-- Fonts: Outfit is self-hosted in css/styles.css (fonts/Outfit-*.woff2) —
+       no third-party font request on any page. -->
 
   <link rel="stylesheet" href="css/styles.css" />
 
@@ -312,12 +290,12 @@
     <div class="container header-inner">
       <a href="#top" class="brand"><img src="logo.png" alt="siegu" /><span>siegu</span></a>
       <nav class="nav" aria-label="Primary">
-        <a href="index.html#features" data-i18n="nav.features"><span class="nav-icon">🔥</span><span>Features</span></a>
-        <a href="pricing.html" aria-current="page" data-i18n="nav.pricing"><span class="nav-icon">💰</span><span>Pricing</span></a>
-        <a href="faq.html" data-i18n="nav.faq"><span class="nav-icon">❓</span><span>FAQ</span></a>
-        <a href="docs.html" data-i18n="nav.docs"><span class="nav-icon">📚</span><span>Docs</span></a>
-        <a href="download.html" data-i18n="nav.download"><span class="nav-icon">⬇️</span><span>Download</span></a>
-        <a href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="nav.demo"><span class="nav-icon">🖥️</span><span>Live demo</span></a>
+        <a href="index.html#features" data-i18n="nav.features"><span class="nav-icon" aria-hidden="true">🔥</span><span>Features</span></a>
+        <a href="pricing.html" aria-current="page" data-i18n="nav.pricing"><span class="nav-icon" aria-hidden="true">💰</span><span>Pricing</span></a>
+        <a href="faq.html" data-i18n="nav.faq"><span class="nav-icon" aria-hidden="true">❓</span><span>FAQ</span></a>
+        <a href="docs.html" data-i18n="nav.docs"><span class="nav-icon" aria-hidden="true">📚</span><span>Docs</span></a>
+        <a href="download.html" data-i18n="nav.download"><span class="nav-icon" aria-hidden="true">⬇️</span><span>Download</span></a>
+        <a href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="nav.demo"><span class="nav-icon" aria-hidden="true">🖥️</span><span>Live demo</span></a>
       </nav>
       <div class="header-actions">
         <button class="search-trigger" id="searchTrigger" type="button" aria-label="Search (Ctrl+K)" data-i18n-aria="search.trigger_label">
@@ -341,12 +319,12 @@
   <div id="navOverlay" class="nav-overlay" aria-hidden="true">
     <button class="nav-close" type="button" aria-label="Close menu">✕</button>
     <nav class="nav" aria-label="Primary">
-      <a href="index.html#features" data-i18n="nav.features"><span class="nav-icon">🔥</span><span>Features</span></a>
-      <a href="pricing.html" aria-current="page" data-i18n="nav.pricing"><span class="nav-icon">💰</span><span>Pricing</span></a>
-      <a href="faq.html" data-i18n="nav.faq"><span class="nav-icon">❓</span><span>FAQ</span></a>
-      <a href="docs.html" data-i18n="nav.docs"><span class="nav-icon">📚</span><span>Docs</span></a>
-      <a href="download.html" data-i18n="nav.download"><span class="nav-icon">⬇️</span><span>Download</span></a>
-      <a href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="nav.demo"><span class="nav-icon">🖥️</span><span>Live demo</span></a>
+      <a href="index.html#features" data-i18n="nav.features"><span class="nav-icon" aria-hidden="true">🔥</span><span>Features</span></a>
+      <a href="pricing.html" aria-current="page" data-i18n="nav.pricing"><span class="nav-icon" aria-hidden="true">💰</span><span>Pricing</span></a>
+      <a href="faq.html" data-i18n="nav.faq"><span class="nav-icon" aria-hidden="true">❓</span><span>FAQ</span></a>
+      <a href="docs.html" data-i18n="nav.docs"><span class="nav-icon" aria-hidden="true">📚</span><span>Docs</span></a>
+      <a href="download.html" data-i18n="nav.download"><span class="nav-icon" aria-hidden="true">⬇️</span><span>Download</span></a>
+      <a href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="nav.demo"><span class="nav-icon" aria-hidden="true">🖥️</span><span>Live demo</span></a>
     </nav>
   </div>
 
@@ -367,7 +345,7 @@
           <a class="btn btn-ink btn-lg btn-hero-pulse" href="#" data-track="cta_get_started" data-i18n="cta.button">Get siegu free</a>
           <a class="btn btn-ghost btn-lg" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="cta.demo">Try the live demo</a>
         </div>
-        <p class="hero-note">Runs on Windows, macOS, Linux and Android. Fully open source (MIT).</p>
+        <p class="hero-note">Runs on Windows, macOS (Apple Silicon), Linux and Android. iOS coming soon; Intel Macs not supported. Fully open source (MIT).</p>
         <p class="hero-trust">MIT-licensed · <a href="https://github.com/denzyldick/siegu" target="_blank" rel="noopener">View on GitHub</a></p>
       </div>
       <div class="hero-dots" id="carouselDots" aria-label="Hero slides"></div>
@@ -771,22 +749,23 @@
   </footer>
 
   <!-- Download modal: pick your OS -->
-  <div class="dl-overlay" id="downloadModal" aria-hidden="true" role="dialog" aria-label="Download Siegu">
+  <div class="dl-overlay" id="downloadModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Download Siegu">
     <div class="dl-dialog">
       <button class="dl-close" data-dl-close type="button" aria-label="Close">&times;</button>
       <h3 data-i18n="download.title">Get Siegu free</h3>
       <p class="dl-sub" data-i18n="download.desc">Free forever, private, and yours. Pick your platform to download the latest build.</p>
       <div class="dl-grid" id="dlGrid"><!-- filled by main.js --></div>
+      <p class="dl-note" data-i18n="download.intel_note">Intel Macs are not supported — macOS requires Apple Silicon (M1 or later).</p>
       <p class="dl-note" data-i18n="download.note">All downloads check in at zero cost — no account, no cloud.</p>
     </div>
   </div>
 
   <!-- Pro modal: explain + pay -->
-  <div class="dl-overlay" id="proModal" aria-hidden="true" role="dialog" aria-label="Upgrade to Pro">
+  <div class="dl-overlay" id="proModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Upgrade to Pro">
     <div class="dl-dialog">
       <button class="dl-close" data-pro-close type="button" aria-label="Close">&times;</button>
       <h3 data-i18n="pro.title">Upgrade to Pro</h3>
-      <p class="dl-sub" data-i18n="pro.desc">Unlock everything. One price, every device, no subscriptions quirks.</p>
+      <p class="dl-sub" data-i18n="pro.desc">Unlock everything. A flat monthly fee, on every device. Cancel anytime.</p>
       <ul class="pro-benefits" id="proBenefits"><!-- filled by main.js --></ul>
       <div class="pro-pay-row">
         <span class="pro-price" id="proPrice">$9.99<span data-i18n="pro.per_month"> /month</span></span>
@@ -797,7 +776,7 @@
   </div>
 
   <!-- Waitlist modal (Family plan) -->
-  <div class="waitlist-overlay" id="waitlistModal" aria-hidden="true" role="dialog" aria-label="Join waitlist">
+  <div class="waitlist-overlay" id="waitlistModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Join waitlist">
     <div class="waitlist-dialog">
       <button class="waitlist-close" id="waitlistClose" type="button" aria-label="Close">&times;</button>
       <h3 data-i18n="waitlist.title">You're early — and that's a great thing.</h3>

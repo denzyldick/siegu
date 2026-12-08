@@ -57,6 +57,7 @@ function headFor({ title, description, keywords, url, ogTitle, ogDesc, schema, f
   <meta property="og:image" content="${BASE}/social-card.jpg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Siegu — a private, local-first photo library on your device" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${ogTitle || title}" />
   <meta name="twitter:description" content="${ogDesc || description}" />
@@ -64,6 +65,16 @@ function headFor({ title, description, keywords, url, ogTitle, ogDesc, schema, f
 
   <!-- SEO -->
   <link rel="canonical" href="${url}" />
+  <!-- One URL serves all locales (JS i18n); hreflang still signals the languages. -->
+  <link rel="alternate" hreflang="en" href="${url}" />
+  <link rel="alternate" hreflang="nl" href="${url}" />
+  <link rel="alternate" hreflang="fr" href="${url}" />
+  <link rel="alternate" hreflang="es" href="${url}" />
+  <link rel="alternate" hreflang="pap" href="${url}" />
+  <link rel="alternate" hreflang="de" href="${url}" />
+  <link rel="alternate" hreflang="it" href="${url}" />
+  <link rel="alternate" hreflang="pt" href="${url}" />
+  <link rel="alternate" hreflang="x-default" href="${url}" />
   ${feedUrl ? `<link rel="alternate" type="application/atom+xml" title="${title} — Atom feed" href="${feedUrl}" />` : ''}
   <meta name="robots" content="index, follow" />
   <meta name="author" content="Denzyl Dick" />
@@ -85,9 +96,8 @@ function headFor({ title, description, keywords, url, ogTitle, ogDesc, schema, f
   <link rel="apple-touch-icon" href="logo.png" />
   <link rel="manifest" href="manifest.webmanifest" />
 
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <!-- Fonts: Outfit is self-hosted in css/styles.css (fonts/Outfit-*.woff2) —
+       no third-party font request on any page. -->
 
   <link rel="stylesheet" href="css/styles.css" />
 </head>
@@ -200,22 +210,23 @@ const TAIL = `  </main>
   </footer>
 
   <!-- Download modal: pick your OS -->
-  <div class="dl-overlay" id="downloadModal" aria-hidden="true" role="dialog" aria-label="Download Siegu">
+  <div class="dl-overlay" id="downloadModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Download Siegu">
     <div class="dl-dialog">
       <button class="dl-close" data-dl-close type="button" aria-label="Close">&times;</button>
       <h3 data-i18n="download.title">Get Siegu free</h3>
       <p class="dl-sub" data-i18n="download.desc">Free forever, private, and yours. Pick your platform to download the latest build.</p>
       <div class="dl-grid" id="dlGrid"><!-- filled by main.js --></div>
+      <p class="dl-note" data-i18n="download.intel_note">Intel Macs are not supported — macOS requires Apple Silicon (M1 or later).</p>
       <p class="dl-note" data-i18n="download.note">All downloads check in at zero cost — no account, no cloud.</p>
     </div>
   </div>
 
   <!-- Pro modal: explain + pay -->
-  <div class="dl-overlay" id="proModal" aria-hidden="true" role="dialog" aria-label="Upgrade to Pro">
+  <div class="dl-overlay" id="proModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Upgrade to Pro">
     <div class="dl-dialog">
       <button class="dl-close" data-pro-close type="button" aria-label="Close">&times;</button>
       <h3 data-i18n="pro.title">Upgrade to Pro</h3>
-      <p class="dl-sub" data-i18n="pro.desc">Unlock everything. One price, every device, no subscriptions quirks.</p>
+      <p class="dl-sub" data-i18n="pro.desc">Unlock everything. A flat monthly fee, on every device. Cancel anytime.</p>
       <ul class="pro-benefits" id="proBenefits"><!-- filled by main.js --></ul>
       <div class="pro-pay-row">
         <span class="pro-price" id="proPrice">$9.99<span data-i18n="pro.per_month"> /month</span></span>
@@ -226,7 +237,7 @@ const TAIL = `  </main>
   </div>
 
   <!-- Waitlist modal (Family plan) -->
-  <div class="waitlist-overlay" id="waitlistModal" aria-hidden="true" role="dialog" aria-label="Join waitlist">
+  <div class="waitlist-overlay" id="waitlistModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Join waitlist">
     <div class="waitlist-dialog">
       <button class="waitlist-close" id="waitlistClose" type="button" aria-label="Close">&times;</button>
       <h3 data-i18n="waitlist.title">You're early — and that's a great thing.</h3>
@@ -275,6 +286,7 @@ function staticPlanCard(key) {
   const monthly = { free: 0, pro: 9.99, team: 29.99 }[key];
   const disp = key === 'free' ? '0' : (monthly * 0.8).toFixed(2);
   const badge = featured && p.highlight ? `<span class="plan-badge">${escStatic(p.highlight)}</span>` : '';
+  const comingSoon = waitlist && p.coming_soon ? `<p class="coming-soon-badge">${escStatic(p.coming_soon)}</p>` : '';
   const yearly = key !== 'free' && (featured || !waitlist) && p.yearly_badge ? `<p class="yearly-badge">${escStatic(p.yearly_badge)}</p>` : '';
   const feats = (p.features ?? []).map((f) => `<li><span class="check">&#10003;</span><span>${escStatic(f)}</span></li>`).join('');
   return `        <div class="plan ${featured ? 'featured' : ''}">
@@ -282,6 +294,7 @@ function staticPlanCard(key) {
           <p class="plan-name">${escStatic(p.name)}</p>
           <div class="plan-price"><span class="cur">$</span>${escStatic(disp)}</div>
           <p class="period">${escStatic(p.period ?? '')}</p>
+          ${comingSoon}
           ${yearly}
           <p class="tagline">${escStatic(p.tagline ?? '')}</p>
           <ul>${feats}</ul>
@@ -339,7 +352,7 @@ ${STATIC_PLAN_CARDS}
         <div class="price-anchor">
           <div>
             <h2 data-i18n="pricing.anchor_title">Google Photos charges by the gigabyte, and it sees whatever you upload.</h2>
-            <p class="sub" data-i18n="pricing.anchor_body">Siegu is a flat fee for a private, infinite library that lives on your device. Pay once — upgrades included. Your memories aren&rsquo;t training data.</p>
+            <p class="sub" data-i18n="pricing.anchor_body">Siegu is a flat monthly fee for a private, infinite library that lives on your device. A subscription — cancel anytime, upgrades included while you're subscribed. Your memories aren&rsquo;t training data.</p>
           </div>
           <a class="btn btn-ghost btn-lg" href="compare.html" data-i18n="pricing.anchor_cta">See the comparison</a>
         </div>
@@ -376,13 +389,23 @@ const DOWNLOAD_MAIN = `
       <div class="container">
         <p class="eyebrow" data-i18n="download.title">Get Siegu free</p>
         <h1>Download Siegu</h1>
-        <p class="sub" data-i18n="download.desc">Free forever, private, and yours. Pick your platform to download the latest build. Available for Windows, macOS, Linux, and Android.</p>
+        <p class="sub" data-i18n="download.desc">Free forever, private, and yours. Pick your platform to download the latest build. Available for Windows, macOS (Apple Silicon), Linux, and Android. iOS coming soon; Intel Macs not supported.</p>
       </div>
     </section>
 
     <section class="section">
       <div class="container">
         <div class="dl-grid dl-page-grid" id="dlPageGrid"><!-- filled by main.js --></div>
+        <!-- Static fallback: the grid above is JS-injected, so without JS this
+             page showed no platforms at all. These links always work. -->
+        <ul class="dl-fallback">
+          <li>Windows — <a href="https://github.com/denzyldick/siegu/releases/latest">latest release (.exe / .msi)</a></li>
+          <li>macOS (Apple Silicon) — <a href="https://github.com/denzyldick/siegu/releases/latest">latest release (.dmg, arm64)</a></li>
+          <li>Linux — <a href="https://github.com/denzyldick/siegu/releases/latest">latest release (.AppImage)</a></li>
+          <li>Android — <a href="https://github.com/denzyldick/siegu/releases/latest">latest release (.apk)</a></li>
+          <li>iOS — coming soon; join the waitlist from the download dialog.</li>
+        </ul>
+        <p class="dl-page-note" data-i18n="download.intel_note">Intel Macs are not supported — macOS requires Apple Silicon (M1 or later).</p>
         <p class="dl-page-note" data-i18n="download.note">All downloads are free — no account, no cloud.</p>
       </div>
     </section>`;
@@ -453,7 +476,7 @@ const COMPARE_MAIN = `
       <div class="container">
         <div class="narrow">
           <h2>Why people leave Google Photos</h2>
-          <p>Google Photos scans your library, shows you ads, and trains its AI on what you share. Your photos live on Google&rsquo;s servers, and leaving the service means exporting thousands of files you never fully controlled. Siegu flips that: your photos and the AI that organizes them both run on your device.</p>
+          <p>Google Photos stores your library on Google&rsquo;s servers, shows ads in some experiences, and its AI features process your photos in Google&rsquo;s cloud. Leaving the service means exporting thousands of files you never fully controlled. Siegu flips that: your photos and the AI that organizes them both run on your device.</p>
 
           <h2>At a glance</h2>
           <div class="compare-wrap">
@@ -465,7 +488,7 @@ const COMPARE_MAIN = `
                 <tr><td>Where your photos live</td><td>Google servers</td><td>Only on your device</td></tr>
                 <tr><td>Offline search</td><td>Limited</td><td>Full on-device AI search</td></tr>
                 <tr><td>Ads / data mining</td><td>Yes</td><td>Never</td></tr>
-                <tr><td>AI that knows your library</td><td>Trains on your uploads</td><td>Runs locally, privately</td></tr>
+                <tr><td>AI that knows your library</td><td>Runs in Google&rsquo;s cloud</td><td>Runs locally, privately</td></tr>
                 <tr><td>Free storage limit</td><td>15&nbsp;GB (shared)</td><td>Unlimited, your disk</td></tr>
                 <tr><td>Export / lock-in</td><td>Takeout required</td><td>Files stay local</td></tr>
                 <tr><td>Open source</td><td>No</td><td>Yes</td></tr>

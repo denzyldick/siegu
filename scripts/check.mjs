@@ -22,6 +22,10 @@ const DIST = join(ROOT, 'dist');
 
 const REQUIRE_PAYMENT = process.argv.includes('--require-payment');
 const STRIPE_URL_RE = /^https:\/\/(?:buy|checkout)\.stripe\.com\//i;
+// A test-mode Stripe link (buy.stripe.com/test_...) is NOT a real checkout:
+// the old guard only checked the URL shape, so it reported "payment: wired ✓"
+// while a real buyer hit Stripe test mode. Test links must always fail.
+const STRIPE_TEST_RE = /\/test_/i;
 const PLACEHOLDER = /__STRIPE_PRO_PAYMENT_LINK_[A-Z_]+__/;
 
 let failed = false;
@@ -202,8 +206,14 @@ async function main() {
     const yVal = year[1] || '';
     const hasPlaceholder = PLACEHOLDER.test(js);
     const wired = STRIPE_URL_RE.test(mVal) && STRIPE_URL_RE.test(yVal);
+    const isTestMode = STRIPE_TEST_RE.test(mVal) || STRIPE_TEST_RE.test(yVal);
 
-    if (REQUIRE_PAYMENT && (hasPlaceholder || !wired)) {
+    if (isTestMode) {
+      fail('Stripe Payment Links are in TEST mode (/test_) — a real buyer would hit Stripe test checkout, not a live payment');
+      fail(`  monthly=${mVal || '(empty/placeholder)'} yearly=${yVal || '(empty/placeholder)'}`);
+      fail('  Set the LIVE STRIPE_PRO_PAYMENT_LINK_MONTHLY/YEARLY secrets and redeploy; never ship test links.');
+      distStatus = 'TEST MODE ✗';
+    } else if (REQUIRE_PAYMENT && (hasPlaceholder || !wired)) {
       fail('Pay button would be INERT (#) — Stripe Payment Links are not wired into dist/js/main.js');
       fail(`  monthly=${mVal || '(empty/placeholder)'} yearly=${yVal || '(empty/placeholder)'}`);
       distStatus = 'INERT ⚠';

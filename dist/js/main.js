@@ -142,6 +142,7 @@ function renderPricing() {
         <p class="plan-name">${p.name || key}</p>
         <div class="plan-price"><span class="cur">$</span>${priceFor(key, price)}</div>
         <p class="period">${p.period || ''}</p>
+        ${isWaitlist ? `<p class="coming-soon-badge">${p.coming_soon || ''}</p>` : ''}
         ${isYearly && key !== 'free' ? `<p class="yearly-badge">${p.yearly_badge || ''}</p>` : ''}
         <p class="tagline">${p.tagline || ''}</p>
         <ul>${feats.map((f) => `<li><span class="check">✓</span><span>${f}</span></li>`).join('')}</ul>
@@ -268,9 +269,9 @@ function ensureConsentBanner() {
   band.setAttribute('aria-label', 'Cookie consent');
   band.classList.add('consent-banner');
   band.innerHTML = [
-    '<p class="consent-text">Siegu never tracks your photos — not in the app, and on this site we only use privacy-respecting analytics',
-    'if you say yes. We use Google Analytics to count visits and Microsoft Clarity to spot where the page could be more helpful.',
-    'No photo content ever touches them. <a href="privacy.html">Privacy&nbsp;policy</a></p>',
+    '<p class="consent-text">Siegu never tracks your photos — not in the app, and on this site we only load analytics',
+    'if you say yes. Google Analytics counts visits; Microsoft Clarity records anonymized session replays so we can see where the page confuses people.',
+    'No photo content ever touches them, and nothing loads at all if you decline. <a href="privacy.html">Privacy&nbsp;policy</a></p>',
     '<div class="consent-actions">',
     '  <button type="button" class="btn-ghost" data-consent="decline">Decline</button>',
     '  <button type="button" class="btn btn-ink" data-consent="accept">Accept</button>',
@@ -314,8 +315,8 @@ function initConsent() {
    side. A build script (scripts/build-static.mjs) substitutes the real links
    into these placeholders. Monthly and Yearly are separate prices (Yearly is
    ~20% off), so the Pro button hands off to whichever period is selected. */
-const STRIPE_PRO_PAYMENT_LINK_MONTHLY = 'https://buy.stripe.com/test_cNiaEX8HIdZc1e7fLL9MY00';
-const STRIPE_PRO_PAYMENT_LINK_YEARLY = 'https://buy.stripe.com/test_cNieVd3nocV8cWP2YZ9MY01';
+const STRIPE_PRO_PAYMENT_LINK_MONTHLY = '';
+const STRIPE_PRO_PAYMENT_LINK_YEARLY = '';
 // The currently-selected period is read from state.billing by proPaymentLink().
 function proPaymentLink() {
   return state.billing === 'yearly'
@@ -364,7 +365,10 @@ function selectAsset(assets, os, arch) {
     return byName(/\.apk$/);
   }
   if (os === 'macos') {
-    return (isM1 ? byName(/aarch64.*\.dmg$/) : byName(/(amd64|x64).*\.dmg$/)) || byName(/\.dmg$/);
+    // No generic .dmg fallback: Intel Macs are not supported and no Intel
+    // .dmg is ever built, so an Intel visitor must NOT be handed the
+    // Apple Silicon .dmg. No match -> null -> the releases page.
+    return isM1 ? byName(/aarch64.*\.dmg$/) : null;
   }
   return null;
 }
@@ -410,7 +414,8 @@ const PICO = {
 const DL_OPTIONS = [
   { key: 'windows', label: 'Windows', arch: 'x64', icon: PICO.windows, osMatch: /\.exe$|\.msi$/ },
   { key: 'macos', label: 'macOS', arch: 'Apple Silicon', icon: PICO.macos, osMatch: /aarch64.*\.dmg$|arm64.*\.dmg$/ },
-  { key: 'macos-intel', label: 'macOS', arch: 'Intel', icon: PICO.macos, osMatch: /(amd64|x64|intel).*\.dmg$/ },
+  // No Intel macOS option: Intel Macs are not supported (see the note under
+  // the download grid). An Intel visitor is never offered a .dmg at all.
   { key: 'linux', label: 'Linux', arch: 'AppImage', icon: PICO.linux, osMatch: /\.AppImage$/ },
   { key: 'android', label: 'Android', arch: 'APK', icon: PICO.android, osMatch: /\.apk$/ },
   { key: 'web', label: 'Web / iOS', arch: 'coming soon', icon: PICO.web, osMatch: null, soon: true },
@@ -424,16 +429,12 @@ function buildDownloadDialog() {
     let href = '#';
     let soon = opt.soon;
     if (!soon) {
-      const baseOs = opt.key === 'macos-intel' ? 'macos' : opt.key;
-      const archName = baseOs === 'macos'
-        ? (opt.key === 'macos' ? 'aarch64' : 'x86_64')
-        : opt.arch;
-      href = selectAsset(latestAssets, baseOs === 'macos-intel' ? 'macos' : baseOs, archName) || RELEASE_PAGE;
+      const archName = opt.key === 'macos' ? 'aarch64' : opt.arch;
+      href = selectAsset(latestAssets, opt.key, archName) || RELEASE_PAGE;
     }
     const isArm = /arm|aarch64/i.test(navigator.userAgent);
     const isCurrent =
       opt.key === curOs ||
-      (opt.key === 'macos-intel' && curOs === 'macos' && !isArm) ||
       (opt.key === 'macos' && curOs === 'macos' && isArm);
     const track = soon
       ? 'data-track="download_soon"'
@@ -467,7 +468,7 @@ function highlightDl(modal, key) {
 const PRO_BENEFITS = [
   'Unlimited photos and albums',
   'Advanced on-device AI search',
-  'Private sharing for the whole family',
+  'Sync & share over the internet — even on mobile data',
   'Priority support and early features',
 ];
 
@@ -484,7 +485,8 @@ function buildProDialog() {
       .join('');
   }
   const price = document.getElementById('proPrice');
-  if (price) price.innerHTML = `$${proPriceFor()}<small> ${state.billing === 'yearly' ? '/year' : '/month'}</small>`;
+  // $7.99 is the monthly price *billed yearly* (~$95.88/year), never $7.99/year.
+  if (price) price.innerHTML = `$${proPriceFor()}<small>${state.billing === 'yearly' ? t('pro.per_month_yearly') : t('pro.per_month')}</small>`;
   const pay = document.getElementById('proPayBtn');
   if (pay) pay.setAttribute('href', STRIPE_PAYMENT_RE.test(proPaymentLink()) ? proPaymentLink() : '#');
 }
@@ -874,6 +876,33 @@ function initCmdPalette() {
   });
 }
 
+/* ---------- Modal focus management ----------
+   Download / Pro / Waitlist dialogs: keep Tab inside the open dialog and
+   return focus to whatever opened it. Esc already closes them. */
+let modalLastFocused = null;
+function modalFocusables(overlay) {
+  return [...overlay.querySelectorAll('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter((el) => !el.disabled && el.offsetParent !== null);
+}
+function trapTab(e) {
+  if (e.key !== 'Tab') return;
+  const open = document.querySelector('.dl-overlay.open, .waitlist-overlay.open');
+  if (!open) return;
+  const els = modalFocusables(open);
+  if (!els.length) return;
+  const first = els[0], last = els[els.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+}
+function modalOpened(overlay, focusEl) {
+  modalLastFocused = document.activeElement;
+  if (focusEl) setTimeout(() => focusEl.focus(), 30);
+}
+function modalClosed() {
+  if (modalLastFocused && document.contains(modalLastFocused)) modalLastFocused.focus();
+  modalLastFocused = null;
+}
+
 /* ---------- Boot ---------- */
 async function boot() {
   // The command palette must work no matter what happens below: initialize it
@@ -933,12 +962,14 @@ async function boot() {
     overlay.setAttribute('aria-hidden', 'false');
     overlay.classList.add('open');
     document.body.style.overflow = 'hidden';
+    modalOpened(overlay, overlay.querySelector('.dl-close'));
   }
   function closeDl(overlay) {
     if (!overlay) return;
     overlay.setAttribute('aria-hidden', 'true');
     overlay.classList.remove('open');
     document.body.style.overflow = '';
+    modalClosed();
   }
   document.addEventListener('click', (e) => {
     const dlTrig = e.target.closest('[data-action="open-download"]');
@@ -951,6 +982,7 @@ async function boot() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { closeDl(dlModal); closeDl(proModal); }
   });
+  document.addEventListener('keydown', trapTab);
 
   /* Waitlist modal (Family plan) */
   const modal = document.getElementById('waitlistModal');
@@ -960,13 +992,14 @@ async function boot() {
     modal.setAttribute('aria-hidden', 'false');
     modal.classList.add('open');
     document.body.style.overflow = 'hidden';
-    modal.querySelector('input[type="email"]')?.focus();
+    modalOpened(modal, modal.querySelector('input[type="email"]'));
   }
   function closeModal() {
     if (!modal) return;
     modal.setAttribute('aria-hidden', 'true');
     modal.classList.remove('open');
     document.body.style.overflow = '';
+    modalClosed();
   }
   document.addEventListener('click', (e) => {
     const trig = e.target.closest('[data-action="open-waitlist"]');
@@ -1087,14 +1120,19 @@ function initReveal() {
   // Pricing cards: pop up
   observePlans();
 
-  // Section ripple: tag heading blocks + containers, cascade via CSS nth-child
+  // Section ripple: tag heading blocks + containers, cascade via CSS nth-child.
+  // Elements taller than most of the viewport can never reach the 12%
+  // intersection threshold, so observing them would leave whole-page wrappers
+  // (e.g. the docs body) stuck at opacity 0 after their stagger delay.
+  const maxRevealHeight = (window.innerHeight || 800) * 0.8;
   document.querySelectorAll('.section, .cta-band, .page-hero').forEach((sec) => {
     const blocks = sec.querySelectorAll('.section-eyebrow, .section-title, .section-sub, .narrow, .pricing-head, .price-anchor, .pricing-note, .point');
     blocks.forEach((el, i) => {
+      if (el.getBoundingClientRect().height > maxRevealHeight) return;
       el.classList.add('sr-elem');
       el.style.setProperty('--d', `${i * 110}ms`);
+      revealIO.observe(el);
     });
-    blocks.forEach((el) => revealIO.observe(el));
   });
 }
 

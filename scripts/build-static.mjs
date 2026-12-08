@@ -47,7 +47,13 @@ const yearly = process.env.STRIPE_PRO_PAYMENT_LINK_YEARLY || '';
 if (STRICT) {
   if (!STRIPE_URL_RE.test(monthly)) bail('STRIPE_PRO_PAYMENT_LINK_MONTHLY is missing or not a buy.stripe.com URL.');
   if (!STRIPE_URL_RE.test(yearly)) bail('STRIPE_PRO_PAYMENT_LINK_YEARLY is missing or not a buy.stripe.com URL.');
+  // A test-mode link passes the URL-shape check but is not a live checkout.
+  if (/\/test_/i.test(monthly)) bail('STRIPE_PRO_PAYMENT_LINK_MONTHLY is a TEST-mode link (/test_) — set the live link.');
+  if (/\/test_/i.test(yearly)) bail('STRIPE_PRO_PAYMENT_LINK_YEARLY is a TEST-mode link (/test_) — set the live link.');
 } else if (monthly || yearly) {
+  if (/\/test_/i.test(monthly) || /\/test_/i.test(yearly)) {
+    console.warn('[build-static] WARNING: Stripe links are TEST-mode (/test_) — the Pay button would open Stripe test checkout, not a live payment.');
+  }
   // Even in dev, warn about a half-wired setup so it can't surprise you.
   if (!STRIPE_URL_RE.test(monthly) || !STRIPE_URL_RE.test(yearly)) {
     console.warn('[build-static] WARNING: Stripe links are not fully configured — Pay button will be inert.');

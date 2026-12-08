@@ -127,7 +127,7 @@
     },
     "pro": {
       "name": "Pro",
-      "price": "$5",
+      "price": "$9.99",
       "period": "per month",
       "tagline": "Everywhere, on any network.",
       "highlight": "Most popular",
@@ -144,7 +144,7 @@
     "note": "Prices in USD. No extra fees for more photos.",
     "team": {
       "name": "Family",
-      "price": "$9",
+      "price": "$29.99",
       "period": "per month",
       "tagline": "Share one library together.",
       "features": [
@@ -154,7 +154,8 @@
         "Share securely, anywhere",
         "Always in sync"
       ],
-      "cta": "Choose Family"
+      "cta": "Join waitlist",
+      "coming_soon": "Coming soon — join waitlist"
     }
   },
   "faq": {
@@ -183,7 +184,7 @@
       },
       {
         "q": "What platforms are supported?",
-        "a": "Siegu runs on Windows, macOS and Linux, with a full web experience for guests."
+        "a": "Siegu runs on Windows, macOS (Apple Silicon), Linux and Android. iOS coming soon; Intel Macs not supported. Guests get the full web experience."
       },
       {
         "q": "Can I import from Google Photos or iCloud?",
@@ -247,22 +248,24 @@
   "download": {
     "title": "Get Siegu free",
     "desc": "Free forever, private, and yours. Pick your platform to download the latest build.",
-    "note": "All downloads are free — no account, no cloud."
+    "note": "All downloads are free — no account, no cloud.",
+    "intel_note": "Intel Macs are not supported — macOS requires Apple Silicon (M1 or later)."
   },
   "pro": {
     "title": "Upgrade to Pro",
-    "desc": "Unlock everything. One price, on every device, no surprises.",
+    "desc": "Unlock everything. A flat monthly fee, on every device. Cancel anytime.",
     "per_month": " /month",
     "per_year": " /year",
     "pay": "Pay with card",
-    "note": "Secure checkout by Stripe."
+    "note": "Secure checkout by Stripe.",
+    "per_month_yearly": " /month, billed yearly"
   },
   "connect": {
     "title": "Siegu Connect",
     "subtitle": "Private sync and sharing for you and your family"
   },
   "pricing.anchor_title": "Google Photos charges by the gigabyte, and it sees whatever you upload.",
-  "pricing.anchor_body": "Siegu is a flat fee for a private, infinite library that lives on your device. Pay once — upgrades included. Your memories aren't training data.",
+  "pricing.anchor_body": "Siegu is a flat monthly fee for a private, infinite library that lives on your device. A subscription — cancel anytime, upgrades included while you're subscribed. Your memories aren't training data.",
   "pricing.anchor_cta": "See the comparison",
   "pricing.sticky": "Save 20% with the annual plan."
 }

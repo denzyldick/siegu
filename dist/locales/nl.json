@@ -127,7 +127,7 @@
     },
     "pro": {
       "name": "Pro",
-      "price": "$5",
+      "price": "$9.99",
       "period": "per maand",
       "tagline": "Overal, op elk netwerk.",
       "highlight": "Meest populair",
@@ -144,7 +144,7 @@
     "note": "Prijzen in USD. Annuleer wanneer je wilt. Geen extra kosten voor meer foto's.",
     "team": {
       "name": "Familie",
-      "price": "$9",
+      "price": "$29.99",
       "period": "per maand",
       "tagline": "Deel één bibliotheek samen.",
       "features": [
@@ -154,7 +154,8 @@
         "Veilig delen, overal",
         "Altijd gesynchroniseerd"
       ],
-      "cta": "Kies Familie"
+      "cta": "Wachtlijst",
+      "coming_soon": "Binnenkort — meld je aan voor de wachtlijst"
     }
   },
   "faq": {
@@ -183,7 +184,7 @@
       },
       {
         "q": "Welke platformen worden ondersteund?",
-        "a": "Siegu draait op Windows, macOS en Linux, met een volledige webervaring voor gasten."
+        "a": "Siegu draait op Windows, macOS (Apple Silicon), Linux en Android. iOS komt binnenkort; Intel-Macs worden niet ondersteund. Gasten krijgen de volledige webervaring."
       },
       {
         "q": "Kan ik importeren vanuit Google Foto's of iCloud?",
@@ -247,22 +248,24 @@
   "download": {
     "title": "Download Siegu gratis",
     "desc": "Gratis voor altijd, privé en van jou. Kies je platform om de nieuwste versie te downloaden.",
-    "note": "Alle downloads zijn gratis — geen account, geen cloud."
+    "note": "Alle downloads zijn gratis — geen account, geen cloud.",
+    "intel_note": "Intel-Macs worden niet ondersteund — macOS vereist Apple Silicon (M1 of nieuwer)."
   },
   "pro": {
     "title": "Upgrade naar Pro",
-    "desc": "Ontgrendel alles. Eén prijs, op elk apparaat, zonder verrassingen.",
+    "desc": "Ontgrendel alles. Een vast maandbedrag, op elk apparaat. Opzegbaar wanneer je wilt.",
     "per_month": " /maand",
     "per_year": " /jaar",
     "pay": "Betaal met kaart",
-    "note": "Veilige checkout door Stripe. Annuleer op elk moment."
+    "note": "Veilige checkout door Stripe. Annuleer op elk moment.",
+    "per_month_yearly": " /maand, jaarlijks gefactureerd"
   },
   "connect": {
     "title": "Siegu Connect",
     "subtitle": "Private sync and sharing for you and your family"
   },
   "pricing.anchor_title": "Google Photos charges by the gigabyte, and it sees whatever you upload.",
-  "pricing.anchor_body": "Siegu is a flat fee for a private, infinite library that lives on your device. Pay once — upgrades included. Your memories aren't training data.",
+  "pricing.anchor_body": "Siegu is een vast maandbedrag voor een private, oneindige bibliotheek op je eigen apparaat. Een abonnement — opzegbaar wanneer je wilt, upgrades inbegrepen zolang je geabonneerd bent. Je herinneringen zijn geen trainingsdata.",
   "pricing.anchor_cta": "See the comparison",
   "pricing.sticky": "Save 20% with the annual plan."
 }
