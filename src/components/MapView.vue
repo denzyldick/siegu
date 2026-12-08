@@ -136,20 +136,24 @@ let clusterGroup: L.MarkerClusterGroup | null = null;
 let mapClickHandler: ((e: L.LeafletMouseEvent) => void) | null = null;
 
 function resolveThemeColor(varName: string): string {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
-  if (!raw) return '#3b82f6';
+  // Theme variables live on the Vuetify application root, not on <html> —
+  // reading them from documentElement returns '' and the old fallback made
+  // cluster text blue, and in dark mode white-on-white (invisible counts).
+  const root = document.querySelector('.v-application') ?? document.documentElement;
+  const raw = getComputedStyle(root).getPropertyValue(varName).trim();
+  if (!raw) return '#000000';
   if (raw.startsWith('#')) return raw;
   const m = raw.match(/[\d.]+/g);
   if (m && m.length >= 3) return `rgb(${m[0]}, ${m[1]}, ${m[2]})`;
-  return '#3b82f6';
+  return '#000000';
 }
 
 function themeTextColor(): string {
   const bg = resolveThemeColor('--v-theme-info');
   const m = bg.match(/[\d.]+/g);
-  if (!m || m.length < 3) return '#fff';
+  if (!m || m.length < 3) return '#ffffff';
   const lum = (0.299 * +m[0] + 0.587 * +m[1] + 0.114 * +m[2]) / 255;
-  return lum > 0.6 ? '#1a1a2e' : '#ffffff';
+  return lum > 0.6 ? '#000000' : '#ffffff';
 }
 
 function makeDotIcon(): L.DivIcon {
