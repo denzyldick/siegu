@@ -341,7 +341,12 @@ fn generate_thumbnails(config_path: &Path, photos: &[siegu_core::Photo]) -> usiz
             {
                 return;
             }
-            let db = Database::new(&path);
+            // Fallible open: if the library cannot be opened, this photo
+            // simply gets no recorded thumbnail instead of panicking the
+            // rayon worker thread.
+            let Ok(db) = Database::open(&path) else {
+                return;
+            };
             if db.has_thumbnail(&photo.id) {
                 return;
             }
