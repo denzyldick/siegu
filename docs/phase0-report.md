@@ -3,6 +3,17 @@
 Tracking issue: #80. Phase 0 umbrella: #56. Owner of every decision and risk
 below: @denzyldick (epic owner). Last updated: 2026-11-28.
 
+> **Update, 2026-12-08 — Vue first, GPUI is a test port only:** The Vue 3 /
+> Tauri version is the first and primary version of Siegu (v1). The GPUI +
+> Ely port was a test port only. There is no GPUI cutover planned. The
+> desktop GO in the table below was a feasibility GO for the spike, not a
+> decision to replace Vue. Phases 2–7 of epic #80 (GPUI desktop parity,
+> web, iOS, Android Compose, cutover) are on hold. Phase 1 work that serves
+> the Vue client — `siegu-runtime` extraction, typed services, fallible
+> `Database::open()` — continues. Desktop ships Vue on Tauri 3 with the
+> bundled Chromium (CEF) runtime, chosen over WebKit (WebKitGTK removed
+> 2026-12-07).
+
 ## Decision summary
 
 | Platform | Decision | Basis |
@@ -18,6 +29,8 @@ extraction, move scan/watcher/sync bridges into it (#74–#77, #79), and keep th
 Vue/Tauri client shipping. Do **not** start web/iOS/Android port phases (#60–#62)
 until their spikes pass. This is a scoped approval, not a blanket go for the
 whole rewrite.
+**Update 2026-12-08:** that scoped approval no longer extends to GPUI desktop
+parity (#58–#59) or cutover (#63). Those phases are on hold, with Vue as v1.
 
 ## Evidence
 
@@ -129,3 +142,6 @@ shipping.
    to `docs/performance.md`.
 3. Only reopen cross-platform phases after #66/#81, #70, #67 and #68 each
    record their own evidence and this report is updated.
+4. **Update 2026-12-08:** GPUI phases #58–#63 are on hold regardless of
+   spike evidence, until/unless the Vue-first decision is revisited. Do not
+   treat a passing GPUI spike as approval to start parity or cutover work.

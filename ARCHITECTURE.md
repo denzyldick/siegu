@@ -2,12 +2,17 @@
 
 Siegu is a cross-platform, privacy-first media library with local AI indexing and peer-to-peer synchronization. All ML runs on-device; no cloud or telemetry.
 
+> **Decision, 2026-12-08 — Vue first:** The Vue 3 / Tauri version is the
+> first and primary version of Siegu (v1). The GPUI + Ely port was a test
+> port only, not the cutover path. Desktop ships the Vue client on Tauri 3
+> with the bundled Chromium (CEF) runtime, chosen over WebKit.
+
 ## Quick Overview
 
 | Layer          | Technology                         |
 | -------------- | ---------------------------------- |
-| Frontend       | Vue 3, Vuetify 3, Vite, TypeScript |
-| Desktop Shell  | Tauri v2 (Rust)                    |
+| Frontend       | Vue 3, Vuetify 3, Vite, TypeScript — the primary (v1) client |
+| Desktop Shell  | Tauri v3 with the embedded Chromium (CEF) runtime |
 | Mobile Shell   | Tauri Android (Kotlin + WebView)   |
 | Core Library   | Rust (siegu-core)                  |
 | Database       | SQLite via rusqlite                |
@@ -27,11 +32,13 @@ siegu-web     ──→ gpui + Ely
 
 `siegu-core` has zero Tauri dependency and can be used standalone (CLI).
 
-`siegu-ui` is the shared GPUI + Ely component layer. It is the only crate that
-names the pinned `gpui`/`gpui_platform`/`ely-gpui-component` versions; consumers
-(`siegu-desktop`, and later `siegu-web`) use its re-exports so the versions live
-in one place. `siegu-desktop` is the native GPUI spike; `siegu-web` is the WASM
-spike.
+`siegu-ui` is the GPUI + Ely component layer for the test port only. It is
+the only crate that names the pinned `gpui`/`gpui_platform`/
+`ely-gpui-component` versions; consumers (`siegu-desktop`, and later
+`siegu-web`) use its re-exports so the versions live in one place.
+`siegu-desktop` is the native GPUI test spike; `siegu-web` is the WASM test
+spike. Neither is a release path — see the Vue-first decision above and
+epic #80.
 
 ## Detailed Documentation
 

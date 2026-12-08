@@ -1,5 +1,16 @@
 # Architecture
 
+> **Decision, 2026-12-08 — Vue first:** The Vue 3 / Tauri version is the
+> first and primary version of Siegu (v1). The GPUI + Ely port was a test
+> port only, not the cutover path. There is no GPUI cutover planned: Phases
+> 2–7 of epic #80 (GPUI desktop parity, web, iOS, Android Compose, cutover)
+> are on hold. Desktop ships the Vue client on Tauri 3 with the bundled
+> Chromium (CEF) runtime, which was chosen over WebKit — WebKitGTK was
+> removed from the desktop build on 2026-12-07. `siegu-desktop` and
+> `siegu-web` remain test spikes only, and `siegu-runtime` extraction
+> continues because it serves the Vue client too (typed services,
+> fallible database open, shared lifecycle).
+
 ## The shape of the system
 
 Siegu has **one source of truth and several peers.** `siegu-core` (Rust) owns the
@@ -57,15 +68,16 @@ siegu-web     ──→ gpui + Ely
 
 `siegu-runtime` is the UI-agnostic seam above `siegu-core`: it owns the Tokio
 executor, config path, database factory, ML worker and shutdown coordinator and
-publishes typed `RuntimeEvent`s. It has no Tauri dependency, so the GPUI and
-Tauri shells can share one lifecycle. See
+publishes typed `RuntimeEvent`s. It has no Tauri dependency, so the Vue/Tauri
+shell (the primary client) and the GPUI test spike can share one lifecycle. See
 [`crates/siegu-runtime/README.md`](../crates/siegu-runtime/README.md).
 
-`siegu-ui` is the shared GPUI + Ely component layer (`SieguAppShell`, `PhotoGrid`,
-`PhotoCard`, sidebar nav). It is the only crate that names the pinned
-`gpui`/`gpui_platform`/`ely-gpui-component` versions; consumers use its
-re-exports. `siegu-desktop` is the native GPUI spike (enable its `desktop` feature
-for the Linux Wayland/X11 backends); `siegu-web` is the WASM spike.
+`siegu-ui` is the GPUI + Ely component layer for the test port only
+(`SieguAppShell`, `PhotoGrid`, `PhotoCard`, sidebar nav). It is the only crate
+that names the pinned `gpui`/`gpui_platform`/`ely-gpui-component` versions;
+consumers use its re-exports. `siegu-desktop` is the native GPUI test spike
+(enable its `desktop` feature for the Linux Wayland/X11 backends);
+`siegu-web` is the WASM test spike. Neither is a release path.
 
 ## The RPC facade
 
@@ -178,10 +190,10 @@ siegu/
 │       ├── photo_card.rs         # PhotoCard (thumbnail, title, date)
 │       └── info_card.rs          # InfoCard for people/places/albums/settings
 │
-├── crates/siegu-desktop/         # Native GPUI + Ely desktop spike
+├── crates/siegu-desktop/         # Native GPUI + Ely desktop test spike only
 │   └── src/main.rs               # section switching + reads the local library
 │
-├── crates/siegu-web/             # GPUI + Ely WASM web spike (CI: gpui.yml)
+├── crates/siegu-web/             # GPUI + Ely WASM web test spike only (CI: gpui.yml)
 │   └── src/main.rs
 │
 ├── src-tauri/                    # Tauri desktop/mobile shell

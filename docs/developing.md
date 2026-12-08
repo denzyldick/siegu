@@ -119,6 +119,10 @@ cargo fmt --all -- --check
 
 ## GPUI + Ely version policy
 
+> **Vue first (2026-12-08):** GPUI + Ely is a test port only, not the
+> release path. Keep the pin below maintained for the spike, but do not
+> expand GPUI work into parity or cutover phases (#58–#63, on hold).
+
 The GPUI stack is pinned in the workspace manifest and moves as one unit:
 
 - `gpui-pre = "=0.3.11"` (imported as `gpui`)
@@ -160,6 +164,9 @@ cargo check -p siegu-ui --locked
 ```
 
 ## GPUI desktop spike
+
+> Test port only — see the Vue-first decision in
+> [architecture.md](architecture.md). This spike is not a release path.
 
 `crates/siegu-desktop` is the smoke test for the GPUI + Ely stack. It
 builds on the shared `siegu-ui` component layer (`SieguAppShell`, `PhotoGrid`,
