@@ -125,7 +125,12 @@ async fn bridge_to_signal(
 /// to read. Mirrors the media-server roots in `src-tauri/src/transport.rs`: only
 /// scanned library directories are reachable, never the whole filesystem.
 fn allowed_roots(config_path: &str) -> Vec<PathBuf> {
-    let db = Database::new(config_path);
+    // Fallible open, fail-closed: if the library cannot be opened there
+    // are no allowed roots, so nothing is served instead of crashing the
+    // web host.
+    let Ok(db) = Database::open(config_path) else {
+        return Vec::new();
+    };
     db.list_directories()
         .into_iter()
         .map(PathBuf::from)
@@ -153,7 +158,7 @@ fn path_within_roots(roots: &[PathBuf], candidate: &Path) -> bool {
 
 /// Map a photo id to a servable, root-scoped absolute file path (or None).
 fn photo_path(config_path: &str, id: &str) -> Option<PathBuf> {
-    let db = Database::new(config_path);
+    let db = Database::open(config_path).ok()?;
     let location = db.get_photo_location(id)?;
     let p = PathBuf::from(location);
     let roots = allowed_roots(config_path);
@@ -352,9 +357,12 @@ async fn serve_static(
                     return denied_response();
                 }
                 // Prefer the DB-cached thumbnail; else generate from the file.
+                // If the library cannot be opened, fall through to generating
+                // from the file instead of crashing the request handler.
                 let bytes = {
-                    let db = Database::new(&config);
-                    let cached = db.get_photo_thumbnail_bytes(&id);
+                    let cached = Database::open(&config)
+                        .ok()
+                        .and_then(|db| db.get_photo_thumbnail_bytes(&id));
                     if let Some(b) = cached.filter(|b| !b.is_empty()) {
                         Some(b)
                     } else {
