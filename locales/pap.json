@@ -249,7 +249,10 @@
     "title": "Deskarga Siegu gratis",
     "desc": "Gratis pa semper, privá i di bo. Skohe bo platform pa deskarga e vershon mas nobo.",
     "note": "Tur deskarga ta gratis — sin cuenta, sin cloud.",
-    "intel_note": "Intel Mac no ta soportá — macOS ta rekerí Apple Silicon (M1 òf mas nobo)."
+    "intel_note": "Intel Mac no ta soportá — macOS ta rekerí Apple Silicon (M1 òf mas nobo).",
+    "pro_title": "Mas ku Pro",
+    "pro_text": "Sinkronisá pafó di bo Wi-Fi, kompartí un persona live i desbloqueá tur kos riba tur aparato. Pro ta $7,99 pa luna, fakturá anualmente.",
+    "pro_cta": "Wak Pro"
   },
   "pro": {
     "title": "Upgrade pa Pro",

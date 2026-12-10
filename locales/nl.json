@@ -249,7 +249,10 @@
     "title": "Download Siegu gratis",
     "desc": "Gratis voor altijd, privé en van jou. Kies je platform om de nieuwste versie te downloaden.",
     "note": "Alle downloads zijn gratis — geen account, geen cloud.",
-    "intel_note": "Intel-Macs worden niet ondersteund — macOS vereist Apple Silicon (M1 of nieuwer)."
+    "intel_note": "Intel-Macs worden niet ondersteund — macOS vereist Apple Silicon (M1 of nieuwer).",
+    "pro_title": "Haal meer uit Pro",
+    "pro_text": "Synchroniseer buiten je wifi, deel een persoon live en ontgrendel alles op elk apparaat. Pro kost $7,99 per maand, jaarlijks gefactureerd.",
+    "pro_cta": "Bekijk Pro"
   },
   "pro": {
     "title": "Upgrade naar Pro",

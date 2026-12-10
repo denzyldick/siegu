@@ -685,6 +685,11 @@ img { max-width: 100%; display: block; }
 .dl-opt .dl-soon { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); }
 .dl-note { font-size: 12.5px !important; color: var(--text-3) !important; margin-top: 18px !important; }
 
+/* Pro upsell inside the download dialog: visible, never blocking. */
+.dl-pro-upsell { margin-top: 22px; border-top: 1px solid var(--border); padding-top: 20px; }
+.dl-pro-upsell p { font-size: .92rem; color: var(--text-2); line-height: 1.55; margin: 0 auto 14px; max-width: 420px; }
+.dl-pro-upsell strong { color: var(--text); }
+
 /* Pro modal */
 .pro-benefits { list-style: none; margin: 0 auto 26px; padding: 0; max-width: 380px; text-align: left; }
 .pro-benefits li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; font-size: 14.5px; color: var(--text-2); }
