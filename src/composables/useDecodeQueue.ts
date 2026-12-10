@@ -52,19 +52,14 @@ function scheduleHoldReclaim(): void {
     holdReclaimTimer = null;
     const now = Date.now();
     let reclaimed = 0;
-    while (
-      slotStartedAt.length > 0 &&
-      now - slotStartedAt[0] > HOLD_TIMEOUT_MS
-    ) {
+    while (slotStartedAt.length > 0 && now - slotStartedAt[0] > HOLD_TIMEOUT_MS) {
       slotStartedAt.shift();
       running--;
       reclaimed++;
     }
     if (running < 0) running = 0;
     if (reclaimed > 0) {
-      console.debug(
-        `[useDecodeQueue] reclaimed ${reclaimed} hung decode slot(s)`,
-      );
+      console.debug(`[useDecodeQueue] reclaimed ${reclaimed} hung decode slot(s)`);
     }
     tryGrantNext();
   }, 1000);
@@ -105,11 +100,14 @@ export function acquireDecodeSlot(): Promise<boolean> {
     // Queue the request with a deadline. If no slot is granted in time,
     // resolve false so the card renders its placeholder instead of hanging.
     const deadline = now + ACQUIRE_TIMEOUT_MS;
-    const timer = setTimeout(() => {
-      const idx = queue.findIndex((q) => q.timer === timer);
-      if (idx !== -1) queue.splice(idx, 1);
-      resolve(false);
-    }, Math.max(0, deadline - now));
+    const timer = setTimeout(
+      () => {
+        const idx = queue.findIndex((q) => q.timer === timer);
+        if (idx !== -1) queue.splice(idx, 1);
+        resolve(false);
+      },
+      Math.max(0, deadline - now),
+    );
     queue.push({ resolve, queuedAt: now, timer });
     tryGrantNext();
   });
