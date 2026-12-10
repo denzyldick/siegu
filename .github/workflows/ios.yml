@@ -1,12 +1,9 @@
 name: iOS
 
+# Temporarily disabled (2026-12-11): GitHub is not acquiring macOS runners,
+# so this workflow cannot run. Re-enable by restoring the push/pull_request
+# triggers below.
 on:
-  push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:

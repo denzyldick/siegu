@@ -114,9 +114,13 @@ jobs:
           # ── Wait for the CI workflows for the commit being released ─────
           # The release should only ship after every supported platform has
           # passed its own CI on exactly this commit.
+          # NOTE (2026-12-11): macOS and iOS are temporarily out — GitHub is
+          # not acquiring macOS runners, so those workflows cannot run.
+          # Re-enable by adding them back to this list (and restoring the
+          # macOS desktop build and iOS gate jobs below).
           FAILED=0
           TIMEOUT=$((60 * 95))
-          for wf in Ubuntu Windows macOS Android iOS; do
+          for wf in Ubuntu Windows Android; do
             FILE="${wf,,}.yml"
             echo "--- Waiting for $wf CI on $HEAD_SHA ---"
             CONCLUSION=""
@@ -175,7 +179,9 @@ jobs:
             echo "short_sha=$SHORT_SHA"
           } >> "$GITHUB_OUTPUT"
 
-  # ── Desktop installers (macOS, Ubuntu, Windows) ────────────────────────
+  # ── Desktop installers (Ubuntu, Windows) ────────────────────────────
+  # NOTE (2026-12-11): macOS is temporarily out of the matrix — GitHub is
+  # not acquiring macOS runners. Re-enable by adding macos-latest back.
   desktop:
     needs: [ci-gate]
     if: needs.ci-gate.outputs.should_release == 'true'
@@ -184,7 +190,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [macos-latest, ubuntu-24.04, windows-latest]
+        platform: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.platform }}
     env:
       ORT_STRATEGY: download
@@ -475,54 +481,6 @@ jobs:
         # a duplicate release object.
         run: gh release upload "${{ needs.ci-gate.outputs.tag_name }}" src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk --clobber
 
-  # ── iOS (real gate: the app must BUILD; no signed artifact is attached) ─
-  # ios.yml already runs the core test suite on a simulator against this
-  # commit, so this job only needs to prove the iOS app itself compiles and
-  # bundles. Building for the simulator requires no Apple developer account
-  # or signing identity, but it WILL fail the workflow if the iOS target
-  # regresses. No artifact is uploaded — shipping an .ipa needs App Store
-  # credentials that are out of scope for the automated release.
-  ios:
-    needs: [ci-gate]
-    if: needs.ci-gate.outputs.should_release == 'true'
-    permissions:
-      contents: read
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: ./.github/actions/setup
-        with:
-          rust-targets: aarch64-apple-ios, x86_64-apple-ios, aarch64-apple-ios-sim
-          workspaces: crates,src-tauri
-          cache-key-suffix: release-ios
-
-      - run: bun install
-
-      # Xcode exports SDKROOT=iphonesimulator to the script phase. ffmpeg's
-      # build compiles host helper programs with the default `cc`, and clang
-      # inherits SDKROOT, emitting simulator binaries that cannot run on the
-      # runner (dyld: "DYLD_ROOT_PATH not set"). Strip it for `make` so the
-      # helpers stay native; the target build gets --sysroot/--target from
-      # ffmpeg-sys-next explicitly.
-      - name: Patch ffmpeg-sys-next host tools for the iOS simulator
-        run: |
-          cargo fetch --manifest-path src-tauri/Cargo.toml
-          BUILD_RS=$(find ~/.cargo/registry/src -path "*/ffmpeg-sys-next-*/build.rs" -print -quit 2>/dev/null || true)
-          if [ -z "$BUILD_RS" ]; then
-            echo "ffmpeg-sys-next build.rs not found, skipping patch"
-            exit 0
-          fi
-          echo "Patching $BUILD_RS"
-          python3 scripts/patch-ffmpeg-ios-sim.py "$BUILD_RS"
-
-      # The Xcode project scaffold (src-tauri/gen/apple) is not tracked in
-      # the repo, only the Android one is — regenerate it here so the build
-      # below proves the full iOS app (not just cargo check) compiles and
-      # bundles. This is intentionally NOT guarded with `|| echo "skipped"`
-      # anymore: a broken iOS build must fail the release.
-      - name: Initialize iOS project scaffold
-        run: npm run tauri ios init
-
-      - name: Build iOS app for simulator (real gate)
-        run: npm run tauri ios build -- --debug --target aarch64-sim
+  # NOTE (2026-12-11): the iOS simulator gate job was temporarily removed —
+  # GitHub is not acquiring macOS runners. Restore it from git history
+  # (it was the `ios:` job at the end of this file) when Apple CI is back.
