@@ -43,8 +43,20 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://denzyldick.github.io/siegu/guide-apple-photos.html</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://denzyldick.github.io/siegu/compare.html</loc>
     <lastmod>2026-09-09</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://denzyldick.github.io/siegu/compare-immich.html</loc>
+    <lastmod>2026-12-10</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>

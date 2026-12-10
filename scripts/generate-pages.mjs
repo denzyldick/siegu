@@ -187,6 +187,8 @@ const TAIL = `  </main>
           <a href="download.html" data-track="cta_get_started" data-i18n="footer.resources_links.download">Download</a>
           <a href="compare.html" data-i18n="footer.resources_links.compare">vs Google Photos</a>
           <a href="guide-google-photos.html">Import from Google Photos</a>
+          <a href="compare-immich.html" data-i18n="footer.resources_links.compare_immich">vs Immich</a>
+          <a href="guide-apple-photos.html" data-i18n="footer.resources_links.guide_apple_photos">Import from Apple Photos</a>
           <a href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="footer.resources_links.demo">Live demo</a>
           <a href="video.html" data-track="video_viewed" data-i18n="footer.resources_links.video">Watch the trailer</a>
         </div>
@@ -507,7 +509,7 @@ const COMPARE_MAIN = `
             <li><strong>Yours to keep.</strong> The app is open source and your library never leaves your drive. There is no service to cancel.</li>
           </ul>
 
-          <p>Curious? <a href="pricing.html">See the plans</a> or <a href="download.html">download Siegu for free</a>.</p>
+          <p>Curious? <a href="pricing.html">See the plans</a> or <a href="download.html">download Siegu for free</a>. Also comparing self-hosted options? <a href="compare-immich.html">Read Siegu vs Immich</a>.</p>
         </div>
       </div>
     </section>`;
@@ -550,7 +552,98 @@ const GUIDE_GOOGLE_PHOTOS_MAIN = `
           <div class="guide-note">
             <p><strong>Imported from iCloud?</strong> The same import flow works: download your iCloud library, then import the folder into Siegu. The processing still happens locally and privately.</p>
           </div>
-          <p class="sub" style="margin-top:24px">Keep your memories &mdash; ditch the cloud. See how Siegu's <a href="docs.html#security-privacy">security model</a> keeps everything on your machine, or read the <a href="compare.html">full comparison with Google Photos</a>.</p>
+          <p class="sub" style="margin-top:24px">Keep your memories &mdash; ditch the cloud. See how Siegu's <a href="docs.html#security-privacy">security model</a> keeps everything on your machine, or read the <a href="compare.html">full comparison with Google Photos</a>. Coming from Apple Photos on a Mac instead? <a href="guide-apple-photos.html">Read the Apple Photos import guide</a>.</p>
+        </div>
+      </div>
+    </section>`;
+
+const COMPARE_IMMICH_MAIN = `
+    <section class="page-hero">
+      <div class="container">
+        <p class="eyebrow" data-i18n="compare_immich.eyebrow">Private alternative to Immich</p>
+        <h1 data-i18n="compare_immich.title">Siegu vs Immich</h1>
+        <p class="sub" data-i18n="compare_immich.subtitle">Both keep your photos off big tech clouds. Immich runs on a server you maintain. Siegu runs on your machine, no server at all.</p>
+      </div>
+    </section>
+
+    <section class="section page-body">
+      <div class="container">
+        <div class="narrow">
+          <h2>The short version</h2>
+          <p>Immich is a good self-hosted photo manager. If you like running a server, it is a solid choice: it looks and feels a lot like Google Photos, with phone backup, face recognition, and smart search, all on hardware you own. The catch is the server itself. You install it with Docker Compose, you keep it updated, you back it up, and it has to be running whenever you want your photos.</p>
+          <p>Siegu is for people who want the same private library without the server. You install the app on your Mac, Windows PC, or Linux machine, and that is the whole setup. The AI that organizes and searches your photos runs on your device, your library lives on your disk, and there is nothing to keep running.</p>
+
+          <h2>At a glance</h2>
+          <div class="compare-wrap">
+            <table class="compare-table">
+              <thead>
+                <tr><th></th><th>Immich</th><th>Siegu</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Where your photos live</td><td>On your server</td><td>Only on your device</td></tr>
+                <tr><td>Setup</td><td>Docker Compose, four services to run</td><td>Install the app</td></tr>
+                <tr><td>Machine that must stay on</td><td>Yes, your server</td><td>No, just the device with the app</td></tr>
+                <tr><td>Mobile apps</td><td>iOS and Android</td><td>Android, iOS coming soon</td></tr>
+                <tr><td>Face recognition and smart search</td><td>Runs on your server</td><td>Runs on your device</td></tr>
+                <tr><td>Storage limit</td><td>Your server disk</td><td>Your disk</td></tr>
+                <tr><td>Maintenance</td><td>Updates, backups, and looking after a server</td><td>Update the app when you want</td></tr>
+                <tr><td>Works offline</td><td>On your home network, yes</td><td>Yes, the library is on your device</td></tr>
+                <tr><td>Open source</td><td>Yes</td><td>Yes</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h2>Which one fits you</h2>
+          <ul>
+            <li><strong>Pick Immich if you enjoy running a server.</strong> You get a Google Photos style experience on your own hardware, and you are comfortable with Docker, updates, and backups. Start at <a href="https://immich.app" target="_blank" rel="noopener">immich.app</a>.</li>
+            <li><strong>Pick Siegu if you want no server at all.</strong> One app on your own machine, private search and face grouping on your device, and nothing to keep running. Your photos never leave your disk unless you choose to share them.</li>
+          </ul>
+
+          <p>Curious? <a href="pricing.html">See the plans</a> or <a href="download.html">download Siegu for free</a>. Also see <a href="compare.html">Siegu vs Google Photos</a>.</p>
+        </div>
+      </div>
+    </section>`;
+
+const GUIDE_APPLE_PHOTOS_MAIN = `
+    <section class="page-hero">
+      <div class="container">
+        <p class="eyebrow" data-i18n="guide_apple_photos.eyebrow">Guide</p>
+        <h1 data-i18n="guide_apple_photos.title">Import from Apple Photos into Siegu</h1>
+        <p class="sub" data-i18n="guide_apple_photos.subtitle">A private, offline way to leave Apple Photos. Export your originals on your Mac, import them into Siegu, and let on-device AI organize everything on your own machine. Nothing is uploaded.</p>
+      </div>
+    </section>
+
+    <section class="section page-body">
+      <div class="container">
+        <div class="narrow">
+          <ol class="guide-steps">
+            <li>
+              <h3>1. Get the originals onto your Mac first</h3>
+              <p>If you use iCloud Photos, check Photos &gt; Settings &gt; iCloud first. Pick <strong>Download Originals to this Mac</strong> and wait until the sync finishes. With <strong>Optimize Mac Storage</strong> on, some of your full size originals live only in iCloud, not on your Mac, and an export would miss them. For a large library this can take overnight, and you need enough free disk space to hold it.</p>
+            </li>
+            <li>
+              <h3>2. Export unmodified originals</h3>
+              <p>Select the photos you want, or press Command-A for all of them. Then choose <strong>File &gt; Export &gt; Export Unmodified Original</strong>. This gives you the exact files as they were imported, with no edits applied. Tick <strong>Export IPTC as XMP</strong> if you added titles or keywords in Photos and want them saved as small sidecar files next to each photo. Under File Name, keep the file names; under Subfolder Format, pick None for one flat folder or Moment Name to split the export into folders. Click Export, choose a folder, then click Export Originals.</p>
+              <p>A Live Photo exports as two files, a still image and a short video, and Siegu imports both. Edits you made in Photos are not in the unmodified originals. If an edit matters to you, export those photos separately with File &gt; Export &gt; Export Photos and pick a format.</p>
+            </li>
+            <li>
+              <h3>3. Install Siegu</h3>
+              <p>Grab the free Siegu app for Mac (Apple Silicon). It works offline and never uploads your photos.</p>
+              <p><a class="btn btn-ink" href="download.html" data-track="cta_get_started">Download Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Try the live demo</a></p>
+            </li>
+            <li>
+              <h3>4. Import the exported folder</h3>
+              <p>In Siegu, import an existing library and point it at the folder you exported to. You can import the whole folder or individual subfolders. HEIC files import directly, and so do the video files that came with your Live Photos.</p>
+            </li>
+            <li>
+              <h3>5. Let on-device AI do the rest</h3>
+              <p>Siegu deduplicates, organizes and indexes your photos for AI search, all on your device, even offline. Once it is in and double-checked, you can decide what to do with the library in Apple Photos.</p>
+            </li>
+          </ol>
+          <div class="guide-note">
+            <p><strong>Do not delete anything from iCloud yet.</strong> Deleting a photo from iCloud Photos removes it everywhere, including your phone. Finish the export, check the files open in Siegu, and only then touch the library in Apple Photos.</p>
+          </div>
+          <p class="sub" style="margin-top:24px">Keep your memories, ditch the cloud. See how Siegu's <a href="docs.html#security-privacy">security model</a> keeps everything on your machine. Coming from Google Photos instead? <a href="guide-google-photos.html">Read the Google Photos import guide</a>.</p>
         </div>
       </div>
     </section>`;
@@ -1012,6 +1105,62 @@ const PAGES = [
       },
       ${SITE_SCHEMA_ORG}`,
     main: GUIDE_GOOGLE_PHOTOS_MAIN,
+  },
+  {
+    file: 'compare-immich.html',
+    active: 'compare-immich.html',
+    title: 'Siegu vs Immich, a private photo library with no server to run',
+    description: 'Immich is a good self-hosted photo manager, if you want to run a server. Siegu keeps your photos and the AI that organizes them on your own device, with no Docker, no server, and nothing to maintain.',
+    keywords: 'siegu vs immich, immich alternative, self-hosted photo manager, private photo library, local-first photo app, photo manager without server',
+    url: `${BASE}/compare-immich.html`,
+    schema: `{
+        "@type": "WebPage",
+        "@id": "${BASE}/compare-immich.html",
+        "url": "${BASE}/compare-immich.html",
+        "name": "Siegu vs Immich, a private photo library with no server to run",
+        "description": "Immich is a good self-hosted photo manager, if you want to run a server. Siegu keeps your photos and the AI that organizes them on your own device.",
+        "isPartOf": { "@id": "${BASE}/#website" },
+        "inLanguage": "en",
+        "publisher": { "@id": "${BASE}/#organization" }
+      },
+      ${SITE_SCHEMA_ORG}`,
+    main: COMPARE_IMMICH_MAIN,
+  },
+  {
+    file: 'guide-apple-photos.html',
+    active: 'guide-apple-photos.html',
+    title: 'Import from Apple Photos into Siegu',
+    description: 'Step-by-step guide to move your photos from Apple Photos to Siegu. Export unmodified originals on your Mac, import the folder, and let on-device AI organize everything locally.',
+    keywords: 'import apple photos, move photos from apple photos, export photos mac, apple photos alternative, private photo library, local-first photo app',
+    url: `${BASE}/guide-apple-photos.html`,
+    schema: `{
+        "@type": "WebPage",
+        "@id": "${BASE}/guide-apple-photos.html",
+        "url": "${BASE}/guide-apple-photos.html",
+        "name": "Import from Apple Photos into Siegu",
+        "description": "Export your originals on your Mac with Photos, import the folder into Siegu, and let on-device AI organize everything locally.",
+        "isPartOf": { "@id": "${BASE}/#website" },
+        "inLanguage": "en",
+        "publisher": { "@id": "${BASE}/#organization" }
+      },
+      {
+        "@type": "HowTo",
+        "@id": "${BASE}/guide-apple-photos.html#howto",
+        "name": "How to move your photos from Apple Photos to Siegu",
+        "description": "A private, offline way to leave Apple Photos: download originals to your Mac, export with Photos, import into Siegu, and process everything on your own device.",
+        "totalTime": "PT1H",
+        "estimatedCost": { "@type": "MonetaryAmount", "currency": "USD", "value": "0" },
+        "tool": [ { "@type": "HowToTool", "name": "Siegu (free, offline)" } ],
+        "step": [
+          { "@type": "HowToStep", "position": 1, "name": "Download originals to your Mac", "text": "In Photos, open Settings, iCloud, and pick Download Originals to this Mac so the full library is on your Mac before you export." },
+          { "@type": "HowToStep", "position": 2, "name": "Export unmodified originals", "text": "Select your photos, choose File, Export, Export Unmodified Original, and save them to a folder." },
+          { "@type": "HowToStep", "position": 3, "name": "Install Siegu", "text": "Download Siegu for Mac (Apple Silicon). It is free and works entirely offline." },
+          { "@type": "HowToStep", "position": 4, "name": "Import the exported folder", "text": "In Siegu, import an existing library and select the exported folder (or individual folders)." },
+          { "@type": "HowToStep", "position": 5, "name": "Let on-device AI do the rest", "text": "Siegu deduplicates, organizes and indexes your photos for AI search, all on your machine, nothing uploaded." }
+        ]
+      },
+      ${SITE_SCHEMA_ORG}`,
+    main: GUIDE_APPLE_PHOTOS_MAIN,
   },
   {
     file: 'about.html',

@@ -217,7 +217,9 @@
       "docs": "Dokumentashon",
       "download": "Deskargá",
       "demo": "Demo biba",
-      "video": "Watch the trailer"
+      "video": "Watch the trailer",
+      "compare_immich": "vs Immich",
+      "guide_apple_photos": "Importá for di Apple Photos"
     },
     "company": "Kompania",
     "company_links": {
@@ -266,6 +268,16 @@
   "connect": {
     "title": "Siegu Connect",
     "subtitle": "Private sync and sharing for you and your family"
+  },
+  "compare_immich": {
+    "eyebrow": "Alternativa privá pa Immich",
+    "title": "Siegu vs Immich",
+    "subtitle": "Tur dos ta tene bo potretnan leu for di e nubia di e kompanianan grandi di teknologia. Immich ta kore riba un server ku bo mes ta mantené. Siegu ta kore riba bo mes mashin, sin ningun server."
+  },
+  "guide_apple_photos": {
+    "eyebrow": "Guia",
+    "title": "Importá for di Apple Photos pa Siegu",
+    "subtitle": "Un manera privá i offline pa laga Apple Photos atras. Exportá bo originalnan riba bo Mac, importá nan den Siegu, i laga AI riba bo aparato organisá tur kos riba bo mes mashin. Nada ta wòrdu subí."
   },
   "pricing.anchor_title": "Google Photos charges by the gigabyte, and it sees whatever you upload.",
   "pricing.anchor_body": "Siegu ta un tarifa mensual fiho pa un biblioteka privá i infinito ku ta biba riba bo aparato. Un suskripshon — kanselá ora bo ke, ku aktualisashon inkluí mientras bo ta suskribí. Bo rekuerdonan no ta data di treinen.",

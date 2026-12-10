@@ -217,7 +217,9 @@
       "docs": "Documentazione",
       "download": "Scarica",
       "demo": "Demo live",
-      "video": "Watch the trailer"
+      "video": "Watch the trailer",
+      "compare_immich": "vs Immich",
+      "guide_apple_photos": "Importare da Apple Photos"
     },
     "company": "Azienda",
     "company_links": {
@@ -266,6 +268,16 @@
   "connect": {
     "title": "Siegu Connect",
     "subtitle": "Private sync and sharing for you and your family"
+  },
+  "compare_immich": {
+    "eyebrow": "Alternativa privata a Immich",
+    "title": "Siegu vs Immich",
+    "subtitle": "Entrambe tengono le tue foto lontane dai cloud delle grandi aziende tech. Immich gira su un server che mantieni tu. Siegu gira sul tuo computer, senza alcun server."
+  },
+  "guide_apple_photos": {
+    "eyebrow": "Guida",
+    "title": "Importare da Apple Photos in Siegu",
+    "subtitle": "Un modo privato e offline per lasciare Apple Photos. Esporta i tuoi originali sul tuo Mac, importali in Siegu e lascia che l'IA sul tuo dispositivo organizzi tutto sul tuo computer. Non viene caricato nulla."
   },
   "pricing.anchor_title": "Google Photos charges by the gigabyte, and it sees whatever you upload.",
   "pricing.anchor_body": "Siegu è una tariffa mensile fissa per una libreria privata e infinita che vive sul tuo dispositivo. Un abbonamento — disdici quando vuoi, aggiornamenti inclusi finché sei abbonato. I tuoi ricordi non sono dati di addestramento.",
