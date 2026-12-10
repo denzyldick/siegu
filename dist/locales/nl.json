@@ -42,7 +42,8 @@
     "mac": "macOS",
     "linux": "Linux",
     "android": "Android",
-    "web": "Web"
+    "web": "Web",
+    "ios": "iOS"
   },
   "pro_section": {
     "eyebrow": "Siegu Pro",
@@ -184,7 +185,7 @@
       },
       {
         "q": "Welke platformen worden ondersteund?",
-        "a": "Siegu draait op Windows, macOS (Apple Silicon), Linux en Android. iOS komt binnenkort; Intel-Macs worden niet ondersteund. Gasten krijgen de volledige webervaring."
+        "a": "Siegu draait op Windows, Linux en Android. macOS en iOS komen binnenkort, meld je aan voor de wachtlijst om ze als eerste te krijgen. Gasten krijgen de volledige webervaring."
       },
       {
         "q": "Kan ik importeren vanuit Google Foto's of iCloud?",
@@ -247,16 +248,28 @@
     "desc": "Familiedelen komt binnenkort. Laat je e-mail achter en we laten je weten wanneer het klaar is — plus een vroeg-klant korting.",
     "cta": "Wachtlijst",
     "note": "Geen spam. Alleen een seintje als het klaar is.",
-    "success": "Je staat op de lijst — we nemen contact op!"
+    "success": "Je staat op de lijst — we nemen contact op!",
+    "title_macos": "macOS komt binnenkort.",
+    "desc_macos": "Siegu voor Mac is onderweg. Laat je e-mail achter en we laten je weten zodra de Apple Silicon-versie klaar is om te downloaden.",
+    "title_ios": "iOS komt binnenkort.",
+    "desc_ios": "Siegu voor iPhone en iPad is onderweg. Laat je e-mail achter en we laten je weten zodra hij klaar is om te downloaden."
   },
   "download": {
     "title": "Download Siegu gratis",
-    "desc": "Gratis voor altijd, privé en van jou. Kies je platform om de nieuwste versie te downloaden.",
+    "desc": "Voor altijd gratis, privé en van jou. Betaal wat je wilt om het te steunen, of download het gratis.",
     "note": "Alle downloads zijn gratis — geen account, geen cloud.",
     "intel_note": "Intel-Macs worden niet ondersteund — macOS vereist Apple Silicon (M1 of nieuwer).",
     "pro_title": "Haal meer uit Pro",
     "pro_text": "Synchroniseer buiten je wifi, deel een persoon live en ontgrendel alles op elk apparaat. Pro kost $7,99 per maand, jaarlijks gefactureerd.",
-    "pro_cta": "Bekijk Pro"
+    "pro_cta": "Bekijk Pro",
+    "pay_title": "Steun Siegu",
+    "pay_text": "Siegu is gratis en open source. Als het je tijd bespaart of je foto's privé houdt, draag dan eenmalig bij, elk bedrag. Zo blijft de app gratis voor iedereen.",
+    "pay_cta": "Betaal",
+    "pay_custom": "Ander bedrag",
+    "pay_note": "Eenmalige betaling, veilige checkout via Stripe. Je bevestigt het bedrag op de checkoutpagina van Stripe.",
+    "free_cta": "Gratis downloaden",
+    "soon_label": "Op wachtlijst",
+    "apple_note": "macOS en iOS zijn nog niet te downloaden. Meld je aan voor de wachtlijst en we mailen je zodra ze uit zijn."
   },
   "pro": {
     "title": "Upgrade naar Pro",

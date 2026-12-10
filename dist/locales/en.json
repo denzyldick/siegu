@@ -42,7 +42,8 @@
     "mac": "macOS",
     "linux": "Linux",
     "android": "Android",
-    "web": "Web"
+    "web": "Web",
+    "ios": "iOS"
   },
   "pro_section": {
     "eyebrow": "Siegu Pro",
@@ -184,7 +185,7 @@
       },
       {
         "q": "What platforms are supported?",
-        "a": "Siegu runs on Windows, macOS (Apple Silicon), Linux and Android. iOS coming soon; Intel Macs not supported. Guests get the full web experience."
+        "a": "Siegu runs on Windows, Linux and Android. macOS and iOS are coming soon, join the waitlist to get them first. Guests get the full web experience."
       },
       {
         "q": "Can I import from Google Photos or iCloud?",
@@ -247,16 +248,28 @@
     "desc": "Family sharing is launching soon. Drop your email and we'll let you know the moment it's ready — plus an early-bird discount.",
     "cta": "Join waitlist",
     "note": "No spam. Just a heads-up when it's ready.",
-    "success": "You're on the list — we'll be in touch!"
+    "success": "You're on the list — we'll be in touch!",
+    "title_macos": "macOS is coming soon.",
+    "desc_macos": "Siegu for Mac is on the way. Drop your email and we will let you know the moment the Apple Silicon build is ready to download.",
+    "title_ios": "iOS is coming soon.",
+    "desc_ios": "Siegu for iPhone and iPad is on the way. Drop your email and we will let you know the moment it is ready to download."
   },
   "download": {
     "title": "Get Siegu free",
-    "desc": "Free forever, private, and yours. Pick your platform to download the latest build.",
+    "desc": "Free forever, private, and yours. Pay what you want to support it, or download it free.",
     "note": "All downloads are free — no account, no cloud.",
     "intel_note": "Intel Macs are not supported — macOS requires Apple Silicon (M1 or later).",
     "pro_title": "Get more with Pro",
     "pro_text": "Sync outside your Wi-Fi, share a person live, and unlock everything on every device. Pro is $7.99 a month, billed yearly.",
-    "pro_cta": "See Pro"
+    "pro_cta": "See Pro",
+    "pay_title": "Support Siegu",
+    "pay_text": "Siegu is free and open source. If it saves you time or keeps your photos private, chip in once, any amount. It keeps the app free for everyone.",
+    "pay_cta": "Pay",
+    "pay_custom": "Other amount",
+    "pay_note": "One-time payment, secure checkout by Stripe. You confirm the amount on Stripe's checkout page.",
+    "free_cta": "Download free",
+    "soon_label": "Join waitlist",
+    "apple_note": "macOS and iOS are not ready to download yet. Join the waitlist and we will email you the moment they launch."
   },
   "pro": {
     "title": "Upgrade to Pro",

@@ -42,7 +42,8 @@
     "mac": "macOS",
     "linux": "Linux",
     "android": "Android",
-    "web": "Web"
+    "web": "Web",
+    "ios": "iOS"
   },
   "pro_section": {
     "eyebrow": "Siegu Pro",
@@ -184,7 +185,7 @@
       },
       {
         "q": "Quelles plateformes sont prises en charge ?",
-        "a": "Siegu fonctionne sur Windows, macOS (Apple Silicon), Linux et Android. iOS arrive bientôt ; les Mac Intel ne sont pas pris en charge. Les invités profitent de l'expérience web complète."
+        "a": "Siegu fonctionne sur Windows, Linux et Android. macOS et iOS arrivent bientôt, rejoignez la liste d'attente pour les obtenir en premier. Les invités profitent de l'expérience web complète."
       },
       {
         "q": "Puis-je importer depuis Google Photos ou iCloud ?",
@@ -247,16 +248,28 @@
     "desc": "Le partage familial arrive bientôt. Laissez votre email et nous vous préviendrons dès que ce sera prêt — avec une réduction de lancement.",
     "cta": "S'inscrire",
     "note": "Pas de spam. Juste un avis quand ce sera prêt.",
-    "success": "Vous êtes sur la liste — on vous contacte !"
+    "success": "Vous êtes sur la liste — on vous contacte !",
+    "title_macos": "macOS arrive bientôt.",
+    "desc_macos": "Siegu pour Mac est en route. Laissez votre e-mail et nous vous préviendrons dès que la version Apple Silicon sera prête à télécharger.",
+    "title_ios": "iOS arrive bientôt.",
+    "desc_ios": "Siegu pour iPhone et iPad est en route. Laissez votre e-mail et nous vous préviendrons dès qu'il sera prêt à télécharger."
   },
   "download": {
     "title": "Télécharger Siegu gratuitement",
-    "desc": "Gratuit pour toujours, privé et à vous. Choisissez votre plateforme pour télécharger la dernière version.",
+    "desc": "Gratuit pour toujours, privé et à vous. Payez ce que vous voulez pour le soutenir, ou téléchargez-le gratuitement.",
     "note": "Tous les téléchargements sont gratuits — sans compte, sans cloud.",
     "intel_note": "Les Mac Intel ne sont pas pris en charge — macOS exige Apple Silicon (M1 ou plus récent).",
     "pro_title": "Plus avec Pro",
     "pro_text": "Synchronisez en dehors de votre Wi-Fi, partagez une personne en direct et débloquez tout sur tous vos appareils. Pro coûte 7,99 $ par mois, facturé annuellement.",
-    "pro_cta": "Voir Pro"
+    "pro_cta": "Voir Pro",
+    "pay_title": "Soutenir Siegu",
+    "pay_text": "Siegu est gratuit et open source. S'il vous fait gagner du temps ou garde vos photos privées, contribuez une fois, du montant de votre choix. C'est ce qui garde l'appli gratuite pour tout le monde.",
+    "pay_cta": "Payer",
+    "pay_custom": "Autre montant",
+    "pay_note": "Paiement unique, checkout sécurisé par Stripe. Vous confirmez le montant sur la page de paiement Stripe.",
+    "free_cta": "Télécharger gratuitement",
+    "soon_label": "Rejoindre la liste d'attente",
+    "apple_note": "macOS et iOS ne sont pas encore disponibles au téléchargement. Rejoignez la liste d'attente et nous vous écrirons dès leur sortie."
   },
   "pro": {
     "title": "Passer à Pro",

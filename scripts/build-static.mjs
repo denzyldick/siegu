@@ -17,6 +17,12 @@
  * resolve to a real Stripe Payment Link — the build fails loudly instead of
  * silently shipping a dead "Pay with card" button.
  *
+ * One-time download payment (optional, Denzyl 2026-12-11):
+ * STRIPE_ONE_TIME_PAYMENT_LINK is a custom-amount payment link. While it is
+ * unset, the download pay step stays hidden and the site ships the free
+ * download only; a malformed or test-mode link (without STRIPE_TEST_MODE=1)
+ * still fails the strict build, so a dead Pay button can never ship.
+ *
  * TEST MODE (deliberate, temporary — Denzyl, 2026-12-08): until the app is
  * done and tested, the Stripe secrets hold TEST-mode payment links and
  * STRIPE_TEST_MODE=1 is set in the workflow. The strict build then warns
@@ -54,6 +60,12 @@ function bail(message) {
 
 const monthly = process.env.STRIPE_PRO_PAYMENT_LINK_MONTHLY || '';
 const yearly = process.env.STRIPE_PRO_PAYMENT_LINK_YEARLY || '';
+// One-time, pay-what-you-want download payment (Denzyl 2026-12-11). The
+// link is OPTIONAL: while it is unset, the pay step stays hidden and the
+// site ships the free download only, so a dead Pay button can never ship.
+// To switch payments on later, set STRIPE_ONE_TIME_PAYMENT_LINK to a
+// custom-amount Stripe payment link (buy.stripe.com/...) and redeploy.
+const oneTime = process.env.STRIPE_ONE_TIME_PAYMENT_LINK || '';
 
 if (STRICT) {
   if (!STRIPE_URL_RE.test(monthly)) bail('STRIPE_PRO_PAYMENT_LINK_MONTHLY is missing or not a buy.stripe.com URL.');
@@ -65,6 +77,21 @@ if (STRICT) {
       bail('Stripe Payment Links are TEST-mode links (/test_) — set the live links, or set STRIPE_TEST_MODE=1 for a deliberate test deploy.');
     }
     console.warn('[build-static] WARNING: TEST MODE — Stripe links are test-mode (/test_); checkout takes NO real money. Set the LIVE links and remove STRIPE_TEST_MODE before launch.');
+  }
+  if (oneTime) {
+    if (!STRIPE_URL_RE.test(oneTime)) {
+      console.error('[build-static] ERROR: STRIPE_ONE_TIME_PAYMENT_LINK is not a buy.stripe.com URL.');
+      process.exit(1);
+    }
+    if (/\/test_/i.test(oneTime)) {
+      if (!STRIPE_TEST_MODE) {
+        console.error('[build-static] ERROR: STRIPE_ONE_TIME_PAYMENT_LINK is a TEST-mode link (/test_) — set the live link, or set STRIPE_TEST_MODE=1 for a deliberate test deploy.');
+        process.exit(1);
+      }
+      console.warn('[build-static] WARNING: TEST MODE — one-time link is test-mode (/test_); checkout takes NO real money.');
+    }
+  } else {
+    console.warn('[build-static] NOTE: STRIPE_ONE_TIME_PAYMENT_LINK is not set — the download pay step stays hidden and the site ships the free download only.');
   }
 } else if (monthly || yearly) {
   if (/\/test_/i.test(monthly) || /\/test_/i.test(yearly)) {
@@ -81,6 +108,7 @@ const placeholders = {
   __CLARITY_PROJECT_ID__: process.env.CLARITY_PROJECT_ID || '',
   __STRIPE_PRO_PAYMENT_LINK_MONTHLY__: monthly,
   __STRIPE_PRO_PAYMENT_LINK_YEARLY__: yearly,
+  __STRIPE_ONE_TIME_PAYMENT_LINK__: oneTime,
 };
 
 async function main() {

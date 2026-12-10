@@ -210,6 +210,20 @@ async function main() {
     const year = js.match(/STRIPE_PRO_PAYMENT_LINK_YEARLY = '([^']*)'/) || ['', ''];
     const mVal = month[1] || '';
     const yVal = year[1] || '';
+    // One-time download payment: informational only, never a failure. While
+    // the link is unset the pay step stays hidden and the free download is
+    // the only path, which is the intended fallback.
+    const oneTime = js.match(/STRIPE_ONE_TIME_PAYMENT_LINK = '([^']*)'/) || ['', ''];
+    const oVal = oneTime[1] || '';
+    if (!oVal) {
+      console.log('  - one-time pay link: not configured — pay step hidden, free download only');
+    } else if (STRIPE_TEST_RE.test(oVal)) {
+      console.log(`  - one-time pay link: TEST MODE (${oVal})`);
+    } else if (STRIPE_URL_RE.test(oVal)) {
+      console.log(`  - one-time pay link: wired (${oVal})`);
+    } else {
+      console.warn(`  ⚠ one-time pay link is not a Stripe URL (${oVal}) — pay step will stay hidden`);
+    }
     const hasPlaceholder = PLACEHOLDER.test(js);
     const wired = STRIPE_URL_RE.test(mVal) && STRIPE_URL_RE.test(yVal);
     const isTestMode = STRIPE_TEST_RE.test(mVal) || STRIPE_TEST_RE.test(yVal);

@@ -632,7 +632,7 @@ export const ARTICLES = {
       introTitle: 'The short version',
       introParas: [
         'Immich is a good self-hosted photo manager. If you like running a server, it is a solid choice: it looks and feels a lot like Google Photos, with phone backup, face recognition, and smart search, all on hardware you own. The catch is the server itself. You install it with Docker Compose, you keep it updated, you back it up, and it has to be running whenever you want your photos.',
-        'Siegu is for people who want the same private library without the server. You install the app on your Mac, Windows PC, or Linux machine, and that is the whole setup. The AI that organizes and searches your photos runs on your device, your library lives on your disk, and there is nothing to keep running.',
+        'Siegu is for people who want the same private library without the server. You install the app on your Windows PC or Linux machine, and that is the whole setup. A Mac build is coming soon. The AI that organizes and searches your photos runs on your device, your library lives on your disk, and there is nothing to keep running.',
       ],
       glanceTitle: 'At a glance',
       tableHead: ['Immich', 'Siegu'],
@@ -660,7 +660,7 @@ export const ARTICLES = {
       introTitle: 'De korte versie',
       introParas: [
         'Immich is een goede zelfgehoste fotomanager. Als je graag een server draait, is het een prima keuze: het ziet eruit en voelt als Google Photos, met telefoonbackup, gezichtsherkenning en slim zoeken, allemaal op hardware die van jou is. De adder zit in de server zelf. Je installeert hem met Docker Compose, je houdt hem up-to-date, je maakt back-ups, en hij moet draaien wanneer je je foto\u2019s wilt zien.',
-        'Siegu is voor mensen die dezelfde private bibliotheek willen zonder server. Je installeert de app op je Mac, Windows-pc of Linuxmachine, en dat is de hele installatie. De AI die je foto\u2019s organiseert en doorzoekt draait op je eigen apparaat, je bibliotheek staat op je eigen schijf, en er hoeft niets te blijven draaien.',
+        'Siegu is voor mensen die dezelfde private bibliotheek willen zonder server. Je installeert de app op je Windows-pc of Linuxmachine, en dat is de hele installatie. Een Mac-versie komt eraan. De AI die je foto\u2019s organiseert en doorzoekt draait op je eigen apparaat, je bibliotheek staat op je eigen schijf, en er hoeft niets te blijven draaien.',
       ],
       glanceTitle: 'In één oogopslag',
       tableHead: ['Immich', 'Siegu'],
@@ -688,7 +688,7 @@ export const ARTICLES = {
       introTitle: 'En résumé',
       introParas: [
         'Immich est un bon gestionnaire de photos auto-hébergé. Si vous aimez gérer un serveur, c\u2019est un choix solide : il ressemble beaucoup à Google Photos, avec la sauvegarde du téléphone, la reconnaissance faciale et la recherche intelligente, le tout sur votre propre matériel. Le hic, c\u2019est le serveur lui-même. Vous l\u2019installez avec Docker Compose, vous le gardez à jour, vous le sauvegardez, et il doit tourner dès que vous voulez vos photos.',
-        'Siegu est fait pour ceux qui veulent la même bibliothèque privée sans serveur. Vous installez l\u2019application sur votre Mac, votre PC Windows ou votre machine Linux, et c\u2019est toute l\u2019installation. L\u2019IA qui organise et recherche vos photos tourne sur votre appareil, votre bibliothèque vit sur votre disque, et rien ne doit rester en marche.',
+        'Siegu est fait pour ceux qui veulent la même bibliothèque privée sans serveur. Vous installez l\u2019application sur votre PC Windows ou votre machine Linux, et c\u2019est toute l\u2019installation. Une version Mac arrive bientôt. L\u2019IA qui organise et recherche vos photos tourne sur votre appareil, votre bibliothèque vit sur votre disque, et rien ne doit rester en marche.',
       ],
       glanceTitle: 'En un coup d\u2019œil',
       tableHead: ['Immich', 'Siegu'],
@@ -716,7 +716,7 @@ export const ARTICLES = {
       introTitle: 'La versión corta',
       introParas: [
         'Immich es un buen gestor de fotos autoalojado. Si te gusta mantener un servidor, es una buena opción: se parece mucho a Google Photos, con copia de seguridad del teléfono, reconocimiento facial y búsqueda inteligente, todo en tu propio hardware. El problema es el servidor en sí. Lo instalas con Docker Compose, lo mantienes actualizado, haces copias de seguridad, y tiene que estar funcionando siempre que quieras ver tus fotos.',
-        'Siegu es para quienes quieren la misma biblioteca privada sin servidor. Instalas la aplicación en tu Mac, PC con Windows o máquina Linux, y esa es toda la instalación. La IA que organiza y busca tus fotos funciona en tu dispositivo, tu biblioteca vive en tu disco, y no hay nada que mantener encendido.',
+        'Siegu es para quienes quieren la misma biblioteca privada sin servidor. Instalas la aplicación en tu PC con Windows o máquina Linux, y esa es toda la instalación. Una versión para Mac llegará pronto. La IA que organiza y busca tus fotos funciona en tu dispositivo, tu biblioteca vive en tu disco, y no hay nada que mantener encendido.',
       ],
       glanceTitle: 'De un vistazo',
       tableHead: ['Immich', 'Siegu'],
@@ -744,7 +744,7 @@ export const ARTICLES = {
       introTitle: 'E vershon kòrtiku',
       introParas: [
         'Immich ta un bon mènager di foto ku bo mes ta host. Si bo gusta mantené un server, e ta un bon opshon: e ta parse hopi na Google Photos, ku backup di telefòn, rekonosementu di kara i búskeda inteligente, tur riba hardware ku ta di bo. E problema ta e server mes. Bo ta instal\u2019é ku Docker Compose, bo ta ten\u2019é na dia, bo ta hasi backup, i e mester ta kore tur ora ku bo ke wak bo fotonan.',
-        'Siegu ta pa hende ku ke e mesun biblioteka privá sin server. Bo ta instalá e aplikashon riba bo Mac, PC di Windows òf mashin di Linux, i esei ta tur e instalashon. E IA ku ta organisá i buska bo fotonan ta kore riba bo aparato, bo biblioteka ta biba riba bo disk, i no tin nada ku mester keda kore.',
+        'Siegu ta pa hende ku ke e mesun biblioteka privá sin server. Bo ta instalá e aplikashon riba bo PC di Windows òf mashin di Linux, i esei ta tur e instalashon. Un vershon pa Mac ta yegando pronto. E IA ku ta organisá i buska bo fotonan ta kore riba bo aparato, bo biblioteka ta biba riba bo disk, i no tin nada ku mester keda kore.',
       ],
       glanceTitle: 'Na un bista',
       tableHead: ['Immich', 'Siegu'],
@@ -772,7 +772,7 @@ export const ARTICLES = {
       introTitle: 'Die Kurzversion',
       introParas: [
         'Immich ist ein guter selbst gehosteter Fotomanager. Wenn du gern einen Server betreibst, ist er eine gute Wahl: Er sieht aus und fühlt sich an wie Google Photos, mit Telefonsicherung, Gesichtserkennung und intelligenter Suche, alles auf deiner eigenen Hardware. Der Haken ist der Server selbst. Du installierst ihn mit Docker Compose, hältst ihn aktuell, sicherst ihn, und er muss laufen, wann immer du deine Fotos sehen willst.',
-        'Siegu ist für Menschen, die dieselbe private Bibliothek ohne Server wollen. Du installierst die App auf deinem Mac, Windows-PC oder Linux-Rechner, und das ist die ganze Einrichtung. Die KI, die deine Fotos organisiert und durchsucht, läuft auf deinem Gerät, deine Bibliothek liegt auf deiner Festplatte, und nichts muss weiterlaufen.',
+        'Siegu ist für Menschen, die dieselbe private Bibliothek ohne Server wollen. Du installierst die App auf deinem Windows-PC oder Linux-Rechner, und das ist die ganze Einrichtung. Eine Mac-Version kommt bald. Die KI, die deine Fotos organisiert und durchsucht, läuft auf deinem Gerät, deine Bibliothek liegt auf deiner Festplatte, und nichts muss weiterlaufen.',
       ],
       glanceTitle: 'Auf einen Blick',
       tableHead: ['Immich', 'Siegu'],
@@ -800,7 +800,7 @@ export const ARTICLES = {
       introTitle: 'In breve',
       introParas: [
         'Immich è un buon gestore di foto self-hosted. Se ti piace gestire un server, è una scelta solida: assomiglia molto a Google Photos, con backup del telefono, riconoscimento facciale e ricerca intelligente, tutto sul tuo hardware. Il problema è il server stesso. Lo installi con Docker Compose, lo tieni aggiornato, fai backup, e deve essere in funzione ogni volta che vuoi le tue foto.',
-        'Siegu è per chi vuole la stessa libreria privata senza server. Installi l\u2019app sul tuo Mac, PC Windows o macchina Linux, e questa è tutta l\u2019installazione. L\u2019IA che organizza e cerca le tue foto gira sul tuo dispositivo, la tua libreria vive sul tuo disco, e non c\u2019è niente da tenere acceso.',
+        'Siegu è per chi vuole la stessa libreria privata senza server. Installi l\u2019app sul tuo PC Windows o macchina Linux, e questa è tutta l\u2019installazione. Una versione per Mac sta arrivando. L\u2019IA che organizza e cerca le tue foto gira sul tuo dispositivo, la tua libreria vive sul tuo disco, e non c\u2019è niente da tenere acceso.',
       ],
       glanceTitle: 'In sintesi',
       tableHead: ['Immich', 'Siegu'],
@@ -828,7 +828,7 @@ export const ARTICLES = {
       introTitle: 'A versão curta',
       introParas: [
         'O Immich é um bom gestor de fotos autoalojado. Se gostas de manter um servidor, é uma boa escolha: parece-se muito com o Google Photos, com cópia de segurança do telemóvel, reconhecimento facial e pesquisa inteligente, tudo no teu próprio hardware. O problema é o próprio servidor. Instalas com o Docker Compose, manténs atualizado, fazes cópias de segurança, e tem de estar a funcionar sempre que quiseres ver as tuas fotos.',
-        'O Siegu é para quem quer a mesma biblioteca privada sem servidor. Instalas a aplicação no teu Mac, PC com Windows ou máquina Linux, e essa é toda a instalação. A IA que organiza e pesquisa as tuas fotos corre no teu dispositivo, a tua biblioteca vive no teu disco, e não há nada que precise de ficar a correr.',
+        'O Siegu é para quem quer a mesma biblioteca privada sem servidor. Instalas a aplicação no teu PC com Windows ou máquina Linux, e essa é toda a instalação. Uma versão para Mac está a caminho. A IA que organiza e pesquisa as tuas fotos corre no teu dispositivo, a tua biblioteca vive no teu disco, e não há nada que precise de ficar a correr.',
       ],
       glanceTitle: 'Num relance',
       tableHead: ['Immich', 'Siegu'],
@@ -863,7 +863,7 @@ export const ARTICLES = {
       steps: [
         { h: '1. Export your library', paras: ['Go to <a href="https://takeout.google.com" target="_blank" rel="noopener">takeout.google.com</a>, deselect all products, then re-select <strong>Google Photos</strong>. Choose an archive size that fits your connection and export.'] },
         { h: '2. Download and extract', paras: ['Google emails you one or more archives (ZIP or TGZ). Download them all and extract them into a folder on the machine where Siegu lives.'] },
-        { h: '3. Install Siegu', paras: ['Grab the free Siegu app for Windows, macOS or Linux. It works offline and never uploads your photos.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Download Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Try the live demo</a>'] },
+        { h: '3. Install Siegu', paras: ['Grab the free Siegu app for Windows or Linux. It works offline and never uploads your photos. On a Mac? Join the macOS waitlist and we will email you when it launches.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Download Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Try the live demo</a>'] },
         { h: '4. Import the extracted folder', paras: ['In Siegu, import an existing library and point it at the extracted Takeout folder. Takeout keeps your media in folders such as <code>Photos from 2020</code> plus an <code>Albums</code> folder &mdash; you can import the whole extract or individual folders.'] },
         { h: '5. Let on-device AI do the rest', paras: ['Siegu deduplicates, organizes and indexes your photos for AI search &mdash; all on your device, even offline. Once it\'s in and double-checked, you can delete the cloud originals from Google Photos.'] },
       ],
@@ -878,7 +878,7 @@ export const ARTICLES = {
         steps: [
           { name: 'Export from Google Photos', text: 'Go to takeout.google.com, deselect all products, then choose Google Photos and export your library.' },
           { name: 'Download and extract your archives', text: 'Google emails you ZIP or TGZ archives. Download them and extract into a local folder.' },
-          { name: 'Install Siegu', text: 'Download Siegu for Windows, macOS or Linux. It is free and works entirely offline.' },
+          { name: 'Install Siegu', text: 'Download Siegu for Windows or Linux. It is free and works entirely offline.' },
           { name: 'Import the extracted folder', text: 'In Siegu, import an existing library and select the extracted Google Takeout folder (or individual folders).' },
           { name: 'Let on-device AI do the rest', text: 'Siegu deduplicates, organizes and indexes your photos for AI search — all on your machine, nothing uploaded.' },
         ],
@@ -895,7 +895,7 @@ export const ARTICLES = {
       steps: [
         { h: '1. Exporteer je bibliotheek', paras: ['Ga naar <a href="https://takeout.google.com" target="_blank" rel="noopener">takeout.google.com</a>, deselecteer alle producten en selecteer daarna opnieuw <strong>Google Photos</strong>. Kies een archiefgrootte die past bij je verbinding en exporteer.'] },
         { h: '2. Download en pak uit', paras: ['Google mailt je een of meer archieven (ZIP of TGZ). Download ze allemaal en pak ze uit in een map op de machine waar Siegu staat.'] },
-        { h: '3. Installeer Siegu', paras: ['Haal de gratis Siegu-app voor Windows, macOS of Linux. Hij werkt offline en uploadt je foto\u2019s nooit.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Download Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Probeer de live demo</a>'] },
+        { h: '3. Installeer Siegu', paras: ['Haal de gratis Siegu-app voor Windows of Linux. Hij werkt offline en uploadt je foto\u2019s nooit. Op een Mac? Schrijf je in voor de macOS-wachtlijst en we mailen je zodra hij er is.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Download Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Probeer de live demo</a>'] },
         { h: '4. Importeer de uitgepakte map', paras: ['Importeer in Siegu een bestaande bibliotheek en wijs naar de uitgepakte Takeout-map. Takeout bewaart je media in mappen zoals <code>Photos from 2020</code> plus een map <code>Albums</code>. Je kunt de hele export importeren of losse mappen.'] },
         { h: '5. Laat AI op je apparaat de rest doen', paras: ['Siegu ontdubbelt, organiseert en indexeert je foto\u2019s voor AI-zoeken, allemaal op je eigen apparaat, zelfs offline. Zodra alles erin zit en dubbel gecontroleerd is, kun je de cloudoriginelen uit Google Photos verwijderen.'] },
       ],
@@ -910,7 +910,7 @@ export const ARTICLES = {
         steps: [
           { name: 'Exporteer uit Google Photos', text: 'Ga naar takeout.google.com, deselecteer alle producten en kies daarna Google Photos om je bibliotheek te exporteren.' },
           { name: 'Download je archieven en pak ze uit', text: 'Google mailt je ZIP- of TGZ-archieven. Download ze en pak ze uit in een lokale map.' },
-          { name: 'Installeer Siegu', text: 'Download Siegu voor Windows, macOS of Linux. Het is gratis en werkt volledig offline.' },
+          { name: 'Installeer Siegu', text: 'Download Siegu voor Windows of Linux. Het is gratis en werkt volledig offline.' },
           { name: 'Importeer de uitgepakte map', text: 'Importeer in Siegu een bestaande bibliotheek en kies de uitgepakte Google Takeout-map (of losse mappen).' },
           { name: 'Laat AI op je apparaat de rest doen', text: 'Siegu ontdubbelt, organiseert en indexeert je foto\u2019s voor AI-zoeken, allemaal op je machine, er wordt niets geüpload.' },
         ],
@@ -927,7 +927,7 @@ export const ARTICLES = {
       steps: [
         { h: '1. Exportez votre bibliothèque', paras: ['Allez sur <a href="https://takeout.google.com" target="_blank" rel="noopener">takeout.google.com</a>, désélectionnez tous les produits, puis re-sélectionnez <strong>Google Photos</strong>. Choisissez une taille d\u2019archive adaptée à votre connexion, puis exportez.'] },
         { h: '2. Téléchargez et extrayez', paras: ['Google vous envoie une ou plusieurs archives (ZIP ou TGZ) par e-mail. Téléchargez-les toutes et extrayez-les dans un dossier sur la machine où Siegu est installé.'] },
-        { h: '3. Installez Siegu', paras: ['Téléchargez l\u2019application gratuite Siegu pour Windows, macOS ou Linux. Elle fonctionne hors ligne et ne met jamais vos photos en ligne.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Télécharger Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Essayer la démo en direct</a>'] },
+        { h: '3. Installez Siegu', paras: ['Téléchargez l\u2019application gratuite Siegu pour Windows ou Linux. Elle fonctionne hors ligne et ne met jamais vos photos en ligne. Sur Mac ? Inscrivez-vous sur la liste d\u2019attente macOS et nous vous préviendrons dès son lancement.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Télécharger Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Essayer la démo en direct</a>'] },
         { h: '4. Importez le dossier extrait', paras: ['Dans Siegu, importez une bibliothèque existante et pointez vers le dossier Takeout extrait. Takeout conserve vos médias dans des dossiers comme <code>Photos from 2020</code> et un dossier <code>Albums</code>. Vous pouvez importer tout l\u2019extrait ou des dossiers individuels.'] },
         { h: '5. Laissez l\u2019IA sur votre appareil faire le reste', paras: ['Siegu déduplique, organise et indexe vos photos pour la recherche IA, le tout sur votre appareil, même hors ligne. Une fois que tout est là et vérifié, vous pouvez supprimer les originaux du cloud dans Google Photos.'] },
       ],
@@ -942,7 +942,7 @@ export const ARTICLES = {
         steps: [
           { name: 'Exporter depuis Google Photos', text: 'Allez sur takeout.google.com, désélectionnez tous les produits, puis choisissez Google Photos pour exporter votre bibliothèque.' },
           { name: 'Télécharger et extraire vos archives', text: 'Google vous envoie des archives ZIP ou TGZ par e-mail. Téléchargez-les et extrayez-les dans un dossier local.' },
-          { name: 'Installer Siegu', text: 'Téléchargez Siegu pour Windows, macOS ou Linux. C\u2019est gratuit et ça fonctionne entièrement hors ligne.' },
+          { name: 'Installer Siegu', text: 'Téléchargez Siegu pour Windows ou Linux. C\u2019est gratuit et ça fonctionne entièrement hors ligne.' },
           { name: 'Importer le dossier extrait', text: 'Dans Siegu, importez une bibliothèque existante et choisissez le dossier Google Takeout extrait (ou des dossiers individuels).' },
           { name: 'Laisser l\u2019IA sur votre appareil faire le reste', text: 'Siegu déduplique, organise et indexe vos photos pour la recherche IA, le tout sur votre machine, rien n\u2019est mis en ligne.' },
         ],
@@ -959,7 +959,7 @@ export const ARTICLES = {
       steps: [
         { h: '1. Exporta tu biblioteca', paras: ['Ve a <a href="https://takeout.google.com" target="_blank" rel="noopener">takeout.google.com</a>, desmarca todos los productos y vuelve a marcar <strong>Google Photos</strong>. Elige un tamaño de archivo adecuado para tu conexión y exporta.'] },
         { h: '2. Descarga y extrae', paras: ['Google te envía uno o más archivos (ZIP o TGZ) por correo. Descárgalos todos y extráelos en una carpeta de la máquina donde está Siegu.'] },
-        { h: '3. Instala Siegu', paras: ['Descarga la aplicación gratuita de Siegu para Windows, macOS o Linux. Funciona sin conexión y nunca sube tus fotos.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Descargar Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Probar la demo en vivo</a>'] },
+        { h: '3. Instala Siegu', paras: ['Descarga la aplicación gratuita de Siegu para Windows o Linux. Funciona sin conexión y nunca sube tus fotos. ¿Usas Mac? Únete a la lista de espera de macOS y te avisaremos cuando se lance.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Descargar Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Probar la demo en vivo</a>'] },
         { h: '4. Importa la carpeta extraída', paras: ['En Siegu, importa una biblioteca existente y apunta a la carpeta Takeout extraída. Takeout guarda tus medios en carpetas como <code>Photos from 2020</code> y una carpeta <code>Albums</code>. Puedes importar todo el contenido o carpetas individuales.'] },
         { h: '5. Deja que la IA en tu dispositivo haga el resto', paras: ['Siegu elimina duplicados, organiza e indexa tus fotos para la búsqueda con IA, todo en tu dispositivo, incluso sin conexión. Una vez que todo esté dentro y revisado, puedes borrar los originales de la nube en Google Photos.'] },
       ],
@@ -974,7 +974,7 @@ export const ARTICLES = {
         steps: [
           { name: 'Exportar desde Google Photos', text: 'Ve a takeout.google.com, desmarca todos los productos y elige Google Photos para exportar tu biblioteca.' },
           { name: 'Descargar y extraer tus archivos', text: 'Google te envía archivos ZIP o TGZ por correo. Descárgalos y extráelos en una carpeta local.' },
-          { name: 'Instalar Siegu', text: 'Descarga Siegu para Windows, macOS o Linux. Es gratis y funciona totalmente sin conexión.' },
+          { name: 'Instalar Siegu', text: 'Descarga Siegu para Windows o Linux. Es gratis y funciona totalmente sin conexión.' },
           { name: 'Importar la carpeta extraída', text: 'En Siegu, importa una biblioteca existente y elige la carpeta Google Takeout extraída (o carpetas individuales).' },
           { name: 'Dejar que la IA en tu dispositivo haga el resto', text: 'Siegu elimina duplicados, organiza e indexa tus fotos para la búsqueda con IA, todo en tu máquina, no se sube nada.' },
         ],
@@ -991,7 +991,7 @@ export const ARTICLES = {
       steps: [
         { h: '1. Eksportá bo biblioteka', paras: ['Bai na <a href="https://takeout.google.com" target="_blank" rel="noopener">takeout.google.com</a>, kita marka di tur produkto, despues marka <strong>Google Photos</strong> atrobe. Skohe un tamaño di archivo ku ta pas ku bo konekshon i eksportá.'] },
         { h: '2. Download i sak\u2019é', paras: ['Google ta manda bo un òf mas archivo (ZIP òf TGZ) via email. Download nan tur i sak\u2019é den un folder riba e mashin kaminda Siegu ta.'] },
-        { h: '3. Instalá Siegu', paras: ['Tuma e aplikashon grátis di Siegu pa Windows, macOS òf Linux. E ta traha sin internet i nunka ta subi bo fotonan.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Download Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Wak e demo bibu</a>'] },
+        { h: '3. Instalá Siegu', paras: ['Tuma e aplikashon grátis di Siegu pa Windows òf Linux. E ta traha sin internet i nunka ta subi bo fotonan. Riba Mac? Inskribí bo mes riba e lista di espera di macOS i nos ta manda bo un email ora e ta kla.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Download Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Wak e demo bibu</a>'] },
         { h: '4. Importá e folder ku bo a saka', paras: ['Den Siegu, importá un biblioteka ku ya tin i apuntá na e folder Takeout ku bo a saka. Takeout ta warda bo media den folder manera <code>Photos from 2020</code> i un folder <code>Albums</code>. Bo por importá tur e kontenido òf foldernan separá.'] },
         { h: '5. Laga IA riba bo aparato hasi e resto', paras: ['Siegu ta kita duplikado, ta organisá i ta indeksá bo fotonan pa búskeda ku IA, tur riba bo aparato, asta sin internet. Ora tur kos ta aden i bo a kontròl\u2019é, bo por borra e originalnan for di nubia den Google Photos.'] },
       ],
@@ -1006,7 +1006,7 @@ export const ARTICLES = {
         steps: [
           { name: 'Eksportá for di Google Photos', text: 'Bai na takeout.google.com, kita marka di tur produkto, despues skohe Google Photos pa eksportá bo biblioteka.' },
           { name: 'Download i saka bo archivonan', text: 'Google ta manda bo archivo ZIP òf TGZ via email. Download nan i sak\u2019é den un folder lokal.' },
-          { name: 'Instalá Siegu', text: 'Download Siegu pa Windows, macOS òf Linux. Ta grátis i ta traha kompletamente sin internet.' },
+          { name: 'Instalá Siegu', text: 'Download Siegu pa Windows òf Linux. Ta grátis i ta traha kompletamente sin internet.' },
           { name: 'Importá e folder ku bo a saka', text: 'Den Siegu, importá un biblioteka ku ya tin i skohe e folder Google Takeout ku bo a saka (òf foldernan separá).' },
           { name: 'Laga IA riba bo aparato hasi e resto', text: 'Siegu ta kita duplikado, ta organisá i ta indeksá bo fotonan pa búskeda ku IA, tur riba bo mashin, nada ta subi.' },
         ],
@@ -1023,7 +1023,7 @@ export const ARTICLES = {
       steps: [
         { h: '1. Bibliothek exportieren', paras: ['Geh zu <a href="https://takeout.google.com" target="_blank" rel="noopener">takeout.google.com</a>, wähle alle Produkte ab und dann <strong>Google Photos</strong> wieder aus. Wähle eine Archivgröße, die zu deiner Verbindung passt, und exportiere.'] },
         { h: '2. Herunterladen und entpacken', paras: ['Google schickt dir ein oder mehrere Archive (ZIP oder TGZ) per E-Mail. Lade sie alle herunter und entpacke sie in einen Ordner auf dem Rechner, auf dem Siegu läuft.'] },
-        { h: '3. Siegu installieren', paras: ['Hol dir die kostenlose Siegu-App für Windows, macOS oder Linux. Sie funktioniert offline und lädt deine Fotos nie hoch.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Siegu herunterladen</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Live-Demo ausprobieren</a>'] },
+        { h: '3. Siegu installieren', paras: ['Hol dir die kostenlose Siegu-App für Windows oder Linux. Sie funktioniert offline und lädt deine Fotos nie hoch. Auf einem Mac? Trag dich in die macOS-Warteliste ein und wir mailen dir, sobald sie startet.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Siegu herunterladen</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Live-Demo ausprobieren</a>'] },
         { h: '4. Den entpackten Ordner importieren', paras: ['Importiere in Siegu eine vorhandene Bibliothek und zeige auf den entpackten Takeout-Ordner. Takeout legt deine Medien in Ordnern wie <code>Photos from 2020</code> und einem Ordner <code>Albums</code> ab. Du kannst den gesamten Export oder einzelne Ordner importieren.'] },
         { h: '5. Die KI auf deinem Gerät den Rest machen lassen', paras: ['Siegu entfernt Duplikate, organisiert und indexiert deine Fotos für die KI-Suche, alles auf deinem Gerät, sogar offline. Wenn alles drin ist und du es geprüft hast, kannst du die Cloud-Originale in Google Photos löschen.'] },
       ],
@@ -1038,7 +1038,7 @@ export const ARTICLES = {
         steps: [
           { name: 'Aus Google Photos exportieren', text: 'Geh zu takeout.google.com, wähle alle Produkte ab und dann Google Photos, um deine Bibliothek zu exportieren.' },
           { name: 'Archive herunterladen und entpacken', text: 'Google schickt dir ZIP- oder TGZ-Archive per E-Mail. Lade sie herunter und entpacke sie in einen lokalen Ordner.' },
-          { name: 'Siegu installieren', text: 'Lade Siegu für Windows, macOS oder Linux herunter. Es ist kostenlos und funktioniert komplett offline.' },
+          { name: 'Siegu installieren', text: 'Lade Siegu für Windows oder Linux herunter. Es ist kostenlos und funktioniert komplett offline.' },
           { name: 'Den entpackten Ordner importieren', text: 'Importiere in Siegu eine vorhandene Bibliothek und wähle den entpackten Google-Takeout-Ordner (oder einzelne Ordner).' },
           { name: 'Die KI auf deinem Gerät den Rest machen lassen', text: 'Siegu entfernt Duplikate, organisiert und indexiert deine Fotos für die KI-Suche, alles auf deinem Rechner, es wird nichts hochgeladen.' },
         ],
@@ -1055,7 +1055,7 @@ export const ARTICLES = {
       steps: [
         { h: '1. Esporta la tua libreria', paras: ['Vai su <a href="https://takeout.google.com" target="_blank" rel="noopener">takeout.google.com</a>, deseleziona tutti i prodotti e poi riseleziona <strong>Google Photos</strong>. Scegli una dimensione di archivio adatta alla tua connessione ed esporta.'] },
         { h: '2. Scarica ed estrai', paras: ['Google ti invia uno o più archivi (ZIP o TGZ) via e-mail. Scaricali tutti ed estraili in una cartella sul computer dove si trova Siegu.'] },
-        { h: '3. Installa Siegu', paras: ['Scarica l\u2019app gratuita di Siegu per Windows, macOS o Linux. Funziona offline e non carica mai le tue foto.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Scarica Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Prova la demo dal vivo</a>'] },
+        { h: '3. Installa Siegu', paras: ['Scarica l\u2019app gratuita di Siegu per Windows o Linux. Funziona offline e non carica mai le tue foto. Su Mac? Iscriviti alla lista d\u2019attesa macOS e ti scriveremo appena sarà disponibile.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Scarica Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Prova la demo dal vivo</a>'] },
         { h: '4. Importa la cartella estratta', paras: ['In Siegu, importa una libreria esistente e punta alla cartella Takeout estratta. Takeout conserva i tuoi media in cartelle come <code>Photos from 2020</code> e una cartella <code>Albums</code>. Puoi importare l\u2019intero contenuto o singole cartelle.'] },
         { h: '5. Lascia che l\u2019IA sul tuo dispositivo faccia il resto', paras: ['Siegu deduplica, organizza e indicizza le tue foto per la ricerca IA, tutto sul tuo dispositivo, anche offline. Una volta che tutto è dentro e controllato, puoi eliminare gli originali dal cloud in Google Photos.'] },
       ],
@@ -1070,7 +1070,7 @@ export const ARTICLES = {
         steps: [
           { name: 'Esportare da Google Photos', text: 'Vai su takeout.google.com, deseleziona tutti i prodotti e poi scegli Google Photos per esportare la tua libreria.' },
           { name: 'Scaricare ed estrarre i tuoi archivi', text: 'Google ti invia archivi ZIP o TGZ via e-mail. Scaricali ed estraili in una cartella locale.' },
-          { name: 'Installare Siegu', text: 'Scarica Siegu per Windows, macOS o Linux. È gratis e funziona completamente offline.' },
+          { name: 'Installare Siegu', text: 'Scarica Siegu per Windows o Linux. È gratis e funziona completamente offline.' },
           { name: 'Importare la cartella estratta', text: 'In Siegu, importa una libreria esistente e scegli la cartella Google Takeout estratta (o singole cartelle).' },
           { name: 'Lasciare che l\u2019IA sul tuo dispositivo faccia il resto', text: 'Siegu deduplica, organizza e indicizza le tue foto per la ricerca IA, tutto sulla tua macchina, non viene caricato nulla.' },
         ],
@@ -1087,7 +1087,7 @@ export const ARTICLES = {
       steps: [
         { h: '1. Exporta a tua biblioteca', paras: ['Vai a <a href="https://takeout.google.com" target="_blank" rel="noopener">takeout.google.com</a>, desmarca todos os produtos e volta a marcar o <strong>Google Photos</strong>. Escolhe um tamanho de arquivo adequado à tua ligação e exporta.'] },
         { h: '2. Descarrega e extrai', paras: ['A Google envia-te um ou mais arquivos (ZIP ou TGZ) por e-mail. Descarrega-os todos e extrai-os para uma pasta na máquina onde está o Siegu.'] },
-        { h: '3. Instala o Siegu', paras: ['Descarrega a aplicação gratuita do Siegu para Windows, macOS ou Linux. Funciona offline e nunca carrega as tuas fotos.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Descarregar o Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Experimentar a demo ao vivo</a>'] },
+        { h: '3. Instala o Siegu', paras: ['Descarrega a aplicação gratuita do Siegu para Windows ou Linux. Funciona offline e nunca carrega as tuas fotos. Num Mac? Junta-te à lista de espera do macOS e avisamos-te por email quando estiver disponível.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Descarregar o Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Experimentar a demo ao vivo</a>'] },
         { h: '4. Importa a pasta extraída', paras: ['No Siegu, importa uma biblioteca existente e aponta para a pasta Takeout extraída. O Takeout guarda os teus média em pastas como <code>Photos from 2020</code> e uma pasta <code>Albums</code>. Podes importar todo o conteúdo ou pastas individuais.'] },
         { h: '5. Deixa a IA no teu dispositivo fazer o resto', paras: ['O Siegu remove duplicados, organiza e indexa as tuas fotos para a pesquisa com IA, tudo no teu dispositivo, mesmo offline. Quando estiver tudo dentro e verificado, podes apagar os originais da nuvem no Google Photos.'] },
       ],
@@ -1102,7 +1102,7 @@ export const ARTICLES = {
         steps: [
           { name: 'Exportar do Google Photos', text: 'Vai a takeout.google.com, desmarca todos os produtos e escolhe o Google Photos para exportar a tua biblioteca.' },
           { name: 'Descarregar e extrair os teus arquivos', text: 'A Google envia-te arquivos ZIP ou TGZ por e-mail. Descarrega-os e extrai-os para uma pasta local.' },
-          { name: 'Instalar o Siegu', text: 'Descarrega o Siegu para Windows, macOS ou Linux. É grátis e funciona completamente offline.' },
+          { name: 'Instalar o Siegu', text: 'Descarrega o Siegu para Windows ou Linux. É grátis e funciona completamente offline.' },
           { name: 'Importar a pasta extraída', text: 'No Siegu, importa uma biblioteca existente e escolhe a pasta Google Takeout extraída (ou pastas individuais).' },
           { name: 'Deixar a IA no teu dispositivo fazer o resto', text: 'O Siegu remove duplicados, organiza e indexa as tuas fotos para a pesquisa com IA, tudo na tua máquina, nada é carregado.' },
         ],
@@ -1116,7 +1116,7 @@ export const ARTICLES = {
       steps: [
         { h: '1. Get the originals onto your Mac first', paras: ['If you use iCloud Photos, check Photos &gt; Settings &gt; iCloud first. Pick <strong>Download Originals to this Mac</strong> and wait until the sync finishes. With <strong>Optimize Mac Storage</strong> on, some of your full size originals live only in iCloud, not on your Mac, and an export would miss them. For a large library this can take overnight, and you need enough free disk space to hold it.'] },
         { h: '2. Export unmodified originals', paras: ['Select the photos you want, or press Command-A for all of them. Then choose <strong>File &gt; Export &gt; Export Unmodified Original</strong>. This gives you the exact files as they were imported, with no edits applied. Tick <strong>Export IPTC as XMP</strong> if you added titles or keywords in Photos and want them saved as small sidecar files next to each photo. Under File Name, keep the file names; under Subfolder Format, pick None for one flat folder or Moment Name to split the export into folders. Click Export, choose a folder, then click Export Originals.', 'A Live Photo exports as two files, a still image and a short video, and Siegu imports both. Edits you made in Photos are not in the unmodified originals. If an edit matters to you, export those photos separately with File &gt; Export &gt; Export Photos and pick a format.'] },
-        { h: '3. Install Siegu', paras: ['Grab the free Siegu app for Mac (Apple Silicon). It works offline and never uploads your photos.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Download Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Try the live demo</a>'] },
+        { h: '3. Install Siegu', paras: ['Siegu for Mac is coming soon. Join the macOS waitlist and we will email you the moment the Apple Silicon build is ready. Until then, you can try the live demo in your browser, no install needed.', '<a class="btn btn-ink" href="#" data-action="open-waitlist" data-waitlist-source="macos">Join the macOS waitlist</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Try the live demo</a>'] },
         { h: '4. Import the exported folder', paras: ['In Siegu, import an existing library and point it at the folder you exported to. You can import the whole folder or individual subfolders. HEIC files import directly, and so do the video files that came with your Live Photos.'] },
         { h: '5. Let on-device AI do the rest', paras: ['Siegu deduplicates, organizes and indexes your photos for AI search, all on your device, even offline. Once it is in and double-checked, you can decide what to do with the library in Apple Photos.'] },
       ],
@@ -1131,7 +1131,7 @@ export const ARTICLES = {
         steps: [
           { name: 'Download originals to your Mac', text: 'In Photos, open Settings, iCloud, and pick Download Originals to this Mac so the full library is on your Mac before you export.' },
           { name: 'Export unmodified originals', text: 'Select your photos, choose File, Export, Export Unmodified Original, and save them to a folder.' },
-          { name: 'Install Siegu', text: 'Download Siegu for Mac (Apple Silicon). It is free and works entirely offline.' },
+          { name: 'Install Siegu', text: 'Join the macOS waitlist. We will email you the moment the Apple Silicon build is ready to download.' },
           { name: 'Import the exported folder', text: 'In Siegu, import an existing library and select the exported folder (or individual folders).' },
           { name: 'Let on-device AI do the rest', text: 'Siegu deduplicates, organizes and indexes your photos for AI search, all on your machine, nothing uploaded.' },
         ],
@@ -1143,7 +1143,7 @@ export const ARTICLES = {
       steps: [
         { h: '1. Haal eerst de originelen naar je Mac', paras: ['Als je iCloud Foto\u2019s gebruikt, controleer dan eerst Foto\u2019s &gt; Instellingen &gt; iCloud. Kies <strong>Download originelen naar deze Mac</strong> en wacht tot de synchronisatie klaar is. Met <strong>Optimaliseer Mac-opslag</strong> aan staan sommige van je originele bestanden alleen in iCloud, niet op je Mac, en zou een export ze missen. Voor een grote bibliotheek kan dit een nacht duren, en je hebt genoeg vrije schijfruimte nodig om alles te bewaren.'] },
         { h: '2. Exporteer onbewerkte originelen', paras: ['Selecteer de foto\u2019s die je wilt, of druk op Command-A voor ze allemaal. Kies daarna <strong>Archief &gt; Exporteer &gt; Exporteer onbewerkt origineel</strong>. Dit geeft je de exacte bestanden zoals ze zijn geïmporteerd, zonder bewerkingen. Vink <strong>Exporteer IPTC als XMP</strong> aan als je titels of trefwoorden in Foto\u2019s hebt toegevoegd en die als kleine sidecarbestanden naast elke foto wilt bewaren. Houd bij Bestandsnaam de bestandsnamen aan; kies bij Submapindeling Geen voor één platte map of Momentnaam om de export in mappen te splitsen. Klik op Exporteer, kies een map en klik daarna op Exporteer originelen.', 'Een Live Photo exporteert als twee bestanden, een stilstaand beeld en een korte video, en Siegu importeert ze allebei. Bewerkingen die je in Foto\u2019s hebt gemaakt zitten niet in de onbewerkte originelen. Als een bewerking belangrijk voor je is, exporteer die foto\u2019s dan apart met Archief &gt; Exporteer &gt; Exporteer foto\u2019s en kies een formaat.'] },
-        { h: '3. Installeer Siegu', paras: ['Haal de gratis Siegu-app voor Mac (Apple Silicon). Hij werkt offline en uploadt je foto\u2019s nooit.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Download Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Probeer de live demo</a>'] },
+        { h: '3. Installeer Siegu', paras: ['Siegu voor Mac komt eraan. Schrijf je in voor de macOS-wachtlijst en we mailen je zodra de Apple Silicon-versie klaar is om te downloaden. Tot die tijd kun je de live demo in je browser proberen, zonder installatie.', '<a class="btn btn-ink" href="#" data-action="open-waitlist" data-waitlist-source="macos">Schrijf je in voor de macOS-wachtlijst</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Probeer de live demo</a>'] },
         { h: '4. Importeer de geëxporteerde map', paras: ['Importeer in Siegu een bestaande bibliotheek en wijs naar de map die je hebt geëxporteerd. Je kunt de hele map importeren of losse submappen. HEIC-bestanden importeren direct, net als de videobestanden die bij je Live Photos hoorden.'] },
         { h: '5. Laat AI op je apparaat de rest doen', paras: ['Siegu ontdubbelt, organiseert en indexeert je foto\u2019s voor AI-zoeken, allemaal op je eigen apparaat, zelfs offline. Zodra alles erin zit en dubbel gecontroleerd is, kun je beslissen wat je met de bibliotheek in Apple Photos doet.'] },
       ],
@@ -1158,7 +1158,7 @@ export const ARTICLES = {
         steps: [
           { name: 'Download originelen naar je Mac', text: 'Open in Foto\u2019s Instellingen, iCloud, en kies Download originelen naar deze Mac zodat de volledige bibliotheek op je Mac staat voordat je exporteert.' },
           { name: 'Exporteer onbewerkte originelen', text: 'Selecteer je foto\u2019s, kies Archief, Exporteer, Exporteer onbewerkt origineel, en bewaar ze in een map.' },
-          { name: 'Installeer Siegu', text: 'Download Siegu voor Mac (Apple Silicon). Het is gratis en werkt volledig offline.' },
+          { name: 'Installeer Siegu', text: 'Schrijf je in voor de macOS-wachtlijst. We mailen je zodra de Apple Silicon-versie klaar is om te downloaden.' },
           { name: 'Importeer de geëxporteerde map', text: 'Importeer in Siegu een bestaande bibliotheek en kies de geëxporteerde map (of losse submappen).' },
           { name: 'Laat AI op je apparaat de rest doen', text: 'Siegu ontdubbelt, organiseert en indexeert je foto\u2019s voor AI-zoeken, allemaal op je machine, er wordt niets geüpload.' },
         ],
@@ -1170,7 +1170,7 @@ export const ARTICLES = {
       steps: [
         { h: '1. Récupérez d\u2019abord les originaux sur votre Mac', paras: ['Si vous utilisez Photos iCloud, vérifiez d\u2019abord Photos &gt; Réglages &gt; iCloud. Choisissez <strong>Télécharger les originaux sur ce Mac</strong> et attendez la fin de la synchronisation. Avec <strong>Optimiser le stockage Mac</strong> activé, certains de vos originaux en pleine taille ne vivent que dans iCloud, pas sur votre Mac, et un export les raterait. Pour une grande bibliothèque, cela peut prendre toute une nuit, et il vous faut assez d\u2019espace disque libre pour tout contenir.'] },
         { h: '2. Exportez les originaux non modifiés', paras: ['Sélectionnez les photos que vous voulez, ou appuyez sur Commande-A pour toutes les prendre. Choisissez ensuite <strong>Fichier &gt; Exporter &gt; Exporter l\u2019original non modifié</strong>. Cela vous donne les fichiers exacts tels qu\u2019ils ont été importés, sans aucune retouche. Cochez <strong>Exporter les IPTC en XMP</strong> si vous avez ajouté des titres ou des mots-clés dans Photos et que vous voulez les enregistrer en petits fichiers sidecar à côté de chaque photo. Sous Nom de fichier, gardez les noms de fichiers ; sous Format du sous-dossier, choisissez Aucun pour un seul dossier plat ou Nom du moment pour diviser l\u2019export en dossiers. Cliquez sur Exporter, choisissez un dossier, puis cliquez sur Exporter les originaux.', 'Une Live Photo s\u2019exporte en deux fichiers, une image fixe et une courte vidéo, et Siegu importe les deux. Les retouches faites dans Photos ne sont pas dans les originaux non modifiés. Si une retouche compte pour vous, exportez ces photos séparément avec Fichier &gt; Exporter &gt; Exporter les photos et choisissez un format.'] },
-        { h: '3. Installez Siegu', paras: ['Téléchargez l\u2019application gratuite Siegu pour Mac (Apple Silicon). Elle fonctionne hors ligne et ne met jamais vos photos en ligne.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Télécharger Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Essayer la démo en direct</a>'] },
+        { h: '3. Installez Siegu', paras: ['Siegu pour Mac arrive bientôt. Inscrivez-vous sur la liste d\u2019attente macOS et nous vous préviendrons dès que la version Apple Silicon sera prête à télécharger. En attendant, vous pouvez essayer la démo en direct dans votre navigateur, sans rien installer.', '<a class="btn btn-ink" href="#" data-action="open-waitlist" data-waitlist-source="macos">Inscrivez-vous sur la liste d’attente macOS</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Essayer la démo en direct</a>'] },
         { h: '4. Importez le dossier exporté', paras: ['Dans Siegu, importez une bibliothèque existante et pointez vers le dossier que vous avez exporté. Vous pouvez importer tout le dossier ou des sous-dossiers individuels. Les fichiers HEIC s\u2019importent directement, tout comme les fichiers vidéo venus avec vos Live Photos.'] },
         { h: '5. Laissez l\u2019IA sur votre appareil faire le reste', paras: ['Siegu déduplique, organise et indexe vos photos pour la recherche IA, le tout sur votre appareil, même hors ligne. Une fois que tout est là et vérifié, vous pouvez décider quoi faire de la bibliothèque dans Apple Photos.'] },
       ],
@@ -1185,7 +1185,7 @@ export const ARTICLES = {
         steps: [
           { name: 'Télécharger les originaux sur votre Mac', text: 'Dans Photos, ouvrez Réglages, iCloud, et choisissez Télécharger les originaux sur ce Mac pour que toute la bibliothèque soit sur votre Mac avant d\u2019exporter.' },
           { name: 'Exporter les originaux non modifiés', text: 'Sélectionnez vos photos, choisissez Fichier, Exporter, Exporter l\u2019original non modifié, et enregistrez-les dans un dossier.' },
-          { name: 'Installer Siegu', text: 'Téléchargez Siegu pour Mac (Apple Silicon). C\u2019est gratuit et ça fonctionne entièrement hors ligne.' },
+          { name: 'Installer Siegu', text: 'Inscrivez-vous sur la liste d\u2019attente macOS. Nous vous préviendrons dès que la version Apple Silicon sera prête à télécharger.' },
           { name: 'Importer le dossier exporté', text: 'Dans Siegu, importez une bibliothèque existante et choisissez le dossier exporté (ou des sous-dossiers individuels).' },
           { name: 'Laisser l\u2019IA sur votre appareil faire le reste', text: 'Siegu déduplique, organise et indexe vos photos pour la recherche IA, le tout sur votre machine, rien n\u2019est mis en ligne.' },
         ],
@@ -1197,7 +1197,7 @@ export const ARTICLES = {
       steps: [
         { h: '1. Primero descarga los originales en tu Mac', paras: ['Si usas Fotos en iCloud, revisa primero Fotos &gt; Ajustes &gt; iCloud. Elige <strong>Descargar originales en este Mac</strong> y espera a que termine la sincronización. Con <strong>Optimizar almacenamiento del Mac</strong> activado, algunos de tus originales a tamaño completo solo viven en iCloud, no en tu Mac, y una exportación los pasaría por alto. Para una biblioteca grande esto puede llevar toda la noche, y necesitas suficiente espacio libre en disco para guardarla.'] },
         { h: '2. Exporta los originales sin modificar', paras: ['Selecciona las fotos que quieras, o pulsa Comando-A para todas. Después elige <strong>Archivo &gt; Exportar &gt; Exportar original sin modificar</strong>. Esto te da los archivos exactos tal como se importaron, sin ediciones aplicadas. Marca <strong>Exportar IPTC como XMP</strong> si añadiste títulos o palabras clave en Fotos y quieres guardarlos como pequeños archivos sidecar junto a cada foto. En Nombre de archivo, mantén los nombres de archivo; en Formato de subcarpeta, elige Ninguno para una sola carpeta plana o Nombre de momento para dividir la exportación en carpetas. Haz clic en Exportar, elige una carpeta y luego haz clic en Exportar originales.', 'Una Live Photo se exporta como dos archivos, una imagen fija y un vídeo corto, y Siegu importa ambos. Las ediciones que hiciste en Fotos no están en los originales sin modificar. Si una edición te importa, exporta esas fotos por separado con Archivo &gt; Exportar &gt; Exportar fotos y elige un formato.'] },
-        { h: '3. Instala Siegu', paras: ['Descarga la aplicación gratuita de Siegu para Mac (Apple Silicon). Funciona sin conexión y nunca sube tus fotos.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Descargar Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Probar la demo en vivo</a>'] },
+        { h: '3. Instala Siegu', paras: ['Siegu para Mac llegará pronto. Únete a la lista de espera de macOS y te avisaremos cuando la versión para Apple Silicon esté lista para descargar. Mientras tanto, puedes probar la demo en vivo en tu navegador, sin instalar nada.', '<a class="btn btn-ink" href="#" data-action="open-waitlist" data-waitlist-source="macos">Unirme a la lista de espera de macOS</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Probar la demo en vivo</a>'] },
         { h: '4. Importa la carpeta exportada', paras: ['En Siegu, importa una biblioteca existente y apunta a la carpeta que exportaste. Puedes importar toda la carpeta o subcarpetas individuales. Los archivos HEIC se importan directamente, y también los archivos de vídeo que venían con tus Live Photos.'] },
         { h: '5. Deja que la IA en tu dispositivo haga el resto', paras: ['Siegu elimina duplicados, organiza e indexa tus fotos para la búsqueda con IA, todo en tu dispositivo, incluso sin conexión. Una vez que todo esté dentro y revisado, puedes decidir qué hacer con la biblioteca en Apple Photos.'] },
       ],
@@ -1212,7 +1212,7 @@ export const ARTICLES = {
         steps: [
           { name: 'Descargar los originales en tu Mac', text: 'En Fotos, abre Ajustes, iCloud, y elige Descargar originales en este Mac para que toda la biblioteca esté en tu Mac antes de exportar.' },
           { name: 'Exportar los originales sin modificar', text: 'Selecciona tus fotos, elige Archivo, Exportar, Exportar original sin modificar, y guárdalas en una carpeta.' },
-          { name: 'Instalar Siegu', text: 'Descarga Siegu para Mac (Apple Silicon). Es gratis y funciona totalmente sin conexión.' },
+          { name: 'Instalar Siegu', text: 'Únete a la lista de espera de macOS. Te avisaremos cuando la versión para Apple Silicon esté lista para descargar.' },
           { name: 'Importar la carpeta exportada', text: 'En Siegu, importa una biblioteca existente y elige la carpeta exportada (o subcarpetas individuales).' },
           { name: 'Dejar que la IA en tu dispositivo haga el resto', text: 'Siegu elimina duplicados, organiza e indexa tus fotos para la búsqueda con IA, todo en tu máquina, no se sube nada.' },
         ],
@@ -1224,7 +1224,7 @@ export const ARTICLES = {
       steps: [
         { h: '1. Tuma e originalnan riba bo Mac promé', paras: ['Si bo ta usa iCloud Photos, kontrolá Photos &gt; Settings &gt; iCloud promé. Skohe <strong>Download Originals to this Mac</strong> i warda te ora e sinkronisashon kaba. Ku <strong>Optimize Mac Storage</strong> sendí, algun di bo originalnan kompletu ta biba solamente den iCloud, no riba bo Mac, i un eksportashon lo pèrdè nan. Pa un biblioteka grandi esaki por tuma un anochi kompleto, i bo mester tin sufisiente espasio liber riba disk pa want\u2019é.'] },
         { h: '2. Eksportá e originalnan sin modifikashon', paras: ['Skohe e fotonan ku bo ke, òf primi Command-A pa tur nan. Despues skohe <strong>File &gt; Export &gt; Export Unmodified Original</strong>. Esaki ta duna bo e failnan eksakto manera nan a keda importá, sin ningun edishon apliká. Marka <strong>Export IPTC as XMP</strong> si bo a agregá titulo òf palabra klave den Photos i bo ke ward\u2019é komo failnan sidecar chikitu banda di kada foto. Bou di File Name, tene e nòmbernan di fail; bou di Subfolder Format, skohe None pa un folder plat so òf Moment Name pa parti e eksportashon den folder. Klik Export, skohe un folder, despues klik Export Originals.', 'Un Live Photo ta eksportá komo dos fail, un imágen stil i un video kòrtiku, i Siegu ta importá tur dos. E edishonnan ku bo a hasi den Photos no ta den e originalnan sin modifikashon. Si un edishon ta importante pa bo, eksportá e fotonan ei separá ku File &gt; Export &gt; Export Photos i skohe un formato.'] },
-        { h: '3. Instalá Siegu', paras: ['Tuma e aplikashon grátis di Siegu pa Mac (Apple Silicon). E ta traha sin internet i nunka ta subi bo fotonan.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Download Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Wak e demo bibu</a>'] },
+        { h: '3. Instalá Siegu', paras: ['Siegu pa Mac ta yegando pronto. Inskribí bo mes riba e lista di espera di macOS i nos ta manda bo un email ora e vershon pa Apple Silicon ta kla pa download. Mientras tanto, bo por purba e demo bibu den bo browser, sin instalá nada.', '<a class="btn btn-ink" href="#" data-action="open-waitlist" data-waitlist-source="macos">Inskribí mi riba e lista di espera di macOS</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Wak e demo bibu</a>'] },
         { h: '4. Importá e folder ku bo a eksportá', paras: ['Den Siegu, importá un biblioteka ku ya tin i apuntá na e folder ku bo a eksportá. Bo por importá e folder kompleto òf subfoldernan separá. Failnan HEIC ta importá direktamente, i tambe e failnan di video ku a bini ku bo Live Photos.'] },
         { h: '5. Laga IA riba bo aparato hasi e resto', paras: ['Siegu ta kita duplikado, ta organisá i ta indeksá bo fotonan pa búskeda ku IA, tur riba bo aparato, asta sin internet. Ora tur kos ta aden i bo a kontròl\u2019é, bo por disidí kiko bo ta hasi ku e biblioteka den Apple Photos.'] },
       ],
@@ -1239,7 +1239,7 @@ export const ARTICLES = {
         steps: [
           { name: 'Download e originalnan riba bo Mac', text: 'Den Photos, habri Settings, iCloud, i skohe Download Originals to this Mac pa e biblioteka kompleto ta riba bo Mac promé ku bo eksportá.' },
           { name: 'Eksportá e originalnan sin modifikashon', text: 'Skohe bo fotonan, skohe File, Export, Export Unmodified Original, i ward\u2019é den un folder.' },
-          { name: 'Instalá Siegu', text: 'Download Siegu pa Mac (Apple Silicon). Ta grátis i ta traha kompletamente sin internet.' },
+          { name: 'Instalá Siegu', text: 'Inskribí bo mes riba e lista di espera di macOS. Nos ta manda bo un email ora e vershon pa Apple Silicon ta kla pa download.' },
           { name: 'Importá e folder ku bo a eksportá', text: 'Den Siegu, importá un biblioteka ku ya tin i skohe e folder ku bo a eksportá (òf subfoldernan separá).' },
           { name: 'Laga IA riba bo aparato hasi e resto', text: 'Siegu ta kita duplikado, ta organisá i ta indeksá bo fotonan pa búskeda ku IA, tur riba bo mashin, nada ta subi.' },
         ],
@@ -1251,7 +1251,7 @@ export const ARTICLES = {
       steps: [
         { h: '1. Erst die Originale auf deinen Mac holen', paras: ['Wenn du iCloud-Fotos nutzt, prüfe zuerst Fotos &gt; Einstellungen &gt; iCloud. Wähle <strong>Originale auf diesen Mac laden</strong> und warte, bis die Synchronisierung fertig ist. Bei aktiviertem <strong>Mac-Speicher optimieren</strong> liegen manche deiner Originale in voller Größe nur in iCloud, nicht auf deinem Mac, und ein Export würde sie verpassen. Bei einer großen Bibliothek kann das über Nacht dauern, und du brauchst genug freien Speicherplatz, um sie zu halten.'] },
         { h: '2. Unbearbeitete Originale exportieren', paras: ['Wähle die Fotos aus, die du willst, oder drücke Befehl-A für alle. Wähle dann <strong>Ablage &gt; Exportieren &gt; Unbearbeitetes Original exportieren</strong>. Das gibt dir die genauen Dateien, wie sie importiert wurden, ohne angewendete Bearbeitungen. Setze einen Haken bei <strong>IPTC als XMP exportieren</strong>, wenn du in Fotos Titel oder Stichwörter hinzugefügt hast und sie als kleine Sidecar-Dateien neben jedem Foto speichern willst. Unter Dateiname behalte die Dateinamen; unter Unterordnerformat wähle Keine für einen flachen Ordner oder Momentname, um den Export in Ordner aufzuteilen. Klicke auf Exportieren, wähle einen Ordner und klicke dann auf Originale exportieren.', 'Ein Live Photo wird als zwei Dateien exportiert, ein Standbild und ein kurzes Video, und Siegu importiert beide. Bearbeitungen, die du in Fotos gemacht hast, sind in den unbearbeiteten Originalen nicht enthalten. Wenn dir eine Bearbeitung wichtig ist, exportiere diese Fotos separat mit Ablage &gt; Exportieren &gt; Fotos exportieren und wähle ein Format.'] },
-        { h: '3. Siegu installieren', paras: ['Hol dir die kostenlose Siegu-App für Mac (Apple Silicon). Sie funktioniert offline und lädt deine Fotos nie hoch.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Siegu herunterladen</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Live-Demo ausprobieren</a>'] },
+        { h: '3. Siegu installieren', paras: ['Siegu für Mac kommt bald. Trag dich in die macOS-Warteliste ein und wir mailen dir, sobald die Apple Silicon-Version zum Download bereit ist. Bis dahin kannst du die Live-Demo in deinem Browser ausprobieren, ganz ohne Installation.', '<a class="btn btn-ink" href="#" data-action="open-waitlist" data-waitlist-source="macos">In die macOS-Warteliste eintragen</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Live-Demo ausprobieren</a>'] },
         { h: '4. Den exportierten Ordner importieren', paras: ['Importiere in Siegu eine vorhandene Bibliothek und zeige auf den Ordner, den du exportiert hast. Du kannst den ganzen Ordner oder einzelne Unterordner importieren. HEIC-Dateien werden direkt importiert, ebenso die Videodateien, die mit deinen Live Photos kamen.'] },
         { h: '5. Die KI auf deinem Gerät den Rest machen lassen', paras: ['Siegu entfernt Duplikate, organisiert und indexiert deine Fotos für die KI-Suche, alles auf deinem Gerät, sogar offline. Wenn alles drin ist und du es geprüft hast, kannst du entscheiden, was du mit der Bibliothek in Apple Photos machst.'] },
       ],
@@ -1266,7 +1266,7 @@ export const ARTICLES = {
         steps: [
           { name: 'Originale auf deinen Mac laden', text: 'Öffne in Fotos Einstellungen, iCloud, und wähle Originale auf diesen Mac laden, damit die gesamte Bibliothek vor dem Export auf deinem Mac liegt.' },
           { name: 'Unbearbeitete Originale exportieren', text: 'Wähle deine Fotos, wähle Ablage, Exportieren, Unbearbeitetes Original exportieren, und speichere sie in einem Ordner.' },
-          { name: 'Siegu installieren', text: 'Lade Siegu für Mac (Apple Silicon) herunter. Es ist kostenlos und funktioniert komplett offline.' },
+          { name: 'Siegu installieren', text: 'Trag dich in die macOS-Warteliste ein. Wir mailen dir, sobald die Apple Silicon-Version zum Download bereit ist.' },
           { name: 'Den exportierten Ordner importieren', text: 'Importiere in Siegu eine vorhandene Bibliothek und wähle den exportierten Ordner (oder einzelne Unterordner).' },
           { name: 'Die KI auf deinem Gerät den Rest machen lassen', text: 'Siegu entfernt Duplikate, organisiert und indexiert deine Fotos für die KI-Suche, alles auf deinem Rechner, es wird nichts hochgeladen.' },
         ],
@@ -1278,7 +1278,7 @@ export const ARTICLES = {
       steps: [
         { h: '1. Prima porta gli originali sul tuo Mac', paras: ['Se usi Foto di iCloud, controlla prima Foto &gt; Impostazioni &gt; iCloud. Scegli <strong>Scarica originali su questo Mac</strong> e attendi il completamento della sincronizzazione. Con <strong>Ottimizza spazio Mac</strong> attivo, alcuni dei tuoi originali a grandezza intera vivono solo su iCloud, non sul tuo Mac, e un\u2019esportazione li perderebbe. Per una libreria grande può volerci tutta la notte, e ti serve abbastanza spazio libero su disco per contenerla.'] },
         { h: '2. Esporta gli originali non modificati', paras: ['Seleziona le foto che vuoi, oppure premi Comando-A per prenderle tutte. Poi scegli <strong>File &gt; Esporta &gt; Esporta originale non modificato</strong>. Questo ti dà i file esatti come sono stati importati, senza modifiche applicate. Spunta <strong>Esporta IPTC come XMP</strong> se hai aggiunto titoli o parole chiave in Foto e vuoi salvarli come piccoli file sidecar accanto a ogni foto. Sotto Nome file, mantieni i nomi dei file; sotto Formato sottocartella, scegli Nessuno per una singola cartella piatta o Nome momento per dividere l\u2019esportazione in cartelle. Fai clic su Esporta, scegli una cartella, poi fai clic su Esporta originali.', 'Una Live Photo viene esportata come due file, un\u2019immagine fissa e un breve video, e Siegu importa entrambi. Le modifiche fatte in Foto non sono negli originali non modificati. Se una modifica ti sta a cuore, esporta quelle foto separatamente con File &gt; Esporta &gt; Esporta foto e scegli un formato.'] },
-        { h: '3. Installa Siegu', paras: ['Scarica l\u2019app gratuita di Siegu per Mac (Apple Silicon). Funziona offline e non carica mai le tue foto.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Scarica Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Prova la demo dal vivo</a>'] },
+        { h: '3. Installa Siegu', paras: ['Siegu per Mac sta arrivando. Iscriviti alla lista d\u2019attesa macOS e ti scriveremo appena la versione Apple Silicon sarà pronta da scaricare. Nel frattempo puoi provare la demo dal vivo nel browser, senza installare nulla.', '<a class="btn btn-ink" href="#" data-action="open-waitlist" data-waitlist-source="macos">Iscriviti alla lista d’attesa macOS</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Prova la demo dal vivo</a>'] },
         { h: '4. Importa la cartella esportata', paras: ['In Siegu, importa una libreria esistente e punta alla cartella che hai esportato. Puoi importare l\u2019intera cartella o singole sottocartelle. I file HEIC si importano direttamente, così come i file video arrivati con le tue Live Photo.'] },
         { h: '5. Lascia che l\u2019IA sul tuo dispositivo faccia il resto', paras: ['Siegu deduplica, organizza e indicizza le tue foto per la ricerca IA, tutto sul tuo dispositivo, anche offline. Una volta che tutto è dentro e controllato, puoi decidere cosa fare della libreria in Apple Photos.'] },
       ],
@@ -1293,7 +1293,7 @@ export const ARTICLES = {
         steps: [
           { name: 'Scaricare gli originali sul tuo Mac', text: 'In Foto, apri Impostazioni, iCloud, e scegli Scarica originali su questo Mac così l\u2019intera libreria è sul tuo Mac prima di esportare.' },
           { name: 'Esportare gli originali non modificati', text: 'Seleziona le tue foto, scegli File, Esporta, Esporta originale non modificato, e salvale in una cartella.' },
-          { name: 'Installare Siegu', text: 'Scarica Siegu per Mac (Apple Silicon). È gratis e funziona completamente offline.' },
+          { name: 'Installare Siegu', text: 'Iscriviti alla lista d\u2019attesa macOS. Ti scriveremo appena la versione Apple Silicon sarà pronta da scaricare.' },
           { name: 'Importare la cartella esportata', text: 'In Siegu, importa una libreria esistente e scegli la cartella esportata (o singole sottocartelle).' },
           { name: 'Lasciare che l\u2019IA sul tuo dispositivo faccia il resto', text: 'Siegu deduplica, organizza e indicizza le tue foto per la ricerca IA, tutto sulla tua macchina, non viene caricato nulla.' },
         ],
@@ -1305,7 +1305,7 @@ export const ARTICLES = {
       steps: [
         { h: '1. Primeiro passa os originais para o teu Mac', paras: ['Se usas o iCloud Photos, verifica primeiro Fotografias &gt; Definições &gt; iCloud. Escolhe <strong>Descarregar originais para este Mac</strong> e espera que a sincronização termine. Com o <strong>Otimizar armazenamento do Mac</strong> ligado, alguns dos teus originais em tamanho completo só vivem no iCloud, não no teu Mac, e uma exportação iria perdê-los. Para uma biblioteca grande, isto pode levar a noite toda, e precisas de espaço livre suficiente em disco para a guardar.'] },
         { h: '2. Exporta os originais sem modificações', paras: ['Seleciona as fotos que queres, ou prime Comando-A para todas. Depois escolhe <strong>Ficheiro &gt; Exportar &gt; Exportar original sem modificações</strong>. Isto dá-te os ficheiros exatos tal como foram importados, sem edições aplicadas. Marca <strong>Exportar IPTC como XMP</strong> se adicionaste títulos ou palavras-chave em Fotografias e queres guardá-los como pequenos ficheiros sidecar junto a cada foto. Em Nome de ficheiro, mantém os nomes dos ficheiros; em Formato de subpasta, escolhe Nenhum para uma só pasta plana ou Nome de momento para dividir a exportação em pastas. Clica em Exportar, escolhe uma pasta e depois clica em Exportar originais.', 'Uma Live Photo exporta-se como dois ficheiros, uma imagem fixa e um vídeo curto, e o Siegu importa ambos. As edições que fizeste em Fotografias não estão nos originais sem modificações. Se uma edição é importante para ti, exporta essas fotos separadamente com Ficheiro &gt; Exportar &gt; Exportar fotografias e escolhe um formato.'] },
-        { h: '3. Instala o Siegu', paras: ['Descarrega a aplicação gratuita do Siegu para Mac (Apple Silicon). Funciona offline e nunca carrega as tuas fotos.', '<a class="btn btn-ink" href="download.html" data-track="cta_get_started">Descarregar o Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Experimentar a demo ao vivo</a>'] },
+        { h: '3. Instala o Siegu', paras: ['Siegu para Mac está a caminho. Junta-te à lista de espera do macOS e avisamos-te por email quando a versão para Apple Silicon estiver pronta para descarregar. Entretanto, podes experimentar a demo ao vivo no teu navegador, sem instalar nada.', '<a class="btn btn-ink" href="#" data-action="open-waitlist" data-waitlist-source="macos">Juntar-me à lista de espera do macOS</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Experimentar a demo ao vivo</a>'] },
         { h: '4. Importa a pasta exportada', paras: ['No Siegu, importa uma biblioteca existente e aponta para a pasta que exportaste. Podes importar toda a pasta ou subpastas individuais. Os ficheiros HEIC importam-se diretamente, tal como os ficheiros de vídeo que vieram com as tuas Live Photos.'] },
         { h: '5. Deixa a IA no teu dispositivo fazer o resto', paras: ['O Siegu remove duplicados, organiza e indexa as tuas fotos para a pesquisa com IA, tudo no teu dispositivo, mesmo offline. Quando estiver tudo dentro e verificado, podes decidir o que fazer com a biblioteca no Apple Photos.'] },
       ],
@@ -1320,7 +1320,7 @@ export const ARTICLES = {
         steps: [
           { name: 'Descarregar os originais para o teu Mac', text: 'Em Fotografias, abre Definições, iCloud, e escolhe Descarregar originais para este Mac para que a biblioteca completa esteja no teu Mac antes de exportares.' },
           { name: 'Exportar os originais sem modificações', text: 'Seleciona as tuas fotos, escolhe Ficheiro, Exportar, Exportar original sem modificações, e guarda-as numa pasta.' },
-          { name: 'Instalar o Siegu', text: 'Descarrega o Siegu para Mac (Apple Silicon). É grátis e funciona completamente offline.' },
+          { name: 'Instalar o Siegu', text: 'Junta-te à lista de espera do macOS. Avisamos-te por email quando a versão para Apple Silicon estiver pronta para descarregar.' },
           { name: 'Importar a pasta exportada', text: 'No Siegu, importa uma biblioteca existente e escolhe a pasta exportada (ou subpastas individuais).' },
           { name: 'Deixar a IA no teu dispositivo fazer o resto', text: 'O Siegu remove duplicados, organiza e indexa as tuas fotos para a pesquisa com IA, tudo na tua máquina, nada é carregado.' },
         ],

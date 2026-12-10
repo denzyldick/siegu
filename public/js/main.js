@@ -117,6 +117,8 @@ function applyTexts() {
   renderLangMenu();
   renderPricing();
   renderFaq();
+  // Re-render the download grid so the waitlist label follows the language.
+  buildDownloadDialog();
 }
 
 /* ---------- Language menu ---------- */
@@ -363,6 +365,12 @@ function initConsent() {
    ~20% off), so the Pro button hands off to whichever period is selected. */
 const STRIPE_PRO_PAYMENT_LINK_MONTHLY = '__STRIPE_PRO_PAYMENT_LINK_MONTHLY__';
 const STRIPE_PRO_PAYMENT_LINK_YEARLY = '__STRIPE_PRO_PAYMENT_LINK_YEARLY__';
+// One-time, pay-what-you-want download payment (soft paywall, Denzyl
+// 2026-12-11). Same build-time substitution as the Pro links, via
+// STRIPE_ONE_TIME_PAYMENT_LINK. The link must be a custom-amount payment
+// link in Stripe: the visitor picks an amount here and confirms it on
+// Stripe's checkout page. While it is unset, the pay step stays hidden and
+// the free download shows directly, so a dead Pay button can never ship.
 // The currently-selected period is read from state.billing by proPaymentLink().
 function proPaymentLink() {
   return state.billing === 'yearly'
@@ -372,6 +380,8 @@ function proPaymentLink() {
 // Matches Stripe Payment Link URLs (buy.stripe.com) so an unset placeholder
 // stays inert (#).
 const STRIPE_PAYMENT_RE = /^https:\/\/(?:buy|checkout)\.stripe\.com\//i;
+const STRIPE_ONE_TIME_PAYMENT_LINK = '__STRIPE_ONE_TIME_PAYMENT_LINK__';
+const ONE_TIME_LINK_OK = STRIPE_PAYMENT_RE.test(STRIPE_ONE_TIME_PAYMENT_LINK);
 
 /* ---------- Free downloads (GitHub Releases) ----------
    The free app is distributed via GitHub Releases, which the release
@@ -453,28 +463,32 @@ const PICO = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M5 9v6M19 9v6"/><rect x="5" y="9" width="14" height="10" rx="2"/><path d="M8 9l-2-3M16 9l2-3M8 19v2M16 19v2"/></svg>',
   web:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>',
+  ios:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="10.5" y1="18.5" x2="13.5" y2="18.5"/></svg>',
 };
 
 // The options surfaced in the download dialog, in display order. `osMatch`
-// picks the release asset prefix; `note` flags platforms with no build.
+// picks the release asset prefix; `soon` flags platforms with no build yet
+// (waitlist only, never a download link); `demo` links out to the live demo.
 const DL_OPTIONS = [
   { key: 'windows', label: 'Windows', arch: 'x64', icon: PICO.windows, osMatch: /\.exe$|\.msi$/ },
-  { key: 'macos', label: 'macOS', arch: 'Apple Silicon', icon: PICO.macos, osMatch: /aarch64.*\.dmg$|arm64.*\.dmg$/ },
-  // No Intel macOS option: Intel Macs are not supported (see the note under
-  // the download grid). An Intel visitor is never offered a .dmg at all.
+  // macOS has no build yet: waitlist only, never a .dmg link (same for Intel).
+  { key: 'macos', label: 'macOS', arch: 'Apple Silicon', icon: PICO.macos, osMatch: /aarch64.*\.dmg$|arm64.*\.dmg$/, soon: true },
   { key: 'linux', label: 'Linux', arch: 'AppImage', icon: PICO.linux, osMatch: /\.AppImage$/ },
   { key: 'android', label: 'Android', arch: 'APK', icon: PICO.android, osMatch: /\.apk$/ },
-  { key: 'web', label: 'Web / iOS', arch: 'coming soon', icon: PICO.web, osMatch: null, soon: true },
+  { key: 'ios', label: 'iOS', arch: 'iPhone and iPad', icon: PICO.ios, osMatch: null, soon: true },
+  { key: 'web', label: 'Web', arch: 'Live demo', icon: PICO.web, osMatch: null, demo: true },
 ];
 
 function buildDownloadDialog() {
   const grids = document.querySelectorAll('.dl-grid');
   if (!grids.length) return;
   const { os: curOs, arch: curArch } = detectPlatform();
+  const soonLabel = t('download.soon_label');
   const content = DL_OPTIONS.map((opt) => {
     let href = '#';
     let soon = opt.soon;
-    if (!soon) {
+    if (!soon && !opt.demo) {
       const archName = opt.key === 'macos' ? 'aarch64' : opt.arch;
       href = selectAsset(latestAssets, opt.key, archName) || RELEASE_PAGE;
     }
@@ -482,16 +496,18 @@ function buildDownloadDialog() {
     const isCurrent =
       opt.key === curOs ||
       (opt.key === 'macos' && curOs === 'macos' && isArm);
-    const track = soon
-      ? 'data-track="download_soon"'
-      : `data-track="download_${opt.key}" data-platform="${opt.key.replace(/-.*$/, '')}" data-arch="${opt.arch}"`;
-    const content = `
+    const inner = `
       <span class="dl-icon">${opt.icon}</span>
       <span class="dl-name">${opt.label}</span>
-      ${soon ? '<span class="dl-soon">' + opt.arch + '</span>' : '<span class="dl-arch">' + opt.arch + '</span>'}`;
-    return soon
-      ? `<button type="button" class="dl-opt" data-action="open-waitlist" data-waitlist-source="${opt.key}" data-track="download_${opt.key}">${content}</button>`
-      : `<a class="dl-opt" href="${href}" target="_blank" rel="noopener" ${track}>${content}</a>`;
+      ${soon ? '<span class="dl-soon">' + soonLabel + '</span>' : '<span class="dl-arch">' + opt.arch + '</span>'}`;
+    if (soon) {
+      return `<button type="button" class="dl-opt" data-action="open-waitlist" data-waitlist-source="${opt.key}" data-track="download_${opt.key}">${inner}</button>`;
+    }
+    if (opt.demo) {
+      return `<a class="dl-opt" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">${inner}</a>`;
+    }
+    const track = `data-track="download_${opt.key}" data-platform="${opt.key.replace(/-.*$/, '')}" data-arch="${opt.arch}"`;
+    return `<a class="dl-opt" href="${href}" target="_blank" rel="noopener" ${track}>${inner}</a>`;
   }).join('');
   grids.forEach((grid) => { grid.innerHTML = content; });
 }
@@ -508,6 +524,68 @@ function highlightDl(modal, key) {
     o.classList.add('dl-hl');
   });
   if (opts[0].scrollIntoView) opts[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+/* ---------- One-time pay step (soft paywall) ----------
+   The pay step comes first in the download flow, but the free download is
+   always one click away and never blocked. Amounts are suggestions: the
+   visitor picks one here and confirms it on Stripe's checkout page. When
+   the one-time link is not configured, the pay step is removed and the
+   platform grid shows directly. */
+const PAY_AMOUNTS = [5, 10, 25];
+let payAmount = 10;
+let dlPayActive = false;
+// Platform pill that opened the dialog, highlighted once the grid appears.
+let pendingDlKey = null;
+
+function setupPayStep(payEl, gridEl, onFree) {
+  if (!payEl || !gridEl) return false;
+  if (!ONE_TIME_LINK_OK) { payEl.remove(); return false; }
+  const payBtn = payEl.querySelector('[data-pay-btn]');
+  const freeBtn = payEl.querySelector('[data-free-btn]');
+  const customInput = payEl.querySelector('[data-custom-amount]');
+  const amountLabel = payEl.querySelector('[data-pay-amount]');
+  const showGrid = () => {
+    payEl.hidden = true;
+    gridEl.hidden = false;
+  };
+  const selectAmount = (amount, fireEvent) => {
+    payAmount = amount;
+    payEl.querySelectorAll('[data-amount]').forEach((b) => {
+      b.classList.toggle('is-selected', Number(b.getAttribute('data-amount')) === amount);
+    });
+    if (amountLabel) amountLabel.textContent = '$' + amount;
+    if (customInput && Number(customInput.value) !== amount) customInput.value = '';
+    if (fireEvent) pushEvent('pay_amount_selected', { amount, currency: 'USD', locale: state.locale });
+  };
+  payEl.querySelectorAll('[data-amount]').forEach((b) => {
+    b.addEventListener('click', () => selectAmount(Number(b.getAttribute('data-amount')), true));
+  });
+  if (customInput) {
+    customInput.addEventListener('change', () => {
+      const v = Math.round(Number(customInput.value));
+      if (v >= 1) selectAmount(v, true);
+      else customInput.value = '';
+    });
+  }
+  if (payBtn) {
+    payBtn.setAttribute('href', STRIPE_ONE_TIME_PAYMENT_LINK);
+    payBtn.addEventListener('click', () => {
+      pushEvent('pay_started', { amount: payAmount, currency: 'USD', value: payAmount, locale: state.locale });
+    });
+  }
+  if (freeBtn) {
+    freeBtn.addEventListener('click', () => {
+      pushEvent('free_download_chosen', { locale: state.locale });
+      showGrid();
+      if (onFree) onFree();
+    });
+  }
+  // Start on the pay step; the grid appears after "Download free".
+  gridEl.hidden = true;
+  payEl.hidden = false;
+  selectAmount(payAmount, false);
+  return true;
 }
 
 /* ---------- Pro dialog (explain + Stripe pay) ---------- */
@@ -567,6 +645,24 @@ async function applyCtas() {
   // the Pro card's button opens the pro dialog (rebuilt with current billing).
   if (document.getElementById('pricingGrid')) { renderPricing(); observePlans(); }
   buildDownloadDialog();
+  // One-time pay step: dialog grid and download-page grid each get one.
+  // When the one-time link is not configured, setupPayStep removes the pay
+  // step and the grid shows directly.
+  dlPayActive = setupPayStep(
+    document.getElementById('dlPay'),
+    document.getElementById('dlGrid'),
+    () => {
+      if (pendingDlKey) {
+        const m = document.getElementById('downloadModal');
+        if (m) highlightDl(m, pendingDlKey);
+        pendingDlKey = null;
+      }
+    },
+  );
+  const pagePayActive = setupPayStep(document.getElementById('dlPagePay'), document.getElementById('dlPageGrid'), null);
+  if (pagePayActive) {
+    pushEvent('pay_viewed', { context: 'page', locale: state.locale });
+  }
   buildProDialog();
 }
 
@@ -1027,9 +1123,24 @@ async function boot() {
   }
   document.addEventListener('click', (e) => {
     const dlTrig = e.target.closest('[data-action="open-download"]');
-    if (dlTrig) { e.preventDefault(); openDl(dlModal); pushEvent('download_dialog_opened', { locale: state.locale }); highlightDl(dlModal, dlTrig.getAttribute('data-dl-key')); return; }
+    if (dlTrig) {
+      e.preventDefault();
+      const dlKey = dlTrig.getAttribute('data-dl-key');
+      openDl(dlModal);
+      pushEvent('download_dialog_opened', { platform: dlKey || 'cta', locale: state.locale });
+      if (dlKey) pushEvent('platform_clicked', { platform: dlKey, locale: state.locale });
+      if (dlPayActive) {
+        // The pay step is showing; highlight the platform once the visitor
+        // chooses the free download and the grid appears.
+        pendingDlKey = dlKey || null;
+        pushEvent('pay_viewed', { context: 'dialog', locale: state.locale });
+      } else if (dlKey) {
+        highlightDl(dlModal, dlKey);
+      }
+      return;
+    }
     const proTrig = e.target.closest('[data-action="open-pro"]');
-    if (proTrig) { e.preventDefault(); buildProDialog(); openDl(proModal); pushEvent('pro_dialog_opened', { locale: state.locale }); return; }
+    if (proTrig) { e.preventDefault(); buildProDialog(); openDl(proModal); pushEvent('pro_dialog_opened', { source: proTrig.getAttribute('data-track') || 'unknown', locale: state.locale }); return; }
     if (e.target.closest('[data-dl-close]') || e.target === dlModal) closeDl(dlModal);
     if (e.target.closest('[data-pro-close]') || e.target === proModal) closeDl(proModal);
   });
@@ -1037,6 +1148,22 @@ async function boot() {
     if (e.key === 'Escape') { closeDl(dlModal); closeDl(proModal); }
   });
   document.addEventListener('keydown', trapTab);
+
+  // Pro checkout click: GA4 begin_checkout with the real charge value
+  // (yearly is $7.99 x 12). Bound once here; buildProDialog only rewrites
+  // the href, and is called repeatedly.
+  const payBtn = document.getElementById('proPayBtn');
+  if (payBtn) {
+    payBtn.addEventListener('click', () => {
+      const yearly = state.billing === 'yearly';
+      pushEvent('begin_checkout', {
+        currency: 'USD',
+        value: yearly ? 95.88 : 9.99,
+        billing_period: state.billing,
+        locale: state.locale,
+      });
+    });
+  }
 
   /* Waitlist modal (Family plan) */
   const modal = document.getElementById('waitlistModal');
@@ -1059,10 +1186,23 @@ async function boot() {
     const trig = e.target.closest('[data-action="open-waitlist"]');
     if (!trig) return;
     e.preventDefault();
-    // Segment the waitlist by what opened it (family plan, macOS, web, ...).
+    // Segment the waitlist by what opened it (family plan, macOS, iOS, ...).
     const src = trig.getAttribute('data-waitlist-source') || 'family';
     const field = document.getElementById('waitlistSource');
     if (field) field.value = src;
+    // Swap the modal copy to match the source, so a macOS visitor is not
+    // told Family sharing is launching soon. The data-i18n attributes move
+    // too, so a language switch while the modal is open keeps the right copy.
+    const WL_COPY = {
+      macos: ['waitlist.title_macos', 'waitlist.desc_macos'],
+      ios: ['waitlist.title_ios', 'waitlist.desc_ios'],
+    };
+    const wlKeys = WL_COPY[src] || ['waitlist.title', 'waitlist.desc'];
+    const wlTitle = modal.querySelector('h3');
+    const wlDesc = modal.querySelector('.waitlist-dialog > p');
+    if (wlTitle) { wlTitle.setAttribute('data-i18n', wlKeys[0]); wlTitle.textContent = t(wlKeys[0]); }
+    if (wlDesc) { wlDesc.setAttribute('data-i18n', wlKeys[1]); wlDesc.textContent = t(wlKeys[1]); }
+    pushEvent('waitlist_opened', { source: src, locale: state.locale });
     openModal();
   });
   if (modalClose) modalClose.addEventListener('click', closeModal);
@@ -1086,7 +1226,7 @@ async function boot() {
           body: JSON.stringify(data),
         });
         if (res.ok) {
-          pushEvent('form_submitted', { form: 'waitlist', source: data.source, locale: state.locale });
+          pushEvent('form_submitted', { form: 'waitlist', source: data.source, locale: state.locale, transport_type: 'beacon' });
           wlForm.innerHTML = '<p class="waitlist-success" data-i18n="waitlist.success">You\'re on the list — we\'ll be in touch!</p>';
           const el = wlForm.querySelector('[data-i18n="waitlist.success"]');
           if (el && state.dict) el.textContent = t('waitlist.success');

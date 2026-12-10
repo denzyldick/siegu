@@ -130,12 +130,12 @@ ${hreflang}
 }
 
 const NAV_ITEMS = [
-  { href: 'index.html#features', key: 'nav.features', label: 'Features' },
-  { href: 'pricing.html', key: 'nav.pricing', label: 'Pricing' },
-  { href: 'faq.html', key: 'nav.faq', label: 'FAQ' },
-  { href: 'docs.html', key: 'nav.docs', label: 'Docs' },
-  { href: 'download.html', key: 'nav.download', label: 'Download' },
-  { href: 'https://siegu.onrender.com', key: 'nav.demo', label: 'Live demo', external: true },
+  { href: 'index.html#features', key: 'nav.features', label: 'Features', icon: '🔥' },
+  { href: 'pricing.html', key: 'nav.pricing', label: 'Pricing', icon: '💰' },
+  { href: 'faq.html', key: 'nav.faq', label: 'FAQ', icon: '❓' },
+  { href: 'docs.html', key: 'nav.docs', label: 'Docs', icon: '📚' },
+  { href: 'download.html', key: 'nav.download', label: 'Download', icon: '⬇️' },
+  { href: 'https://siegu.onrender.com', key: 'nav.demo', label: 'Live demo', external: true, icon: '🖥️' },
 ];
 
 function bodyTop(activeHref) {
@@ -144,7 +144,7 @@ function bodyTop(activeHref) {
       ? ' class="is-active" aria-current="page"'
       : n.external ? '' : '';
     const ext = n.external ? ' target="_blank" rel="noopener" data-track="demo_clicked"' : '';
-    return `        <a href="${n.href}"${active} data-i18n="${n.key}"${ext}>${n.label}</a>`;
+    return `        <a href="${n.href}"${active} data-i18n-aria="${n.key}"${ext}><span class="nav-icon" aria-hidden="true">${n.icon}</span><span data-i18n="${n.key}">${n.label}</span></a>`;
   }).join('\n');
   return `<body>
   <a class="skip" href="#main">Skip to content</a>
@@ -236,19 +236,28 @@ const TAIL = `  </main>
     </div>
   </footer>
 
-  <!-- Download modal: pick your OS -->
+  <!-- Download modal: pay-what-you-want first, free download one click away -->
   <div class="dl-overlay" id="downloadModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Download Siegu">
     <div class="dl-dialog">
       <button class="dl-close" data-dl-close type="button" aria-label="Close">&times;</button>
       <h3 data-i18n="download.title">Get Siegu free</h3>
-      <p class="dl-sub" data-i18n="download.desc">Free forever, private, and yours. Pick your platform to download the latest build.</p>
-      <div class="dl-grid" id="dlGrid"><!-- filled by main.js --></div>
-      <p class="dl-note" data-i18n="download.intel_note">Intel Macs are not supported — macOS requires Apple Silicon (M1 or later).</p>
-      <p class="dl-note" data-i18n="download.note">All downloads check in at zero cost — no account, no cloud.</p>
-      <div class="dl-pro-upsell">
-        <p><strong data-i18n="download.pro_title">Get more with Pro</strong> <span data-i18n="download.pro_text">Sync outside your Wi-Fi, share a person live, and unlock everything on every device. Pro is $7.99 a month, billed yearly.</span></p>
-        <button type="button" class="btn btn-ink" data-action="open-pro" data-track="download_pro_upsell" data-i18n="download.pro_cta">See Pro</button>
+      <p class="dl-sub" data-i18n="download.desc">Free forever, private, and yours. Pay what you want to support it, or download it free.</p>
+      <div class="dl-pay" id="dlPay" hidden>
+        <p class="dl-pay-title"><strong data-i18n="download.pay_title">Support Siegu</strong></p>
+        <p class="dl-pay-text" data-i18n="download.pay_text">Siegu is free and open source. If it saves you time or keeps your photos private, chip in once, any amount. It keeps the app free for everyone.</p>
+        <div class="dl-amounts">
+          <button type="button" class="dl-amount" data-amount="5">$5</button>
+          <button type="button" class="dl-amount is-selected" data-amount="10">$10</button>
+          <button type="button" class="dl-amount" data-amount="25">$25</button>
+          <input type="number" class="dl-custom-amount" data-custom-amount min="1" max="100000" step="1" inputmode="numeric" placeholder="Other amount" data-i18n-placeholder="download.pay_custom" data-i18n-aria="download.pay_custom" />
+        </div>
+        <a class="btn btn-ink btn-lg dl-pay-btn" data-pay-btn href="#" target="_blank" rel="noopener"><span data-i18n="download.pay_cta">Pay</span> <span data-pay-amount>$10</span></a>
+        <button type="button" class="btn btn-ghost dl-free-btn" data-free-btn data-i18n="download.free_cta">Download free</button>
+        <p class="dl-note" data-i18n="download.pay_note">One-time payment, secure checkout by Stripe. You confirm the amount on Stripe's checkout page.</p>
       </div>
+      <div class="dl-grid" id="dlGrid"><!-- filled by main.js --></div>
+      <p class="dl-note" data-i18n="download.apple_note">macOS and iOS are not ready to download yet. Join the waitlist and we will email you the moment they launch.</p>
+      <p class="dl-note" data-i18n="download.note">All downloads check in at zero cost — no account, no cloud.</p>
     </div>
   </div>
 
@@ -420,23 +429,37 @@ const DOWNLOAD_MAIN = `
       <div class="container">
         <p class="eyebrow" data-i18n="download.title">Get Siegu free</p>
         <h1>Download Siegu</h1>
-        <p class="sub" data-i18n="download.desc">Free forever, private, and yours. Pick your platform to download the latest build. Available for Windows, macOS (Apple Silicon), Linux, and Android. iOS coming soon; Intel Macs not supported.</p>
+        <p class="sub" data-i18n="download.desc">Free forever, private, and yours. Pay what you want to support it, or download it free. Available for Windows, Linux, and Android. macOS and iOS are coming soon, join the waitlist.</p>
       </div>
     </section>
 
     <section class="section">
       <div class="container">
+        <div class="dl-pay dl-pay-page" id="dlPagePay" hidden>
+          <p class="dl-pay-title"><strong data-i18n="download.pay_title">Support Siegu</strong></p>
+          <p class="dl-pay-text" data-i18n="download.pay_text">Siegu is free and open source. If it saves you time or keeps your photos private, chip in once, any amount. It keeps the app free for everyone.</p>
+          <div class="dl-amounts">
+            <button type="button" class="dl-amount" data-amount="5">$5</button>
+            <button type="button" class="dl-amount is-selected" data-amount="10">$10</button>
+            <button type="button" class="dl-amount" data-amount="25">$25</button>
+            <input type="number" class="dl-custom-amount" data-custom-amount min="1" max="100000" step="1" inputmode="numeric" placeholder="Other amount" data-i18n-placeholder="download.pay_custom" data-i18n-aria="download.pay_custom" />
+          </div>
+          <a class="btn btn-ink btn-lg dl-pay-btn" data-pay-btn href="#" target="_blank" rel="noopener"><span data-i18n="download.pay_cta">Pay</span> <span data-pay-amount>$10</span></a>
+          <button type="button" class="btn btn-ghost dl-free-btn" data-free-btn data-i18n="download.free_cta">Download free</button>
+          <p class="dl-note" data-i18n="download.pay_note">One-time payment, secure checkout by Stripe. You confirm the amount on Stripe's checkout page.</p>
+        </div>
         <div class="dl-grid dl-page-grid" id="dlPageGrid"><!-- filled by main.js --></div>
         <!-- Static fallback: the grid above is JS-injected, so without JS this
              page showed no platforms at all. These links always work. -->
         <ul class="dl-fallback">
           <li>Windows — <a href="https://github.com/denzyldick/siegu/releases/latest">latest release (.exe / .msi)</a></li>
-          <li>macOS (Apple Silicon) — <a href="https://github.com/denzyldick/siegu/releases/latest">latest release (.dmg, arm64)</a></li>
+          <li>macOS — coming soon, join the waitlist from the download dialog.</li>
           <li>Linux — <a href="https://github.com/denzyldick/siegu/releases/latest">latest release (.AppImage)</a></li>
           <li>Android — <a href="https://github.com/denzyldick/siegu/releases/latest">latest release (.apk)</a></li>
-          <li>iOS — coming soon; join the waitlist from the download dialog.</li>
+          <li>iOS — coming soon, join the waitlist from the download dialog.</li>
+          <li>Web — <a href="https://siegu.onrender.com" target="_blank" rel="noopener">try the live demo</a></li>
         </ul>
-        <p class="dl-page-note" data-i18n="download.intel_note">Intel Macs are not supported — macOS requires Apple Silicon (M1 or later).</p>
+        <p class="dl-page-note" data-i18n="download.apple_note">macOS and iOS are not ready to download yet. Join the waitlist and we will email you the moment they launch.</p>
         <p class="dl-page-note" data-i18n="download.note">All downloads are free — no account, no cloud.</p>
       </div>
     </section>`;
@@ -836,7 +859,7 @@ const PRIVACY_MAIN = `
           <p>This website uses Google Analytics and Microsoft Clarity &mdash; but only after you accept the consent banner. Google Analytics counts which pages are useful and roughly where visitors come from, as aggregate data. Microsoft Clarity records heatmaps and anonymized session replays so we can spot where the page is confusing. Both run over HTTPS, never touch photo content, and nothing at all is loaded if you decline or make no choice. You can change your mind any time via the &ldquo;cookie preferences&rdquo; link in the footer.</p>
 
           <h3>Waitlist emails</h3>
-          <p>If you join the waitlist via the family-plan form, the address you type is sent to Formspree (our form processor) and used solely to notify you when it launches. You can ask to be removed at any time by replying to any email.</p>
+          <p>If you join a waitlist (Family, macOS, iOS or web), the address you type is sent to Formspree (our form processor) and used solely to notify you when it launches. You can ask to be removed at any time by replying to any email.</p>
 
           <h3>Purchases</h3>
           <p>Pro payments are handled by Stripe. Card details go directly to them over TLS; Siegu never sees or stores them.</p>
@@ -865,7 +888,7 @@ const FAQPAGE_SCHEMA = [
   { q: 'Is my data really private?', a: 'Yes. Your photos and metadata stay on your device. Siegu uses on-device AI, so nothing is uploaded for processing.' },
   { q: 'Does Siegu work offline?', a: 'Absolutely. Your library is stored locally, so you can browse and search your photos anywhere — even without a connection.' },
   { q: 'How does sharing work?', a: 'You can share a collection over a live, end-to-end-encrypted link. Guests only see what you choose to share, and nothing is stored on our side.' },
-  { q: 'What platforms are supported?', a: 'Siegu runs on Windows, macOS and Linux, with a full web experience for guests.' },
+  { q: 'What platforms are supported?', a: 'Siegu runs on Windows, Linux and Android, with a full web experience for guests. macOS and iOS are coming soon, join the waitlist to get them first.' },
   { q: 'Can I import from Google Photos or iCloud?', a: 'Yes — Siegu imports your existing library, then processes it all locally and privately.' },
   { q: 'Is there a demo I can try?', a: 'Yes! Open the live demo to see Siegu in action right in your browser — no install or account needed.' },
 ];
