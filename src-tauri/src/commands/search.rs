@@ -185,9 +185,12 @@ mod tests {
         assert_eq!(facets.papers[0].name, "a receipt");
         assert_eq!(facets.cameras.len(), 1);
         assert_eq!(facets.cameras[0].name, "sony");
-        assert_eq!(facets.best_photos.len(), 1);
+        assert_eq!(facets.best_photos.len(), 2);
         assert_eq!(facets.best_photos[0].id, "p2");
         assert_eq!(facets.best_photos[0].aesthetics_score, Some(0.95));
+        // Unscored photos still surface so the discover rail is never empty.
+        assert_eq!(facets.best_photos[1].id, "p1");
+        assert!(facets.best_photos[1].aesthetics_score.is_none());
         assert_eq!(facets.recent_photos.len(), 2);
     }
 
