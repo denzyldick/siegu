@@ -83,7 +83,20 @@
         </v-chip>
       </div>
 
-      <PageLoading v-if="!hasAnyItems && albumsStore.sectionsLoading" class="py-12" />
+      <div
+        v-if="albumsStore.sectionsError && !hasAnyItems"
+        class="d-flex flex-column align-center justify-center py-12 ga-3 text-center"
+      >
+        <v-icon size="44" color="warning">mdi-alert-circle-outline</v-icon>
+        <div class="text-body-1">{{ $t('common.something_went_wrong') }}</div>
+        <div class="text-caption text-medium-emphasis">
+          {{ $t('common.error_retry_hint') }}
+        </div>
+        <v-btn variant="tonal" color="primary" @click="albumsStore.loadSections()">
+          {{ $t('common.retry') }}
+        </v-btn>
+      </div>
+      <PageLoading v-else-if="!hasAnyItems && albumsStore.sectionsLoading" class="py-12" />
       <template v-else-if="hasAnyItems">
         <div class="collections-grid mb-6">
           <div
@@ -776,7 +789,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch, type Ref } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { DynamicScroller, DynamicScrollerItem } from 'vue-virtual-scroller';
 import 'vue-virtual-scroller/dist/vue-virtual-scroller.css';
 import { useI18n } from 'vue-i18n';
@@ -808,7 +821,7 @@ const { t } = useI18n();
 const albumsStore = useAlbumsStore();
 const searchStore = useSearchStore();
 const uiStore = useUiStore();
-const { mediaSrcRef, prefetchUrls } = useMediaUrl();
+const { mediaSrc, port: mediaPort, prefetchUrls } = useMediaUrl();
 const {
   people,
   unnamedFaces,
@@ -998,41 +1011,51 @@ function sectionTitle(sectionId: string): string {
 }
 
 /** Reactive `` src for a collection tile. Resolves via the mode-aware
- *  media seam (webHost/guest/tauri) keyed by cover id; falls back to inline
- *  encoded bytes / face crop for people tiles.
+ *  media seam (webHost/guest/tauri).
  *
- *  No module-level cache: a cached ref can hold a stale media-server URL
- *  (the port changes on every restart), so each call creates a fresh ref
- *  that re-resolves against the current port.
+ *  Stored `cover_encoded` data URLs and face crops resolve synchronously. When
+ *  a tile needs the media seam, resolution is kicked off once per tile and the
+ *  result lands in `tileSrcCache`; we deliberately do NOT create a watcher/ref
+ *  here because this runs inside the render function. Creating watchers during
+ *  render leaks them on every re-render and drove the Collections page to a
+ *  renderer OOM. The cache key includes the media-server port so a port change
+ *  re-resolves instead of showing a stale URL.
  */
-function tileSrcRef(item: AlbumSectionItem): Ref<string | undefined> {
-  let ref_: Ref<string | undefined>;
-  if (item.kind === 'person') {
-    ref_ = ref(getFaceImageSrc(item.cover_crop, item.cover_encoded) || '');
-  } else if (item.album?.cover_photo_id) {
-    // Album tiles key on the album's cover *photo* id, not the album id, so the
-    // media seam resolves `/thumb|/media/{photoId}?token=` (webHost) correctly.
-    const photoRef = computed(() => {
-      if (!item.album?.cover_photo_id) return null;
-      return { id: item.album.cover_photo_id } as unknown as MediaItem;
-    });
-    ref_ = mediaSrcRef(photoRef as unknown as Ref<MediaItem | null | undefined>, 'thumb');
-  } else {
-    // AlbumSectionItem uses cover_encoded/cover_location, not encoded/location.
-    const itemRef = computed(() => ({
-      ...item,
-      encoded: item.cover_encoded,
-      location: item.cover_location,
-    }));
-    ref_ = mediaSrcRef(itemRef as unknown as Ref<MediaItem | null | undefined>, 'thumb');
-  }
-  return ref_;
+const tileSrcCache = ref(new Map<string, string>());
+const tileSrcPending = new Set<string>();
+
+function tileKey(item: AlbumSectionItem): string {
+  const coverId = item.album?.cover_photo_id ?? '';
+  return `${item.kind}:${item.id}:${coverId}:${mediaPort.value ?? 'x'}`;
 }
 
-/** Sync read for templates: returns the current resolved src (reactive — the
- *  ref's async resolution re-renders this component, re-reading `.value`). */
+function tileMediaItem(item: AlbumSectionItem): MediaItem {
+  return {
+    ...item,
+    id: item.album?.cover_photo_id ?? item.id,
+    encoded: item.cover_encoded ?? '',
+    location: item.cover_location ?? '',
+  } as unknown as MediaItem;
+}
+
+/** Sync read for templates: returns the resolved src (or undefined while the
+ *  media seam resolves in the background). */
 function tileSrcVal(item: AlbumSectionItem): string | undefined {
-  return tileSrcRef(item).value;
+  if (item.kind === 'person') {
+    return getFaceImageSrc(item.cover_crop, item.cover_encoded) || undefined;
+  }
+  if (item.cover_encoded) return item.cover_encoded;
+  const key = tileKey(item);
+  const cached = tileSrcCache.value.get(key);
+  if (cached !== undefined) return cached || undefined;
+  if (!tileSrcPending.has(key)) {
+    tileSrcPending.add(key);
+    void mediaSrc(tileMediaItem(item), 'thumb').then((src) => {
+      tileSrcCache.value.set(key, src ?? '');
+      tileSrcPending.delete(key);
+    });
+  }
+  return undefined;
 }
 
 function tileIcon(kind: string): string {

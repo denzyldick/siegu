@@ -1055,11 +1055,14 @@ impl TripAcc {
 /// people names. Version 3 adds an FTS index over photo file paths
 /// (`fts_location`) and finishes issue #53: the free-text search path no
 /// longer LIKE-scans the photo table. Version 4 adds person-based live
-/// sharing (`shared_scope` + `person_share_pending`, issue #17).
+/// sharing (`shared_scope` + `person_share_pending`, issue #17). Version 5
+/// adds a `(place_id, created)` index so the Collections "Places" tile can
+/// pick each place's newest photo without sorting every row (and therefore
+/// without reading every stored thumbnail blob).
 /// Existing pre-normalization databases are
 /// not migrated — `Database::new` replaces them with a clean install — but
 /// every schema change from here on is an append-only numbered migration.
-const DB_SCHEMA_VERSION: i32 = 4;
+const DB_SCHEMA_VERSION: i32 = 5;
 
 /// A single schema migration: version number plus an `up` closure.
 type Migration = (i32, fn(&rusqlite::Connection) -> rusqlite::Result<()>);
@@ -1074,6 +1077,7 @@ fn schema_migrations() -> Vec<Migration> {
         (2, migration_v2),
         (3, migration_v3),
         (4, migration_v4),
+        (5, migration_v5),
     ]
 }
 
@@ -1534,6 +1538,22 @@ fn migration_v4(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
         );
         CREATE INDEX IF NOT EXISTS idx_person_share_pending_share ON person_share_pending(share_id);
         "#,
+    )
+}
+
+/// Migration 5: composite `(place_id, created)` index on `photo`.
+///
+/// The Collections overview picks a representative photo per place with
+/// `ORDER BY created DESC LIMIT 1`. With only the single-column
+/// `idx_photo_place` index SQLite had to read every matching row — including
+/// the large base64 `encoded` thumbnail blob — and sort them in a temp B-tree.
+/// On a library where one place holds thousands of photos that made
+/// `get_album_sections` take tens of seconds, leaving the Collections page on
+/// a spinner. The composite index lets the lookup walk rows already ordered by
+/// newest first and stop after one, so only a single thumbnail blob is read.
+fn migration_v5(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_photo_place_created ON photo(place_id, created);",
     )
 }
 

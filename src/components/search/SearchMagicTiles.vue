@@ -82,6 +82,18 @@ function onTileClick(tile: MagicTile): void {
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* Vuetify wraps slotted content in `.v-btn__content`, which lays its children
+ * out in a row by default. Stack the icon/label/count vertically and let the
+ * content shrink so large counts (e.g. 17590) can never widen the card. */
+.magic-card :deep(.v-btn__content) {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+}
+
 .magic-card:hover {
   transform: translateY(-2px);
   background: color-mix(in srgb, rgb(var(--v-theme-on-surface)) 6%, transparent);
@@ -108,12 +120,20 @@ function onTileClick(tile: MagicTile): void {
   color: rgb(var(--v-theme-on-surface));
   text-align: center;
   line-height: 1.2;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .magic-count {
   font-size: 11px;
   font-weight: 700;
   color: rgba(var(--v-theme-on-surface), 0.6);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (max-width: 640px) {

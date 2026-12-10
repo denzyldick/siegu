@@ -124,13 +124,7 @@ async fn bridge_to_signal(
 /// Root directories (monitored photo folders) the static file server is allowed
 /// to read. Mirrors the media-server roots in `src-tauri/src/transport.rs`: only
 /// scanned library directories are reachable, never the whole filesystem.
-fn allowed_roots(config_path: &str) -> Vec<PathBuf> {
-    // Fallible open, fail-closed: if the library cannot be opened there
-    // are no allowed roots, so nothing is served instead of crashing the
-    // web host.
-    let Ok(db) = Database::open(config_path) else {
-        return Vec::new();
-    };
+fn allowed_roots(db: &Database) -> Vec<PathBuf> {
     db.list_directories()
         .into_iter()
         .map(PathBuf::from)
@@ -157,11 +151,14 @@ fn path_within_roots(roots: &[PathBuf], candidate: &Path) -> bool {
 }
 
 /// Map a photo id to a servable, root-scoped absolute file path (or None).
-fn photo_path(config_path: &str, id: &str) -> Option<PathBuf> {
-    let db = Database::open(config_path).ok()?;
+///
+/// Takes an already-open [`Database`] so callers only pay for a single
+/// connection per request. Must run on a blocking thread: SQLite access is
+/// synchronous and `Database::open` serializes on a global migration latch.
+fn photo_path(db: &Database, id: &str) -> Option<PathBuf> {
     let location = db.get_photo_location(id)?;
     let p = PathBuf::from(location);
-    let roots = allowed_roots(config_path);
+    let roots = allowed_roots(db);
     // Refuse to serve when the location isn't inside a monitored directory.
     if !path_within_roots(&roots, &p) {
         return None;
@@ -357,24 +354,32 @@ async fn serve_static(
                     return denied_response();
                 }
                 // Prefer the DB-cached thumbnail; else generate from the file.
-                // If the library cannot be opened, fall through to generating
-                // from the file instead of crashing the request handler.
-                let bytes = {
-                    let cached = Database::open(&config)
-                        .ok()
-                        .and_then(|db| db.get_photo_thumbnail_bytes(&id));
-                    if let Some(b) = cached.filter(|b| !b.is_empty()) {
-                        Some(b)
-                    } else {
-                        let path = photo_path(&config, &id);
-                        let p = path.clone();
-                        tokio::task::spawn_blocking(move || {
-                            p.and_then(|p| p.to_str().and_then(|s| generate_thumbnail_bytes(s)))
-                        })
-                        .await
-                        .ok()
-                        .flatten()
-                    }
+                // All SQLite work happens on a blocking thread so a grid of
+                // thumbnail requests can't starve the async runtime (which
+                // would stall `/rpc get_album_sections` and leave the
+                // Collections page spinning). If the library cannot be opened,
+                // fall through to generating from the file instead of crashing.
+                let cfg = config.clone();
+                let pid = id.clone();
+                let (cached, path) = tokio::task::spawn_blocking(move || {
+                    let db = Database::open(&cfg).ok();
+                    let cached = db
+                        .as_ref()
+                        .and_then(|db| db.get_photo_thumbnail_bytes(&pid));
+                    let path = db.as_ref().and_then(|db| photo_path(db, &pid));
+                    (cached, path)
+                })
+                .await
+                .unwrap_or((None, None));
+                let bytes = if let Some(b) = cached.filter(|b| !b.is_empty()) {
+                    Some(b)
+                } else {
+                    tokio::task::spawn_blocking(move || {
+                        path.and_then(|p| p.to_str().and_then(|s| generate_thumbnail_bytes(s)))
+                    })
+                    .await
+                    .ok()
+                    .flatten()
                 };
                 match bytes {
                     Some(body) => warp::http::Response::builder()
@@ -415,7 +420,16 @@ async fn serve_static(
                 if !token_matches_query(&query, &expected_token) {
                     return denied_response();
                 }
-                let Some(path) = photo_path(&config, &id) else {
+                let cfg = config.clone();
+                let pid = id.clone();
+                let path = tokio::task::spawn_blocking(move || {
+                    let db = Database::open(&cfg).ok()?;
+                    photo_path(&db, &pid)
+                })
+                .await
+                .ok()
+                .flatten();
+                let Some(path) = path else {
                     return response_for(warp::http::StatusCode::NOT_FOUND, Vec::new());
                 };
                 let mime = mime_for(&path);

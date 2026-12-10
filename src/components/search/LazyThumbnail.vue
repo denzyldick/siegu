@@ -21,6 +21,7 @@ let observer: IntersectionObserver | null = null;
 let decodeSlot = false;
 let queued = false; // true while waiting for a decode slot
 let holding = false; // true between acquireDecodeSlot() and load/error
+let loadTimer: ReturnType<typeof setTimeout> | null = null; // fallback loader
 
 // Only TWO images decode at a time globally. Cards request a decode slot when
 // they enter the viewport; the slot is released on load/error so the next
@@ -72,6 +73,10 @@ onMounted(() => {
       const entry = entries[0];
       if (!entry) return;
       if (entry.isIntersecting) {
+        if (loadTimer) {
+          clearTimeout(loadTimer);
+          loadTimer = null;
+        }
         void loadSrc(props.src);
         observer?.disconnect();
         observer = null;
@@ -80,10 +85,26 @@ onMounted(() => {
     { threshold: 0, rootMargin: '200px' },
   );
   observer.observe(img.value);
+  // Fallback: some ancestors (transformed/scrolled containers) make
+  // IntersectionObserver's root differ from the viewport, so an in-view card
+  // may never be reported as intersecting. Guarantee the thumbnail still
+  // loads instead of staying grey forever.
+  loadTimer = setTimeout(() => {
+    loadTimer = null;
+    if (!loaded.value && !errored.value && img.value) {
+      void loadSrc(props.src);
+      observer?.disconnect();
+      observer = null;
+    }
+  }, 1500);
 });
 
 onUnmounted(() => {
   releaseSlot();
+  if (loadTimer) {
+    clearTimeout(loadTimer);
+    loadTimer = null;
+  }
   if (img.value) {
     img.value.src = '';
   }

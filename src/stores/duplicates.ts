@@ -32,6 +32,176 @@ export const useDuplicatesStore = defineStore('duplicates', () => {
 
   let listenersRegistered = false;
 
+  // ── Persisted scan results ───────────────────────────────────────────────
+  // A full Space Saver scan can hash tens of thousands of files (minutes on a
+  // cold library) and returns thousands of groups. Cache the last result in
+  // IndexedDB (large quota) with a localStorage fallback for small snapshots so
+  // reopening the page — or restarting the web host — shows the previous scan
+  // immediately instead of rescanning. "Refresh" still forces a fresh scan.
+  const PERSIST_KEY = 'duplicate-scan-v1';
+  const IDB_NAME = 'siegu-cache';
+  const IDB_STORE = 'kv';
+
+  interface PersistedScan {
+    version: 1;
+    groups: DuplicateGroupView[];
+    stats: DuplicateStats | null;
+    libraryBytes: number;
+    photoCount: number;
+    videoCount: number;
+    savedAt: number;
+  }
+
+  function openCacheDb(): Promise<IDBDatabase | null> {
+    return new Promise((resolve) => {
+      try {
+        if (typeof indexedDB === 'undefined') return resolve(null);
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains(IDB_STORE)) {
+            req.result.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+        req.onblocked = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  async function idbGet<T>(key: string): Promise<T | null> {
+    const db = await openCacheDb();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(key);
+        req.onsuccess = () => resolve((req.result as T) ?? null);
+        req.onerror = () => resolve(null);
+        tx.oncomplete = () => db.close();
+        tx.onabort = () => db.close();
+      } catch {
+        db.close();
+        resolve(null);
+      }
+    });
+  }
+
+  async function idbSet(key: string, value: unknown): Promise<boolean> {
+    const db = await openCacheDb();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(value, key);
+        tx.oncomplete = () => {
+          db.close();
+          resolve(true);
+        };
+        tx.onerror = () => {
+          db.close();
+          resolve(false);
+        };
+        tx.onabort = () => {
+          db.close();
+          resolve(false);
+        };
+      } catch {
+        db.close();
+        resolve(false);
+      }
+    });
+  }
+
+  async function idbDelete(key: string): Promise<void> {
+    const db = await openCacheDb();
+    if (!db) return;
+    await new Promise<void>((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).delete(key);
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => {
+          db.close();
+          resolve();
+        };
+        tx.onabort = () => {
+          db.close();
+          resolve();
+        };
+      } catch {
+        db.close();
+        resolve();
+      }
+    });
+  }
+
+  function snapshot(): PersistedScan {
+    // `groups` is held in a reactive ref, so every object is a Vue Proxy and
+    // IndexedDB's structured clone rejects proxies with a DataCloneError. Plain
+    // JSON round-trip strips them (the payload is JSON-shaped already).
+    return JSON.parse(
+      JSON.stringify({
+        version: 1,
+        groups: groups.value,
+        stats: stats.value,
+        libraryBytes: libraryBytes.value,
+        photoCount: photoCount.value,
+        videoCount: videoCount.value,
+        savedAt: Date.now(),
+      }),
+    ) as PersistedScan;
+  }
+
+  async function persistScan(): Promise<void> {
+    const data = snapshot();
+    if (await idbSet(PERSIST_KEY, data)) return;
+    // Fallback for environments without IndexedDB. Guard against the small
+    // localStorage quota by skipping oversized snapshots rather than throwing.
+    try {
+      const raw = JSON.stringify(data);
+      if (raw.length <= 2_000_000) localStorage.setItem(PERSIST_KEY, raw);
+    } catch {
+      // Quota or unavailable storage: persistence is best-effort.
+    }
+  }
+
+  async function clearPersistedScan(): Promise<void> {
+    try {
+      localStorage.removeItem(PERSIST_KEY);
+    } catch {
+      // ignore
+    }
+    await idbDelete(PERSIST_KEY);
+  }
+
+  async function hydrateScan(): Promise<void> {
+    let data = await idbGet<PersistedScan>(PERSIST_KEY);
+    if (!data) {
+      try {
+        const raw = localStorage.getItem(PERSIST_KEY);
+        if (raw) data = JSON.parse(raw) as PersistedScan;
+      } catch {
+        data = null;
+      }
+    }
+    // Don't clobber a scan that already finished while storage was loading.
+    if (!data || !Array.isArray(data.groups) || ready.value || scanning.value) return;
+    groups.value = data.groups;
+    stats.value = data.stats ?? null;
+    libraryBytes.value = data.libraryBytes ?? 0;
+    photoCount.value = data.photoCount ?? 0;
+    videoCount.value = data.videoCount ?? 0;
+    ready.value = true;
+  }
+
+  const hydrateReady = hydrateScan();
+
   function registerDesktopListeners(): void {
     if (listenersRegistered) return;
     listenersRegistered = true;
@@ -80,6 +250,7 @@ export const useDuplicatesStore = defineStore('duplicates', () => {
     photoCount.value = result.photo_count ?? 0;
     videoCount.value = result.video_count ?? 0;
     ready.value = true;
+    void persistScan();
   }
 
   function resetRuntimeState(): void {
@@ -93,6 +264,7 @@ export const useDuplicatesStore = defineStore('duplicates', () => {
     photoCount.value = 0;
     videoCount.value = 0;
     ready.value = false;
+    void clearPersistedScan();
   }
 
   async function includeVideos(): Promise<boolean> {
@@ -146,6 +318,7 @@ export const useDuplicatesStore = defineStore('duplicates', () => {
   // If we already have results (e.g. the scan completed while on another page)
   // just show them; otherwise kick off a fresh scan.
   async function ensureLoaded(): Promise<void> {
+    await hydrateReady;
     if (isTauriRuntime) {
       if (!scanning.value && !ready.value) await startScan();
     } else {
@@ -166,6 +339,7 @@ export const useDuplicatesStore = defineStore('duplicates', () => {
       st.reclaimable_bytes = Math.max(0, st.reclaimable_bytes - group.reclaimable_bytes);
     }
     groups.value.splice(gi, 1);
+    void persistScan();
     return removed;
   }
 
@@ -206,6 +380,7 @@ export const useDuplicatesStore = defineStore('duplicates', () => {
       // exact value, emptied groups drop theirs.
       st.reclaimable_bytes = next.reduce((sum, g) => sum + g.reclaimable_bytes, 0);
     }
+    void persistScan();
     return removed;
   }
 

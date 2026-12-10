@@ -5,6 +5,7 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { useSearchStore } from '@/stores/search';
 import { useAlbumsStore } from '@/stores/albums';
 import { getFaceImageSrc, getMediaThumbnailSrc } from '@/composables/useMediaUtils';
+import { useMediaUrl } from '@/composables/useMediaUrl';
 import { listFiles } from '@/services/tauri';
 import DateRangePicker from '@/components/search/DateRangePicker.vue';
 import SearchMagicTiles, { type MagicTile } from '@/components/search/SearchMagicTiles.vue';
@@ -18,6 +19,7 @@ import type { MediaItem } from '@/types/media';
 const { t } = useI18n();
 const searchStore = useSearchStore();
 const albumsStore = useAlbumsStore();
+const { mediaSrc } = useMediaUrl();
 
 import { vEdgeScroll } from '@/directives/edgeScroll';
 
@@ -202,18 +204,51 @@ function onDateRangeChange(range: [string, string] | null): void {
   }
 }
 
-/** Open a media file directly (e.g. a video tapped in the discover rail). */
-function openMediaFile(location: string): void {
-  try {
-    const url = convertFileSrc(location);
-    if (url) {
-      window.location.href = url;
+/** Open a media file directly (e.g. a video tapped in the discover rail).
+ *
+ *  Resolves through the mode-aware media seam instead of `convertFileSrc`
+ *  alone: `convertFileSrc` only exists inside the Tauri webview, so in the
+ *  webHost/browser build the old code silently did nothing. We open a blank
+ *  tab synchronously (so popup blockers allow it) and point it at the resolved
+ *  URL once the backend hands one back, falling back to in-place navigation if
+ *  the webview does not allow new windows.
+ */
+function openMediaFile(tile: PhotoTile): void {
+  closeDropdown();
+  // Keep the window handle (no `noopener`) so the async resolver can point the
+  // already-open tab at the media URL once the mode-aware backend resolves it.
+  const win = window.open('', '_blank');
+  void (async () => {
+    let url: string | null = null;
+    try {
+      url = await mediaSrc(
+        {
+          id: tile.id,
+          location: tile.location,
+          encoded: '',
+        } as unknown as MediaItem,
+        'original',
+      );
+    } catch {
+      url = null;
+    }
+    if (!url) {
+      try {
+        url = convertFileSrc(tile.location) || null;
+      } catch {
+        url = null;
+      }
+    }
+    if (!url) {
+      win?.close();
       return;
     }
-  } catch {
-    // fall through to empty
-  }
-  closeDropdown();
+    if (win) {
+      win.location.href = url;
+    } else {
+      window.location.href = url;
+    }
+  })();
 }
 
 function toggleMedia(type: 'favorites' | 'videos' | 'faces' | 'papers' | 'nsfw' | 'storage'): void {
@@ -639,7 +674,7 @@ function iconForFilter(type: string): string {
                   :key="video.id"
                   class="best-card"
                   :title="t('search.videos_worth_watching')"
-                  @click="openMediaFile(video.location)"
+                  @click="openMediaFile(video)"
                 >
                   <LazyThumbnail
                     v-if="tileSrc(video)"

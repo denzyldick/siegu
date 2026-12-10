@@ -22,6 +22,12 @@ export const useAlbumsStore = defineStore('albums', () => {
   const sections = ref<AlbumSection[]>([]);
   const loading = ref(false);
   const sectionsLoading = ref(false);
+  const sectionsError = ref<string | null>(null);
+  // The Collections overview query walks the whole library (favorites, people,
+  // trips, places, documents). It is normally fast, but a cold cache or a busy
+  // shared disk can push it into the tens of seconds. Cap the wait so the
+  // view fails visibly instead of showing an endless spinner.
+  const SECTIONS_TIMEOUT_MS = 20_000;
   const currentAlbumId = ref<string | null>(null);
   const editingSmartAlbum = ref<Album | null>(null);
 
@@ -46,11 +52,22 @@ export const useAlbumsStore = defineStore('albums', () => {
 
   async function loadSections(): Promise<void> {
     sectionsLoading.value = true;
+    sectionsError.value = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      sections.value = await apiGetAlbumSections();
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('Timed out loading collections')),
+          SECTIONS_TIMEOUT_MS,
+        );
+      });
+      sections.value = await Promise.race([apiGetAlbumSections(), timeout]);
     } catch (error) {
+      // Keep whatever sections we already have; only surface the failure.
+      sectionsError.value = error instanceof Error ? error.message : String(error);
       console.error('[AlbumsStore] Failed to load album sections:', error);
     } finally {
+      if (timer) clearTimeout(timer);
       sectionsLoading.value = false;
     }
   }
@@ -166,6 +183,7 @@ export const useAlbumsStore = defineStore('albums', () => {
     sections,
     loading,
     sectionsLoading,
+    sectionsError,
     currentAlbumId,
     editingSmartAlbum,
     startEditingSmartAlbum,

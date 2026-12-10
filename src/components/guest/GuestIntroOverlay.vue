@@ -32,7 +32,7 @@ watch(
       <div class="guest-intro__platform">
         <span class="guest-intro__platform-label">{{ t('guest.intro_learn_more') }}</span>
         <div class="guest-intro__links">
-          <a :href="APP_LANDING_URL" target="_blank" rel="noopener">siegu.io</a>
+          <a :href="APP_LANDING_URL" target="_blank" rel="noopener">Website</a>
           <a :href="APP_GITHUB_URL" target="_blank" rel="noopener">GitHub</a>
           <a :href="APP_DOCS_URL" target="_blank" rel="noopener">Docs</a>
         </div>

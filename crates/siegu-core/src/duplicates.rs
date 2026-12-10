@@ -501,7 +501,18 @@ pub fn library_overview(db: &Database) -> LibraryOverview {
     }
 }
 
-fn enrich(db: &Database, group: &DuplicateGroup, kind: &str) -> DuplicateGroupView {
+/// Enrich a group into its UI view.
+///
+/// `quality` is the library-wide aesthetics map, hoisted by the caller. It used
+/// to be fetched once *per member* here via `db.quality_scores()`, which scans
+/// every scored photo; on a large library that turned a Space Saver scan into a
+/// multi-minute stall even when every hash was already cached.
+fn enrich(
+    db: &Database,
+    group: &DuplicateGroup,
+    kind: &str,
+    quality: &HashMap<String, f64>,
+) -> DuplicateGroupView {
     let mut members: Vec<DuplicateMemberView> = group
         .members
         .iter()
@@ -510,7 +521,7 @@ fn enrich(db: &Database, group: &DuplicateGroup, kind: &str) -> DuplicateGroupVi
             DuplicateMemberView {
                 id: id.clone(),
                 location: location.clone(),
-                aesthetics: db.quality_scores().get(id).copied(),
+                aesthetics: quality.get(id).copied(),
                 is_best: Some(id.as_str()) == group.best_id.as_deref(),
                 bytes: std::fs::metadata(&location).map(|m| m.len()).unwrap_or(0),
             }
@@ -575,9 +586,10 @@ pub fn detect_all_view(
 /// `detect_all_view` grouping for persisted CLIP embeddings, restricted to a
 /// media type. Used by the caller to combine stills + (optionally) videos.
 fn clip_groups_for_media(db: &Database, is_video: Option<bool>) -> Vec<DuplicateGroupView> {
+    let quality = db.quality_scores();
     detect_clip_filtered(db, is_video)
         .into_iter()
-        .map(|g| enrich(db, &g, "clip"))
+        .map(|g| enrich(db, &g, "clip", &quality))
         .collect()
 }
 
@@ -597,6 +609,7 @@ pub fn detect_all_view_progress(
         .map(|(id, sha, dh, _, _, created)| (id, (sha, dh, created)))
         .collect();
 
+    let quality = db.quality_scores();
     let mut views: Vec<DuplicateGroupView> = groups
         .drain(..)
         .map(|g| {
@@ -615,7 +628,7 @@ pub fn detect_all_view_progress(
             } else {
                 "perceptual"
             };
-            enrich(db, &g, kind)
+            enrich(db, &g, kind, &quality)
         })
         .collect();
 
@@ -799,7 +812,7 @@ mod tests {
             best_id: Some("b".to_string()),
             unknown_best: false,
         };
-        let view = enrich(&db, &group, "exact");
+        let view = enrich(&db, &group, "exact", &db.quality_scores());
         assert_eq!(view.kind, "exact");
         assert_eq!(view.best_id.as_deref(), Some("b"));
         assert!(view.members.iter().any(|m| m.is_best));

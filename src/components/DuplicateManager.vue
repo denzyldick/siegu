@@ -118,10 +118,11 @@
     <!-- Groups -->
     <div v-else class="d-flex flex-column ga-4">
       <v-card
-        v-for="(group, gi) in store.groups"
+        v-for="(group, gi) in visibleGroups"
         :key="groupKey(group)"
         variant="flat"
         class="border pa-4"
+        data-testid="duplicate-group"
       >
         <div class="d-flex align-center justify-space-between mb-3 flex-wrap ga-2">
           <div class="d-flex align-center ga-2 flex-wrap">
@@ -182,12 +183,29 @@
           </div>
         </div>
       </v-card>
+
+      <div
+        v-if="hasMoreGroups"
+        ref="loadMoreAnchor"
+        class="d-flex justify-center py-2"
+        data-testid="duplicate-load-anchor"
+      >
+        <v-btn
+          variant="tonal"
+          prepend-icon="mdi-chevron-down"
+          data-testid="duplicate-load-more"
+          @click="loadMoreGroups"
+        >
+          {{ $t('albums.load_more') }}
+          <span class="text-disabled ml-2">({{ remainingGroups }})</span>
+        </v-btn>
+      </div>
     </div>
   </v-container>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { formatBytes } from '@/utils/format';
 import { useDuplicatesStore } from '@/stores/duplicates';
 import DuplicateThumb from '@/components/duplicates/DuplicateThumb.vue';
@@ -197,6 +215,41 @@ const store = useDuplicatesStore();
 
 const keepSelections = ref<Record<string, string>>({});
 const removingGroup = ref<number | null>(null);
+
+// Large libraries can produce thousands of duplicate groups. Render them a
+// page at a time so the Space saver page scrolls smoothly instead of mounting
+// every group (and every thumbnail watcher) up front.
+const PAGE_SIZE = 20;
+const visibleCount = ref(PAGE_SIZE);
+const visibleGroups = computed(() => store.groups.slice(0, visibleCount.value));
+const hasMoreGroups = computed(() => visibleCount.value < store.groups.length);
+const remainingGroups = computed(() => Math.max(0, store.groups.length - visibleCount.value));
+
+const loadMoreAnchor = ref<HTMLElement | null>(null);
+let loadMoreObserver: IntersectionObserver | null = null;
+
+function loadMoreGroups(): void {
+  visibleCount.value = Math.min(store.groups.length, visibleCount.value + PAGE_SIZE);
+}
+
+// Infinite scroll: whenever the "load more" anchor scrolls into view, append
+// the next page. The button stays as a keyboard-accessible fallback.
+onMounted(() => {
+  if (typeof IntersectionObserver === 'undefined') return;
+  loadMoreObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting)) loadMoreGroups();
+    },
+    { rootMargin: '600px 0px' },
+  );
+  watch(loadMoreAnchor, (el) => {
+    if (!loadMoreObserver) return;
+    loadMoreObserver.disconnect();
+    if (el) loadMoreObserver.observe(el);
+  });
+});
+
+onUnmounted(() => loadMoreObserver?.disconnect());
 
 const hasOverview = computed(() => store.libraryBytes > 0 || store.photoCount > 0);
 const hasStats = computed(() => store.stats !== null);
@@ -260,6 +313,7 @@ watch(
   () => {
     keepSelections.value = {};
     removingGroup.value = null;
+    visibleCount.value = PAGE_SIZE;
   },
 );
 
