@@ -42,7 +42,8 @@
     "mac": "macOS",
     "linux": "Linux",
     "android": "Android",
-    "web": "Web"
+    "web": "Web",
+    "ios": "iOS"
   },
   "pro_section": {
     "eyebrow": "Siegu Pro",
@@ -184,7 +185,7 @@
       },
       {
         "q": "Quali piattaforme sono supportate?",
-        "a": "Siegu funziona su Windows, macOS (Apple Silicon), Linux e Android. iOS in arrivo; i Mac Intel non sono supportati. Gli ospiti godono dell'esperienza web completa."
+        "a": "Siegu funziona su Windows, Linux e Android. macOS e iOS in arrivo, iscriviti alla lista d'attesa per averli per primo. Gli ospiti godono dell'esperienza web completa."
       },
       {
         "q": "Posso importare da Google Foto o iCloud?",
@@ -247,16 +248,28 @@
     "desc": "La condivisione familiare sta per uscire. Lascia la tua email e ti avviseremo quando sarà pronto — con uno sconto per i primi.",
     "cta": "Mettiti in lista",
     "note": "Nessuno spam. Solo un avviso quando sarà pronto.",
-    "success": "Sei in lista: ti faremo sapere!"
+    "success": "Sei in lista: ti faremo sapere!",
+    "title_macos": "macOS in arrivo.",
+    "desc_macos": "Siegu per Mac è in arrivo. Lascia la tua email e ti avviseremo appena la versione Apple Silicon sarà pronta da scaricare.",
+    "title_ios": "iOS in arrivo.",
+    "desc_ios": "Siegu per iPhone e iPad è in arrivo. Lascia la tua email e ti avviseremo appena sarà pronto da scaricare."
   },
   "download": {
     "title": "Scarica Siegu gratis",
-    "desc": "Gratis per sempre, privato e tuo. Scegli la tua piattaforma per scaricare l'ultima versione.",
+    "desc": "Gratis per sempre, privato e tuo. Paga quanto vuoi per sostenerlo, o scaricalo gratis.",
     "note": "Tutti i download sono gratuiti — senza account, senza cloud.",
     "intel_note": "I Mac Intel non sono supportati — macOS richiede Apple Silicon (M1 o successivi).",
     "pro_title": "Di più con Pro",
     "pro_text": "Sincronizza fuori dal tuo Wi-Fi, condividi una persona in diretta e sblocca tutto su ogni dispositivo. Pro costa 7,99 $ al mese, fatturato annualmente.",
-    "pro_cta": "Vedi Pro"
+    "pro_cta": "Vedi Pro",
+    "pay_title": "Sostieni Siegu",
+    "pay_text": "Siegu è gratis e open source. Se ti fa risparmiare tempo o tiene le tue foto private, contribuisci una volta, con l'importo che vuoi. Così l'app resta gratis per tutti.",
+    "pay_cta": "Paga",
+    "pay_custom": "Altro importo",
+    "pay_note": "Pagamento unico, checkout sicuro con Stripe. Confermi l'importo sulla pagina di pagamento Stripe.",
+    "free_cta": "Scarica gratis",
+    "soon_label": "Iscriviti alla lista d'attesa",
+    "apple_note": "macOS e iOS non sono ancora pronti da scaricare. Iscriviti alla lista d'attesa e ti scriveremo appena escono."
   },
   "pro": {
     "title": "Passa a Pro",

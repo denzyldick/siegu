@@ -42,7 +42,8 @@
     "mac": "macOS",
     "linux": "Linux",
     "android": "Android",
-    "web": "Web"
+    "web": "Web",
+    "ios": "iOS"
   },
   "pro_section": {
     "eyebrow": "Siegu Pro",
@@ -184,7 +185,7 @@
       },
       {
         "q": "Quais plataformas são suportadas?",
-        "a": "O Siegu roda no Windows, macOS (Apple Silicon), Linux e Android. O iOS chegará em breve; Macs com Intel não são suportados. Os convidados têm a experiência web completa."
+        "a": "O Siegu roda no Windows, Linux e Android. O macOS e o iOS chegam em breve, junta-te à lista de espera para os teres primeiro. Os convidados têm a experiência web completa."
       },
       {
         "q": "Posso importar do Google Fotos ou iCloud?",
@@ -247,16 +248,28 @@
     "desc": "O compartilhamento familiar está chegando em breve. Deixe seu e-mail e avisaremos quando estiver pronto — com um desconto para os primeiros.",
     "cta": "Entrar na lista",
     "note": "Sem spam. Apenas um aviso quando estiver pronto.",
-    "success": "Você está na lista: avisaremos você!"
+    "success": "Você está na lista: avisaremos você!",
+    "title_macos": "O macOS chega em breve.",
+    "desc_macos": "O Siegu para Mac está a caminho. Deixa o teu email e avisamos-te assim que a versão Apple Silicon estiver pronta para descarregar.",
+    "title_ios": "O iOS chega em breve.",
+    "desc_ios": "O Siegu para iPhone e iPad está a caminho. Deixa o teu email e avisamos-te assim que estiver pronto para descarregar."
   },
   "download": {
     "title": "Baixe Siegu grátis",
-    "desc": "Grátis para sempre, privado e seu. Escolha sua plataforma para baixar a versão mais recente.",
+    "desc": "Grátis para sempre, privado e teu. Paga o que quiseres para apoiar, ou descarrega grátis.",
     "note": "Todos os downloads são gratuitos — sem conta, sem nuvem.",
     "intel_note": "Macs com Intel não são suportados — o macOS requer Apple Silicon (M1 ou posterior).",
     "pro_title": "Mais com o Pro",
     "pro_text": "Sincronize fora do seu Wi-Fi, compartilhe uma pessoa ao vivo e desbloqueie tudo em todos os dispositivos. O Pro custa US$ 7,99 por mês, faturado anualmente.",
-    "pro_cta": "Ver Pro"
+    "pro_cta": "Ver Pro",
+    "pay_title": "Apoiar o Siegu",
+    "pay_text": "O Siegu é grátis e open source. Se te poupa tempo ou mantém as tuas fotos privadas, contribui uma vez, com o valor que quiseres. Assim a app continua grátis para todos.",
+    "pay_cta": "Pagar",
+    "pay_custom": "Outro valor",
+    "pay_note": "Pagamento único, checkout seguro com Stripe. Confirmas o valor na página de pagamento da Stripe.",
+    "free_cta": "Descarregar grátis",
+    "soon_label": "Entrar na lista de espera",
+    "apple_note": "O macOS e o iOS ainda não estão prontos para descarregar. Junta-te à lista de espera e avisamos-te assim que saírem."
   },
   "pro": {
     "title": "Atualize para Pro",

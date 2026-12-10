@@ -42,7 +42,8 @@
     "mac": "macOS",
     "linux": "Linux",
     "android": "Android",
-    "web": "Web"
+    "web": "Web",
+    "ios": "iOS"
   },
   "pro_section": {
     "eyebrow": "Siegu Pro",
@@ -184,7 +185,7 @@
       },
       {
         "q": "Kua plataforma ta soportá?",
-        "a": "Siegu ta kore riba Windows, macOS (Apple Silicon), Linux i Android. iOS ta bin pronto; Intel Mac no ta soportá. Huespednan ta haña e eksperensia web kompleto."
+        "a": "Siegu ta kore riba Windows, Linux i Android. macOS i iOS ta bin pronto, registrá bo mes riba e lista di espera pa haña nan promé. Huespednan ta haña e eksperensia web kompleto."
       },
       {
         "q": "Por importá for di Google Fotos òf iCloud?",
@@ -247,16 +248,28 @@
     "desc": "Kompartí familiar ta biniendo pronto. Laga bo email i lo avísabo ora e kla — ku un diskont pa promé kliente.",
     "cta": "Subí na lista di espera",
     "note": "Sin spam. Un aviso nada mas ora e kla.",
-    "success": "Bo ta riba e lista — lo nos avisábo!"
+    "success": "Bo ta riba e lista — lo nos avisábo!",
+    "title_macos": "macOS ta bin pronto.",
+    "desc_macos": "Siegu pa Mac ta na kaminda. Laga bo email i nos ta avisa bo ora e vershon di Apple Silicon ta kla pa download.",
+    "title_ios": "iOS ta bin pronto.",
+    "desc_ios": "Siegu pa iPhone i iPad ta na kaminda. Laga bo email i nos ta avisa bo ora e ta kla pa download."
   },
   "download": {
     "title": "Deskarga Siegu gratis",
-    "desc": "Gratis pa semper, privá i di bo. Skohe bo platform pa deskarga e vershon mas nobo.",
+    "desc": "Grátis pa semper, privá i di bo. Paga loke bo ke pa sosten’é, òf download’é grátis.",
     "note": "Tur deskarga ta gratis — sin cuenta, sin cloud.",
     "intel_note": "Intel Mac no ta soportá — macOS ta rekerí Apple Silicon (M1 òf mas nobo).",
     "pro_title": "Mas ku Pro",
     "pro_text": "Sinkronisá pafó di bo Wi-Fi, kompartí un persona live i desbloqueá tur kos riba tur aparato. Pro ta $7,99 pa luna, fakturá anualmente.",
-    "pro_cta": "Wak Pro"
+    "pro_cta": "Wak Pro",
+    "pay_title": "Sostené Siegu",
+    "pay_text": "Siegu ta grátis i open source. Si e ta spar bo tempu òf tene bo fotonan privá, kontribuí un biaha, kualke montante. Asina e app ta keda grátis pa tur hende.",
+    "pay_cta": "Paga",
+    "pay_custom": "Otro montante",
+    "pay_note": "Pago úniko, checkout sigur ku Stripe. Bo ta konfirmá e montante riba e página di pago di Stripe.",
+    "free_cta": "Download grátis",
+    "soon_label": "Drenta e lista di espera",
+    "apple_note": "macOS i iOS no ta kla pa download ainda. Registrá bo mes riba e lista di espera i nos ta manda bo un email ora nan sali."
   },
   "pro": {
     "title": "Upgrade pa Pro",
