@@ -1,98 +1,194 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue';
 import type { Person } from '@/types/person';
 import { getFaceImageSrc } from '@/composables/useMediaUtils';
 
-defineProps<{
+const PREVIEW_COUNT = 12;
+
+const props = defineProps<{
   faces: Person[];
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   viewCluster: [group: Person];
   promptName: [group: Person];
 }>();
+
+const expanded = ref(false);
+const visibleFaces = computed(() =>
+  expanded.value ? props.faces : props.faces.slice(0, PREVIEW_COUNT),
+);
+const hiddenCount = computed(() => Math.max(0, props.faces.length - PREVIEW_COUNT));
 </script>
 
 <template>
   <section v-if="faces.length > 0" class="animate-fade-up" :style="{ animationDelay: '0.1s' }">
-    <div class="d-flex align-center mb-8 flex-nowrap">
-      <h2 class="text-h5 font-weight-black text-high-emphasis pr-6 flex-shrink-0">
-        {{ $t('people.new_faces') }}
-      </h2>
-      <v-divider class="border border-opacity-100"></v-divider>
+    <div class="face-grid">
+      <div
+        v-for="group in visibleFaces"
+        :key="group.id"
+        class="unnamed-card-reimagined face-tile"
+        role="button"
+        tabindex="0"
+        :aria-label="`${$t('people.name_group')} — ${group.face_count}`"
+        @click="emit('viewCluster', group)"
+        @keydown.enter.prevent="emit('viewCluster', group)"
+        @keydown.space.prevent="emit('viewCluster', group)"
+      >
+        <div class="image-wrapper pos-rel">
+          <v-img
+            :src="getFaceImageSrc(group.representative_crop, group.encoded)"
+            aspect-ratio="1"
+            cover
+            class="face-img"
+          ></v-img>
+          <span v-if="group.face_count > 1" class="cluster-badge">
+            <v-icon size="12">mdi-account-multiple-outline</v-icon>
+            {{ group.face_count }}
+          </span>
+          <v-btn
+            icon="mdi-pencil-outline"
+            size="x-small"
+            variant="flat"
+            color="surface"
+            class="face-name-btn"
+            :aria-label="$t('people.name_group')"
+            @click.stop="emit('promptName', group)"
+          ></v-btn>
+          <span class="face-hover-cta">{{ $t('people.name_group') }}</span>
+        </div>
+      </div>
     </div>
 
-    <v-row class="ga-y-6">
-      <v-col cols="6" sm="4" md="3" lg="3" xl="2" xxl="2" v-for="group in faces" :key="group.id">
-        <v-card
-          class="unnamed-card-reimagined overflow-hidden border"
-          variant="flat"
-          color="surface"
-          rounded="xl"
-          @click="$emit('viewCluster', group)"
-        >
-          <div class="image-wrapper pos-rel">
-            <v-img
-              :src="getFaceImageSrc(group.representative_crop, group.encoded)"
-              aspect-ratio="1"
-              cover
-              class="hover-scale transition-slow"
-            ></v-img>
-            <v-chip
-              v-if="group.face_count > 1"
-              size="x-small"
-              color="primary"
-              variant="flat"
-              class="cluster-badge font-weight-bold"
-            >
-              {{ group.face_count }}
-            </v-chip>
-          </div>
-          <div class="pa-2 bg-surface">
-            <v-btn
-              block
-              variant="flat"
-              color="primary"
-              size="small"
-              class="text-none font-weight-bold rounded-lg py-4 text-high-emphasis border"
-              @click.stop="$emit('promptName', group)"
-            >
-              {{ $t('people.name_group') }}
-            </v-btn>
-          </div>
-        </v-card>
-      </v-col>
-    </v-row>
+    <div v-if="hiddenCount > 0 || expanded" class="d-flex justify-center mt-5">
+      <v-btn
+        variant="text"
+        size="small"
+        color="primary"
+        class="text-none font-weight-bold"
+        :prepend-icon="expanded ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+        @click="expanded = !expanded"
+      >
+        {{
+          expanded
+            ? $t('people.show_less_faces')
+            : $t('people.show_all_faces', { count: faces.length })
+        }}
+      </v-btn>
+    </div>
   </section>
 </template>
 
 <style scoped>
+.face-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+}
+
 .unnamed-card-reimagined {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  background: rgb(var(--v-theme-surface)) !important;
+  background: rgb(var(--v-theme-surface));
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.07);
+  border-radius: 14px;
+  overflow: hidden;
+  cursor: pointer;
+  outline: none;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    border-color 0.18s ease;
 }
-.unnamed-card-reimagined:hover {
-  transform: scale(1.02);
-  box-shadow:
-    0px 1px 3px 0px rgba(var(--v-shadow-color), 0.3),
-    0px 4px 8px 3px rgba(var(--v-shadow-color), 0.15) !important;
+
+.unnamed-card-reimagined:hover,
+.unnamed-card-reimagined:focus-visible {
+  transform: translateY(-2px);
+  border-color: rgba(var(--v-theme-primary), 0.35);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.16);
 }
+
+.unnamed-card-reimagined:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
+}
+
 .image-wrapper {
+  position: relative;
+  aspect-ratio: 1;
   background: rgb(var(--v-theme-surface-light));
   overflow: hidden;
 }
-.hover-scale:hover {
-  transform: scale(1.1);
+
+.face-img {
+  transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1);
 }
-.transition-slow {
-  transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+.unnamed-card-reimagined:hover .face-img {
+  transform: scale(1.05);
 }
+
 .cluster-badge {
   position: absolute;
-  top: 12px;
-  left: 12px;
+  top: 8px;
+  left: 8px;
   z-index: 2;
-  opacity: 0.9;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(20, 20, 24, 0.55);
+  backdrop-filter: blur(6px);
 }
+
+.face-name-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  opacity: 0;
+  transform: translateY(-2px);
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
+}
+.unnamed-card-reimagined:hover .face-name-btn,
+.unnamed-card-reimagined:focus-within .face-name-btn {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.face-hover-cta {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  padding: 26px 8px 8px;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.66), transparent);
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  pointer-events: none;
+}
+.unnamed-card-reimagined:hover .face-hover-cta,
+.unnamed-card-reimagined:focus-within .face-hover-cta {
+  opacity: 1;
+}
+
+/* Touch devices have no hover: keep both actions visible. */
+@media (hover: none) {
+  .face-name-btn,
+  .face-hover-cta {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .pos-rel {
   position: relative;
 }

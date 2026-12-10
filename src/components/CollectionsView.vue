@@ -58,31 +58,6 @@
         </v-btn>
       </div>
 
-      <div class="d-flex ga-3 mb-6 px-2">
-        <v-chip
-          v-if="favoritesCount > 0"
-          variant="tonal"
-          color="primary"
-          size="large"
-          class="shortcut-chip"
-          @click="openFavorites"
-        >
-          <v-icon start size="18">mdi-heart</v-icon>
-          {{ $t('albums.section_favorites') }} ({{ favoritesCount }})
-        </v-chip>
-        <v-chip
-          v-if="trashCount > 0"
-          variant="tonal"
-          color="error"
-          size="large"
-          class="shortcut-chip"
-          @click="trashView = true"
-        >
-          <v-icon start size="18">mdi-delete-outline</v-icon>
-          {{ $t('albums.section_trash') }} ({{ trashCount }})
-        </v-chip>
-      </div>
-
       <div
         v-if="albumsStore.sectionsError && !hasAnyItems"
         class="d-flex flex-column align-center justify-center py-12 ga-3 text-center"
@@ -103,7 +78,12 @@
             v-for="section in gridSections"
             :key="section.id"
             class="collection-tile"
+            role="button"
+            tabindex="0"
+            :aria-label="`${sectionTitle(section.id)} — ${sectionSubtitle(section)}`"
             @click="onSectionTileClick(section)"
+            @keydown.enter.prevent="onSectionTileClick(section)"
+            @keydown.space.prevent="onSectionTileClick(section)"
           >
             <div class="tile-preview">
               <template v-if="section.items.length >= 4">
@@ -141,19 +121,19 @@
                   tileIcon(section.id)
                 }}</v-icon>
               </div>
+              <div class="tile-scrim"></div>
+              <span class="tile-icon" aria-hidden="true">
+                <v-icon size="16">{{ tileIcon(section.id) }}</v-icon>
+              </span>
             </div>
-            <div class="tile-label d-flex align-center justify-space-between">
-              <span class="text-subtitle-2 font-weight-bold text-high-emphasis">{{
+            <div class="tile-label">
+              <span class="tile-title text-subtitle-2 font-weight-bold text-high-emphasis">{{
                 sectionTitle(section.id)
               }}</span>
-              <span class="text-caption text-disabled"
-                >{{ section.items.length }}
-                {{
-                  section.id === 'people' || section.id === 'places' || section.id === 'trips'
-                    ? ''
-                    : ''
-                }}</span
-              >
+              <span class="tile-subtitle text-caption text-medium-emphasis">{{
+                sectionSubtitle(section)
+              }}</span>
+              <v-icon class="tile-chevron" size="18">mdi-chevron-right</v-icon>
             </div>
           </div>
         </div>
@@ -200,48 +180,69 @@
     </template>
 
     <template v-else-if="isSectionOverview && !currentSectionItem && !trashView">
-      <div class="d-flex align-center px-2 mb-4">
-        <v-btn icon variant="text" size="small" @click="closeSection">
+      <div class="section-header d-flex align-center px-2 mb-5">
+        <v-btn
+          icon
+          variant="text"
+          size="small"
+          class="section-back-btn"
+          :aria-label="$t('albums.back')"
+          @click="closeSection"
+        >
           <v-icon size="20">mdi-arrow-left</v-icon>
         </v-btn>
-        <div class="ml-2">
-          <h1 class="text-h6 font-weight-bold text-high-emphasis letter-spacing-tight">
+        <div class="ml-3">
+          <h1 class="text-h5 font-weight-bold text-high-emphasis letter-spacing-tight">
             {{ sectionTitle(openedSection!.id) }}
           </h1>
-          <p class="text-caption text-disabled">{{ openedSection!.items.length }}</p>
+          <p class="text-body-2 text-medium-emphasis mb-0">
+            {{ sectionSubtitle(openedSection!) }}
+          </p>
         </div>
       </div>
 
-      <div class="collections-grid mb-6">
+      <h2
+        v-if="openedSection!.id === 'people' && openedSection!.items.length > 0"
+        class="overview-heading px-2"
+      >
+        {{ $t('people.your_people') }}
+        <span class="overview-heading-count">{{ openedSection!.items.length }}</span>
+      </h2>
+
+      <div class="overview-grid mb-8">
         <div
           v-for="item in openedSection!.items"
           :key="item.id"
-          class="collection-tile"
+          class="collection-tile overview-tile"
+          role="button"
+          tabindex="0"
+          :aria-label="`${item.name} — ${overviewItemCount(item)}`"
           @click="openItemFromSection(item)"
+          @keydown.enter.prevent="openItemFromSection(item)"
+          @keydown.space.prevent="openItemFromSection(item)"
         >
-          <div class="tile-preview">
+          <div class="overview-cover">
             <img :src="tileSrcVal(item)" :alt="item.name" class="tile-cover-img" />
             <div
               v-if="!tileSrcVal(item)"
               class="tile-cover-placeholder d-flex align-center justify-center"
             >
-              <v-icon size="44" color="rgba(var(--v-theme-on-surface), 0.25)">{{
+              <v-icon size="40" color="rgba(var(--v-theme-on-surface), 0.25)">{{
                 itemIcon(item)
               }}</v-icon>
             </div>
-          </div>
-          <div class="section-overview-tile-label">
-            <span class="text-subtitle-2 font-weight-bold text-high-emphasis text-center">{{
-              item.name
-            }}</span>
-            <span class="text-caption text-disabled">{{ item.count }}</span>
+            <div class="overview-scrim"></div>
             <span
               v-if="item.album?.share_count"
-              class="text-caption text-primary d-flex align-center ga-1"
+              class="overview-share text-caption d-flex align-center ga-1"
             >
               <v-icon size="12">mdi-eye-outline</v-icon>
               {{ item.album.share_count }}
             </span>
+            <div class="overview-meta">
+              <span class="overview-name">{{ item.name }}</span>
+              <span class="overview-count">{{ overviewItemCount(item) }}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -948,7 +949,7 @@ const activeCluster = ref<Person | null>(null);
 const clusterFaces = ref<UnnamedFace[]>([]);
 const prefetchSentinel = ref<HTMLDivElement | null>(null);
 const showPeopleManageFallback = computed(
-  () => unnamedFaces.value.length > 0 || indexingCount.value > 0,
+  () => namedPeopleCount.value === 0 && (unnamedFaces.value.length > 0 || indexingCount.value > 0),
 );
 
 const searching = computed(() => query.value.trim().length > 0);
@@ -974,10 +975,9 @@ const trashCount = computed(() => {
   const trashSection = sections.value.find((s) => s.id === 'trash');
   return trashSection?.items[0]?.count ?? 0;
 });
-const favoritesCount = computed(() => {
-  const favSection = sections.value.find((s) => s.id === 'favorites');
-  return favSection?.items.length ?? 0;
-});
+const namedPeopleCount = computed(
+  () => sections.value.find((s) => s.id === 'people')?.items.length ?? 0,
+);
 
 const useVirtualScroller = computed(
   () => typeof IntersectionObserver !== 'undefined' && displayItems.value.length > 48,
@@ -1007,6 +1007,42 @@ function showMessage(message: string): void {
 
 function sectionTitle(sectionId: string): string {
   return t(`albums.section_${sectionId}`);
+}
+
+/** Plural-aware "{count} photos/people/…" label. */
+function countLabel(key: string, count: number): string {
+  return t(`albums.${key}`, { count }, count);
+}
+
+/** Secondary line under a collection tile title (e.g. "38 trips"). */
+function sectionSubtitle(section: AlbumSection): string {
+  const count = section.items.length;
+  switch (section.id) {
+    case 'favorites':
+      return countLabel('count_photos', count);
+    case 'people': {
+      const base = countLabel('count_people', count);
+      const unnamed = unnamedFaces.value.length;
+      return unnamed > 0 ? `${base} · ${t('people.unnamed_count', { count: unnamed })}` : base;
+    }
+    case 'trips':
+      return countLabel('count_trips', count);
+    case 'places':
+      return countLabel('count_places', count);
+    case 'albums':
+      return countLabel('count_albums', count);
+    case 'documents':
+      return countLabel('count_documents', count);
+    case 'trash':
+      return t('albums.items_count', { count: trashCount.value });
+    default:
+      return t('albums.items_count', { count });
+  }
+}
+
+/** Secondary label on an overview tile (e.g. "1,381 photos"). */
+function overviewItemCount(item: AlbumSectionItem): string {
+  return countLabel('count_photos', item.count ?? 0);
 }
 
 /** Reactive `` src for a collection tile. Resolves via the mode-aware
@@ -1186,13 +1222,6 @@ function openTripMap(): void {
     mapStore.setDateRange(rule.date_from ?? null, rule.date_to ?? null);
   } catch {
     uiStore.setPage('location');
-  }
-}
-
-function openFavorites(): void {
-  const favSection = sections.value.find((s) => s.id === 'favorites');
-  if (favSection && favSection.items.length > 0) {
-    openSectionItem(favSection.items[0]);
   }
 }
 
@@ -1639,35 +1668,45 @@ onUnmounted(() => {
 
 .collections-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+  padding: 0 8px;
 }
 
 .collection-tile {
   cursor: pointer;
-  border-radius: 0;
+  border-radius: 18px;
   overflow: hidden;
   background: rgb(var(--v-theme-surface-light));
   transition:
-    transform 0.15s ease,
-    box-shadow 0.15s ease;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    border-color 0.18s ease;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.07);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   display: flex;
   flex-direction: column;
+  outline: none;
 }
 
-.collection-tile:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
-  border-color: rgba(var(--v-theme-primary), 0.3);
+.collection-tile:hover,
+.collection-tile:focus-visible {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  border-color: rgba(var(--v-theme-primary), 0.35);
+}
+
+.collection-tile:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
 }
 
 .collection-tile:active {
-  transform: translateY(0);
+  transform: translateY(-1px) scale(0.995);
 }
 
 .tile-preview {
-  aspect-ratio: 1.2;
+  aspect-ratio: 16 / 10;
   overflow: hidden;
   position: relative;
   background: rgb(var(--v-theme-surface-variant));
@@ -1720,50 +1759,181 @@ onUnmounted(() => {
   color: rgba(var(--v-theme-on-surface), 0.25);
 }
 
-.tile-label {
-  padding: 10px 14px;
-  display: flex;
+.tile-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.28) 0%,
+    rgba(0, 0, 0, 0.04) 34%,
+    transparent 55%
+  );
+}
+
+.tile-icon {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  color: #fff;
+  background: rgba(20, 20, 24, 0.4);
+  backdrop-filter: blur(8px);
+}
+
+.tile-label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 12px 14px 14px;
   flex-shrink: 0;
 }
-.tile-label > span:first-child {
-  flex: 1;
+.tile-title {
+  grid-column: 1;
+  grid-row: 1;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.tile-label > span:last-child {
-  flex-shrink: 0;
+.tile-subtitle {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tile-chevron {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  opacity: 0.35;
+  transition:
+    transform 0.18s ease,
+    opacity 0.18s ease;
+}
+.collection-tile:hover .tile-chevron {
+  opacity: 0.85;
+  transform: translateX(2px);
 }
 
-.section-overview-tile-label {
-  padding: 10px 14px;
+/* Section overview (People / Places / Trips / Albums) */
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 14px;
+  padding: 0 8px;
+}
+.overview-tile {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  border-radius: 16px;
+  overflow: visible;
+}
+.overview-tile:hover,
+.overview-tile:focus-visible {
+  box-shadow: none;
+  border-color: transparent;
+  transform: translateY(-2px);
+}
+.overview-cover {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 16px;
+  background: rgb(var(--v-theme-surface-variant));
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.07);
+}
+.overview-cover .tile-cover-img {
+  transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.overview-tile:hover .tile-cover-img {
+  transform: scale(1.05);
+}
+.overview-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.72) 0%,
+    rgba(0, 0, 0, 0.18) 44%,
+    transparent 68%
+  );
+}
+.overview-meta {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  z-index: 2;
+  color: #fff;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  gap: 2px;
+}
+.overview-name {
+  font-weight: 700;
+  font-size: 0.92rem;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}
+.overview-count {
+  font-size: 0.72rem;
+  opacity: 0.85;
+}
+.overview-share {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  backdrop-filter: blur(6px);
+}
+.section-header {
   gap: 4px;
+}
+.section-back-btn {
   flex-shrink: 0;
 }
-.section-overview-tile-label > span:first-child {
-  width: 100%;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: center;
+.overview-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(var(--v-theme-on-surface), 0.6);
 }
-.section-overview-tile-label > span:last-child {
-  white-space: nowrap;
-  opacity: 0.7;
-}
-
-.shortcut-chip {
-  cursor: pointer;
-  font-weight: 600;
+.overview-heading-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(var(--v-theme-primary), 0.12);
+  color: rgb(var(--v-theme-primary));
+  font-size: 0.7rem;
+  letter-spacing: 0;
 }
 
 .section-title {
