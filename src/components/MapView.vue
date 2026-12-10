@@ -430,6 +430,21 @@ function clearFilter(): void {
 }
 
 async function onMapReady(map: LeafletMap) {
+  // Remove any previous map instance so the container isn't reused by
+  // another Leaflet instance (which throws "Map container is being reused
+  // by another instance" when navigating away from and back to the map).
+  if (leafletMap) {
+    try {
+      leafletMap.remove();
+    } catch {
+      // ignore — already removed or invalid
+    }
+    leafletMap = null;
+  }
+  if (clusterGroup) {
+    clusterGroup.clearLayers();
+    clusterGroup = null;
+  }
   leafletMap = map;
   if (!mapClickHandler) {
     mapClickHandler = onMapClick;
@@ -461,11 +476,23 @@ onUnmounted(() => {
   }
   if (leafletMap) {
     if (mapClickHandler) {
-      leafletMap.off('click', mapClickHandler);
+      try {
+        leafletMap.off('click', mapClickHandler);
+      } catch {
+        // ignore
+      }
       mapClickHandler = null;
     }
-    leafletMap.off('zoomend moveend', refreshVisibleMarkers);
-    leafletMap.remove();
+    try {
+      leafletMap.off('zoomend moveend', refreshVisibleMarkers);
+    } catch {
+      // ignore
+    }
+    try {
+      leafletMap.remove();
+    } catch {
+      // ignore — container may already be cleaned up
+    }
     leafletMap = null;
   }
   pointGrid.clear();

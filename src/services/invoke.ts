@@ -230,6 +230,7 @@ const browserFallbacks: Record<string, unknown> = {
   ping_signaling: 0,
   get_media_server_port: 0,
   get_logs: '[]',
+  scan_files: undefined,
   get_models_loaded: false,
   resolve_photo_locations: undefined,
 
