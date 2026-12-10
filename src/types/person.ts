@@ -20,6 +20,7 @@ export interface PersonCooccurrence {
   person_id: string;
   person_name: string | null;
   representative_crop: string | null;
+  representative_encoded: string | null;
   photo_count: number;
   face_count: number;
 }

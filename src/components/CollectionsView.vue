@@ -386,12 +386,11 @@
               @click="togglePersonInclude(co.person_id)"
             >
               <img
-                :src="getFaceImageSrc(co.representative_crop, null)"
+                :src="getFaceImageSrc(co.representative_crop, co.representative_encoded)"
                 class="face-chip-img"
                 alt=""
               />
               <span v-if="co.person_name" class="face-chip-name">{{ co.person_name }}</span>
-              <span class="text-caption face-chip-count">{{ co.photo_count }}</span>
             </v-chip>
           </div>
         </div>
@@ -1154,7 +1153,7 @@ function personFaceSrc(personId: string): string | undefined {
   }
   const co = personCooccurrences.value.find((c) => c.person_id === personId);
   if (co?.representative_crop) {
-    return getFaceImageSrc(co.representative_crop, null);
+    return getFaceImageSrc(co.representative_crop, co.representative_encoded);
   }
   return undefined;
 }
