@@ -16,26 +16,26 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
-  # ── Everything on Ubuntu in a single job ───────────────────────────────
-  # Unit tests, lint — typecheck, security audit, desktop build, LAN mesh E2E,
-  # face-grouping E2E and full ONNX model inference. One job shares the cargo
-  # target dir so the workspace is compiled once instead of once per stage.
-  ci:
+  # ── Tier 0 — fast gates, all in parallel ─────────────────────────────
+  # Lint and audit are cheap and OS-independent. They run first, with no
+  # `needs:`, so a failure here fails the run before any job downloads the
+  # ~5 GB ONNX model suite or compiles the workspace. The compile/test
+  # jobs below `needs: lint`, so they never start on a broken tree.
+  #
+  # Splitting costs the single shared `target/` dir the old job had: every
+  # Rust job now compiles on its own runner with its own rust-cache entry
+  # (see `cache-key-suffix` below), so the first runs after this split are
+  # cold and each job warms its own cache. The CLI binary is built once in
+  # `cli-build` and shared with the E2E jobs as an artifact instead of
+  # being rebuilt in each of them.
+  lint:
     runs-on: ubuntu-24.04
-    env:
-      ORT_STRATEGY: download
-
     steps:
       - uses: actions/checkout@v4
 
       - uses: ./.github/actions/setup
         with:
           rust-components: rustfmt
-
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y pkg-config build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libgtk-4-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev ffmpeg nasm
 
       - run: bun install
 
@@ -61,16 +61,52 @@ jobs:
 
       - run: bun x prettier --check "src/**/*.{js,vue,ts,css,json}"
 
-      - run: bun run test:coverage
-
       - run: cargo fmt --check
         working-directory: src-tauri
+
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
 
       - name: Install cargo-audit
         run: cargo install cargo-audit
 
       - name: Security audit
         run: cargo audit --ignore RUSTSEC-2026-0368 --ignore RUSTSEC-2025-0057 --ignore RUSTSEC-2026-0097 --ignore RUSTSEC-2026-0387 --ignore RUSTSEC-2026-0620 --ignore RUSTSEC-2026-0369 --ignore RUSTSEC-2026-0429 --ignore RUSTSEC-2026-0545 --ignore RUSTSEC-2026-0548 --ignore RUSTSEC-2026-0367
+
+  frontend-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+
+      - run: bun install
+
+      - run: bun run test:coverage
+
+  # ── Tier 1 — compile + test ──────────────────────────────────────────
+  rust-tests:
+    needs: lint
+    runs-on: ubuntu-24.04
+    env:
+      ORT_STRATEGY: download
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+        with:
+          rust-components: rustfmt
+          cache-key-suffix: rust-tests
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libgtk-4-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev ffmpeg nasm
 
       - run: cargo test
         working-directory: src-tauri
@@ -83,19 +119,110 @@ jobs:
       - run: cargo check --all-targets
         working-directory: src-tauri
 
+  tauri-build:
+    needs: [lint, rust-tests]
+    runs-on: ubuntu-24.04
+    env:
+      ORT_STRATEGY: download
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+        with:
+          rust-components: rustfmt
+          cache-key-suffix: tauri-build
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libgtk-4-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev ffmpeg nasm
+
+      - run: bun install
+
       - name: Build Tauri App (no bundle)
         run: bun run tauri build --no-bundle
 
-      # ── Mesh sync over a real LAN signaling server, no ML models ─────────
+  # ── Mesh sync over a real LAN signaling server, no ML models ─────────
+  # The CLI is built once here and uploaded as an artifact; the E2E jobs
+  # below download it instead of rebuilding it, so a mesh-sync failure
+  # never waits on a second full release build.
+  cli-build:
+    needs: [lint, rust-tests]
+    runs-on: ubuntu-24.04
+    env:
+      ORT_STRATEGY: download
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+        with:
+          cache-key-suffix: cli-build
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libgtk-4-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev ffmpeg nasm
+
       - name: Build CLI (release)
         run: cargo build --release -p siegu-cli
 
-      - name: Run mesh sync E2E (in-process signaling)
-        run: bash scripts/e2e-sync.sh
+      - name: Upload CLI binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: siegu-cli-ubuntu
+          path: target/release/siegu-cli
+          if-no-files-found: error
+          retention-days: 1
 
-      # ── View-only browsing + RPC share modes over the same stack ──
+  # ── Tier 2 — E2E, each on its own runner ─────────────────────────────
+  e2e-sync:
+    needs: cli-build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download CLI binary
+        uses: actions/download-artifact@v4
+        with:
+          name: siegu-cli-ubuntu
+          path: target/release/
+
+      - name: Run mesh sync E2E (in-process signaling)
+        run: |
+          chmod +x target/release/siegu-cli
+          bash scripts/e2e-sync.sh
+
+  # ── View-only browsing + RPC share modes over the same stack ──
+  e2e-view-only:
+    needs: cli-build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download CLI binary
+        uses: actions/download-artifact@v4
+        with:
+          name: siegu-cli-ubuntu
+          path: target/release/
+
       - name: Run view-only + RPC E2E
-        run: bash scripts/e2e-view-only.sh
+        run: |
+          chmod +x target/release/siegu-cli
+          bash scripts/e2e-view-only.sh
+
+  face-grouping:
+    needs: cli-build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download CLI binary
+        uses: actions/download-artifact@v4
+        with:
+          name: siegu-cli-ubuntu
+          path: target/release/
 
       - name: Cache E2E models
         uses: actions/cache@v4
@@ -106,9 +233,34 @@ jobs:
       - name: Run face-grouping E2E
         env:
           SIEGU_MODELS_DIR: /tmp/siegu-e2e-models
-        run: bash scripts/e2e-face-grouping.sh
+        run: |
+          chmod +x target/release/siegu-cli
+          bash scripts/e2e-face-grouping.sh
 
-      # ── Full ONNX model inference on real photos/videos ────────────────
+  # ── Full ONNX model inference on real photos/videos ────────────────
+  # The only job that downloads the full ~5 GB model suite (cache key
+  # `ai-test-models-v3-${{ runner.os }}`); it needs `rust-tests` first so
+  # a failing unit test never triggers a multi-GB download. This job stays
+  # Ubuntu-only — macOS/Windows verify that the ML code compiles, they do
+  # not run inference.
+  ai-inference:
+    needs: rust-tests
+    runs-on: ubuntu-24.04
+    env:
+      ORT_STRATEGY: download
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+        with:
+          cache-key-suffix: ai-inference
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libgtk-4-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev ffmpeg nasm
+
       - name: Cache AI test models
         uses: actions/cache@v4
         with:

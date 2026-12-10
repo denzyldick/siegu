@@ -14,14 +14,60 @@ permissions:
 
 env:
   RUST_BACKTRACE: 1
-  # ONNX Runtime (ort-sys) prebuilt Windows binaries use dynamic CRT (/MD),
-  # while CEF and Rust default to static CRT (/MT). Tell Rust to use dynamic
-  # CRT to match ONNX Runtime, and ignore the CRT mismatch linker warning
-  # since CEF's public ABI doesn't expose CRT-dependent symbols.
-  RUSTFLAGS: "-C target-feature=-crt-static -C link-arg=/IGNORE:4098"
+  # CRT must stay static (/MT, the Rust default on Windows MSVC). Do NOT add
+  # `-C target-feature=-crt-static` (dynamic CRT, /MD): `cef-dll-sys`
+  # hardcodes CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded (/MT) for the
+  # statically-linked libcef_dll_wrapper, and the FFmpeg static libs are /MT
+  # too, so /MD Rust objects make the final link fail with the hard MSVC
+  # error LNK2038 ("mismatch detected for 'RuntimeLibrary'").
+  # `/IGNORE:4098` cannot help: it only silences the LNK4098 defaultlib
+  # warning, not the LNK2038 error. The old reasoning (match ort-sys's /MD
+  # ONNX Runtime) was wrong: ort-sys links the prebuilt runtime as a DLL via
+  # its import library, which carries no RuntimeLibrary metadata, so it
+  # cannot cause LNK2038 — Windows was green with Rust /MT and the same
+  # ort-sys 2.0.0-rc.13 before the CEF migration (run 173).
 
 jobs:
-  ci:
+  # ── Tier 0 — fast gate ───────────────────────────────────────────────
+  # Frontend checks (translations/typecheck/lint/prettier) and
+  # `cargo fmt --check` are OS-independent and already run once in
+  # ubuntu.yml. They are repeated here — a few minutes of Bun work — so
+  # this workflow fails fast on its own and stays self-contained instead
+  # of waiting on the Ubuntu workflow. The expensive OS-independent
+  # checks (`cargo audit`, `test:coverage`) and the full ONNX model
+  # inference stay Ubuntu-only (see ubuntu.yml).
+  lint:
+    runs-on: windows-latest
+    steps:
+      - name: Force LF line endings
+        shell: bash
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+        with:
+          rust-components: rustfmt
+
+      - run: bun install
+
+      - run: bun run check:translations
+
+      - run: bun run typecheck
+
+      - run: bun run lint
+
+      - run: bun x prettier --check "src/**/*.{js,vue,ts,css,json}"
+
+      - run: cargo fmt --check
+        working-directory: src-tauri
+
+  # ── Tier 1 — compile + test ──────────────────────────────────────────
+  # NOTE: unlike macOS/Ubuntu, this job does not run `cargo test -p
+  # siegu-core` — that was already the case in the old single-job
+  # workflow, and it is preserved here rather than changed silently.
+  rust-tests:
+    needs: lint
     runs-on: windows-latest
     env:
       ORT_STRATEGY: download
@@ -34,6 +80,8 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: ./.github/actions/setup
+        with:
+          cache-key-suffix: rust-tests
 
       # ffmpeg-sys-next's configure (features = ["build"]) needs the full MSVC
       # dev environment (cl.exe, link.exe, INCLUDE/LIB) or it fails with
@@ -80,14 +128,6 @@ jobs:
           Write-Host "Prepending $bin to PATH"
           Add-Content $env:GITHUB_PATH $bin
 
-      - run: bun install
-
-      # Frontend checks (translations/typecheck/lint/prettier/test:coverage),
-      # `cargo fmt --check`, `cargo audit` and full ONNX model inference are
-      # already covered once in ubuntu.yml, so they are intentionally omitted
-      # here to avoid triple-running them on every PR (the main driver of long
-      # CI time; the model download alone was several hundred MB per runner).
-
       # ort-sys's copy-dylibs step writes ONNX Runtime DLLs next to built
       # artifacts. When Windows symlinks are unavailable it falls back to
       # fs::copy() and panics with "The system cannot find the path specified"
@@ -117,16 +157,183 @@ jobs:
       - run: cargo check --all-targets
         working-directory: src-tauri
 
+  tauri-build:
+    needs: [lint, rust-tests]
+    runs-on: windows-latest
+    env:
+      ORT_STRATEGY: download
+
+    steps:
+      - name: Force LF line endings
+        shell: bash
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+        with:
+          cache-key-suffix: tauri-build
+
+      - name: Set up MSVC dev environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install nasm
+        shell: pwsh
+        run: choco install nasm -y --no-progress
+
+      - name: Verify CEF build tools (CMake + Ninja)
+        shell: pwsh
+        run: |
+          cmake --version
+          ninja --version
+
+      - name: Set up MSYS2 (make + gawk for the ffmpeg source build)
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          release: false # reuse the preinstalled C:\msys64
+          update: false
+          install: make gawk
+
+      - name: Prepend MSYS2 tools to PATH
+        shell: pwsh
+        run: |
+          $bin = Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'usr\bin'
+          Remove-Item (Join-Path $bin 'link.exe') -Force -ErrorAction SilentlyContinue
+          Write-Host "Prepending $bin to PATH"
+          Add-Content $env:GITHUB_PATH $bin
+
+      - name: Create ORT dylib output directories
+        shell: bash
+        run: |
+          for base in target src-tauri/target; do
+            for profile in debug release; do
+              mkdir -p \
+                "$base/$profile" \
+                "$base/$profile/examples" \
+                "$base/$profile/deps" \
+                "$base/$profile/build" \
+                "$base/$profile/build/examples" \
+                "$base/$profile/build/deps"
+            done
+          done
+
+      - run: bun install
+
       - name: Build Tauri App (no bundle)
         run: bun run tauri build --no-bundle
 
-      # ── Mesh sync over a real LAN signaling server, no ML models ─────────
+  # ── Mesh sync over a real LAN signaling server, no ML models ─────────
+  # The CLI is built once here and uploaded as an artifact; the E2E jobs
+  # below download it instead of rebuilding it.
+  cli-build:
+    needs: [lint, rust-tests]
+    runs-on: windows-latest
+    env:
+      ORT_STRATEGY: download
+
+    steps:
+      - name: Force LF line endings
+        shell: bash
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+        with:
+          cache-key-suffix: cli-build
+
+      - name: Set up MSVC dev environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install nasm
+        shell: pwsh
+        run: choco install nasm -y --no-progress
+
+      - name: Verify CEF build tools (CMake + Ninja)
+        shell: pwsh
+        run: |
+          cmake --version
+          ninja --version
+
+      - name: Set up MSYS2 (make + gawk for the ffmpeg source build)
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          release: false # reuse the preinstalled C:\msys64
+          update: false
+          install: make gawk
+
+      - name: Prepend MSYS2 tools to PATH
+        shell: pwsh
+        run: |
+          $bin = Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'usr\bin'
+          Remove-Item (Join-Path $bin 'link.exe') -Force -ErrorAction SilentlyContinue
+          Write-Host "Prepending $bin to PATH"
+          Add-Content $env:GITHUB_PATH $bin
+
+      - name: Create ORT dylib output directories
+        shell: bash
+        run: |
+          for base in target src-tauri/target; do
+            for profile in debug release; do
+              mkdir -p \
+                "$base/$profile" \
+                "$base/$profile/examples" \
+                "$base/$profile/deps" \
+                "$base/$profile/build" \
+                "$base/$profile/build/examples" \
+                "$base/$profile/build/deps"
+            done
+          done
+
       - name: Build CLI (release)
         run: cargo build --release -p siegu-cli
+
+      - name: Upload CLI binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: siegu-cli-windows
+          path: target/release/siegu-cli.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  # ── Tier 2 — E2E, each on its own runner ─────────────────────────────
+  e2e-sync:
+    needs: cli-build
+    runs-on: windows-latest
+    steps:
+      - name: Force LF line endings
+        shell: bash
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - name: Download CLI binary
+        uses: actions/download-artifact@v4
+        with:
+          name: siegu-cli-windows
+          path: target/release/
 
       - name: Run mesh sync E2E (in-process signaling)
         run: bash scripts/e2e-sync.sh
 
-      # ── View-only browsing + RPC share modes over the same stack ──
+  # ── View-only browsing + RPC share modes over the same stack ──
+  e2e-view-only:
+    needs: cli-build
+    runs-on: windows-latest
+    steps:
+      - name: Force LF line endings
+        shell: bash
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - name: Download CLI binary
+        uses: actions/download-artifact@v4
+        with:
+          name: siegu-cli-windows
+          path: target/release/
+
       - name: Run view-only + RPC E2E
         run: bash scripts/e2e-view-only.sh
