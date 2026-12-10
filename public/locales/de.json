@@ -249,7 +249,10 @@
     "title": "Siegu kostenlos herunterladen",
     "desc": "Für immer kostenlos, privat und gehört dir. Wähle deine Plattform, um den neuesten Build zu laden.",
     "note": "Alle Downloads sind kostenlos — ohne Konto, ohne Cloud.",
-    "intel_note": "Intel-Macs werden nicht unterstützt — macOS erfordert Apple Silicon (M1 oder neuer)."
+    "intel_note": "Intel-Macs werden nicht unterstützt — macOS erfordert Apple Silicon (M1 oder neuer).",
+    "pro_title": "Mehr mit Pro",
+    "pro_text": "Synchronisiere außerhalb deines WLANs, teile eine Person live und schalte alles auf jedem Gerät frei. Pro kostet 7,99 $ pro Monat, jährlich abgerechnet.",
+    "pro_cta": "Pro ansehen"
   },
   "pro": {
     "title": "Auf Pro upgraden",

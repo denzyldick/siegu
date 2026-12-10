@@ -173,6 +173,7 @@
             <li><a href="#how-it-works-2">How It Works</a></li>
             <li><a href="#sharing-requirements">Sharing Requirements</a></li>
             <li><a href="#desktop-app-local-for-now">Desktop App (local, for now)</a></li>
+            <li><a href="#person-based-live-sharing-pro-issue-17">Person-Based Live Sharing (Pro, issue #17)</a></li>
             <li><a href="#what-the-viewer-can-see">What the Viewer Can See</a></li>
             <li><a href="#what-the-viewer-cannot-see">What the Viewer Cannot See</a></li>
             <li><a href="#privacy-security">Privacy &amp; Security</a></li>
@@ -312,6 +313,13 @@ cargo run --release -p siegu-cli -- serve --port 8080</code></pre>
 <ul><li><strong>Free, built-in</strong>: enable the relay in Siegu's Settings — the host runs TURN itself, no separate server — see <a href="https://github.com/denzyldick/siegu/tree/main/docs/turn.md">NAT Traversal &amp; TURN</a>.</li><li><strong>Pro</strong>: the hosted <code>siegu.io</code> relay includes TURN, so sharing works from any network with zero router configuration.</li></ul>
 <h3 id="desktop-app-local-for-now">Desktop App (local, for now)</h3>
 <p>The desktop app's <strong>Share Collection</strong> action (<code>… → Share Collection</code>) starts a local signalling + web server and generates a browser share link (<code>http://127.0.0.1:PORT/#CODE.TOKEN.ALBUM</code>). Opening it loads the view-only web client and shows only that collection; granting/copying/stopping happens right in the dialog. For now the link works on the same computer — cross-network sharing goes through a signalling server (see <a href="#collection-sharing#sharing-requirements">Remote &amp; hosted</a> and the single base-domain switch in <code>src/services/appConfig.ts</code>).</p>
+<h3 id="person-based-live-sharing-pro-issue-17">Person-Based Live Sharing (Pro, issue #17)</h3>
+<p>A host with a <strong>Pro</strong> tier can share a <em>person</em> instead of a collection: every current and future photo of that person is auto-pushed to one explicitly trusted, already-linked device (e.g. every photo of your kids, straight to the grandparents' device), where it lands as a persistent backup in their library — not a streaming view.</p>
+<p>How it works:</p>
+<ol><li><strong>Choose a person + recipient</strong> — <code>start_person_share</code> (<code>person_id</code>, <code>recipient_device_id</code>). The recipient must already be a linked peer device; there is no sharing to strangers or by link.</li><li><strong>Backfill</strong> — photos the person already appears in are queued at once.</li><li><strong>Auto-push</strong> — when face analysis indexes a new photo of that person, the match hook queues it (<code>person_share_pending</code>); the mesh layer drains the queue over the existing WebRTC data-channel file transfer (<code>SyncMessage::SyncFile</code> → <code>FileRequest</code> → chunks) whenever a session with that recipient is live, or on the next connect if they were offline.</li><li><strong>Stop</strong> — <code>stop_person_share</code> revokes the share: no future pushes. Already-sent files stay with the recipient, like any backup.</li></ol>
+<p>Pro gating is enforced twice: at share start (<code>start_person_share</code> fails for the free tier) and at push time (<code>MeshManager::push_pending_person_shares</code> re-checks the tier before every send), so pushes stop the moment Pro lapses. <code>list_person_shares</code> / <code>list_person_share_photos</code> (Owner tier) show active shares, pending counts, and the person-scoped photo manifest.</p>
+<p>Privacy: face embeddings <strong>never leave the device</strong> — the wire format (<code>PhotoSyncInfo</code>) carries face ids, crop paths and person ids only. Received photos are never re-shared: the match hook only queues local photos, so a peer's backup cannot be pushed on to a third device.</p>
+<p>RPC commands: <code>start_person_share</code>, <code>stop_person_share</code>, <code>list_person_shares</code>, <code>list_person_share_photos</code> (all Owner tier; see the generated contract in <code>shared/generated/rpc-commands.ts</code>).</p>
 <h3 id="what-the-viewer-can-see">What the Viewer Can See</h3>
 <ul><li><strong>Only the shared collection</strong> — the viewer cannot access other photos or collections</li><li><strong>Read-only</strong> — no editing, deleting, or modifying capabilities</li><li><strong>Streaming only</strong> — photos are not downloaded to the viewer's device</li></ul>
 <h3 id="what-the-viewer-cannot-see">What the Viewer Cannot See</h3>
@@ -637,6 +645,10 @@ siegu-cli mesh seed-album --name "Shared" --take-first 5</code></pre>
       <div class="dl-grid" id="dlGrid"><!-- filled by main.js --></div>
       <p class="dl-note" data-i18n="download.intel_note">Intel Macs are not supported — macOS requires Apple Silicon (M1 or later).</p>
       <p class="dl-note" data-i18n="download.note">All downloads check in at zero cost — no account, no cloud.</p>
+      <div class="dl-pro-upsell">
+        <p><strong data-i18n="download.pro_title">Get more with Pro</strong> <span data-i18n="download.pro_text">Sync outside your Wi-Fi, share a person live, and unlock everything on every device. Pro is $7.99 a month, billed yearly.</span></p>
+        <button type="button" class="btn btn-ink" data-action="open-pro" data-track="download_pro_upsell" data-i18n="download.pro_cta">See Pro</button>
+      </div>
     </div>
   </div>
 

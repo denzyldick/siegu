@@ -249,7 +249,10 @@
     "title": "Get Siegu free",
     "desc": "Free forever, private, and yours. Pick your platform to download the latest build.",
     "note": "All downloads are free — no account, no cloud.",
-    "intel_note": "Intel Macs are not supported — macOS requires Apple Silicon (M1 or later)."
+    "intel_note": "Intel Macs are not supported — macOS requires Apple Silicon (M1 or later).",
+    "pro_title": "Get more with Pro",
+    "pro_text": "Sync outside your Wi-Fi, share a person live, and unlock everything on every device. Pro is $7.99 a month, billed yearly.",
+    "pro_cta": "See Pro"
   },
   "pro": {
     "title": "Upgrade to Pro",

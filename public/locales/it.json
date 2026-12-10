@@ -249,7 +249,10 @@
     "title": "Scarica Siegu gratis",
     "desc": "Gratis per sempre, privato e tuo. Scegli la tua piattaforma per scaricare l'ultima versione.",
     "note": "Tutti i download sono gratuiti — senza account, senza cloud.",
-    "intel_note": "I Mac Intel non sono supportati — macOS richiede Apple Silicon (M1 o successivi)."
+    "intel_note": "I Mac Intel non sono supportati — macOS richiede Apple Silicon (M1 o successivi).",
+    "pro_title": "Di più con Pro",
+    "pro_text": "Sincronizza fuori dal tuo Wi-Fi, condividi una persona in diretta e sblocca tutto su ogni dispositivo. Pro costa 7,99 $ al mese, fatturato annualmente.",
+    "pro_cta": "Vedi Pro"
   },
   "pro": {
     "title": "Passa a Pro",
