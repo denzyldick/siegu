@@ -295,17 +295,9 @@
               class="person-chip face-chip"
               @click.self="togglePersonInclude(pid)"
             >
-              <img
-                :src="personFaceSrc(pid)"
-                class="face-chip-img"
-                alt=""
-              />
+              <img :src="personFaceSrc(pid)" class="face-chip-img" alt="" />
               <span v-if="personName(pid)" class="face-chip-name">{{ personName(pid) }}</span>
-              <v-icon
-                size="14"
-                class="ml-1"
-                @click.stop="togglePersonInclude(pid)"
-              >
+              <v-icon size="14" class="ml-1" @click.stop="togglePersonInclude(pid)">
                 mdi-close
               </v-icon>
             </v-chip>
@@ -318,17 +310,9 @@
               class="person-chip face-chip"
               @click.self="togglePersonExclude(pid)"
             >
-              <img
-                :src="personFaceSrc(pid)"
-                class="face-chip-img"
-                alt=""
-              />
+              <img :src="personFaceSrc(pid)" class="face-chip-img" alt="" />
               <span v-if="personName(pid)" class="face-chip-name">{{ personName(pid) }}</span>
-              <v-icon
-                size="14"
-                class="ml-1"
-                @click.stop="togglePersonExclude(pid)"
-              >
+              <v-icon size="14" class="ml-1" @click.stop="togglePersonExclude(pid)">
                 mdi-close
               </v-icon>
             </v-chip>
@@ -1142,7 +1126,7 @@ function personName(personId: string): string | null {
   const person = people.value.find((p) => String(p.id) === personId);
   if (person) return person.name;
   const co = personCooccurrences.value.find((c) => c.person_id === personId);
-  return co ? co.person_name ?? null : null;
+  return co ? (co.person_name ?? null) : null;
 }
 
 /** Face thumbnail src for a person chip. */
