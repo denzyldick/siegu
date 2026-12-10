@@ -12,6 +12,7 @@
 - [Compare with Immich](https://denzyldick.github.io/siegu/compare-immich.html): Siegu vs Immich, the self-hosted photo manager
 - [Import from Google Photos](https://denzyldick.github.io/siegu/guide-google-photos.html): step-by-step guide using Google Takeout (runs locally, nothing uploaded)
 - [Import from Apple Photos](https://denzyldick.github.io/siegu/guide-apple-photos.html): step-by-step guide using Photos export on Mac (runs locally, nothing uploaded)
+- Translations: each compare, guide and blog page is also available in Dutch, French, Spanish, Papiamentu, German, Italian and Portuguese at /{locale}/<page>.html (for example /nl/compare-immich.html, /de/guide-apple-photos.html, /fr/blog.html).
 - [Connect](https://denzyldick.github.io/siegu/connect.html): connecting your devices over any network
 - [FAQ](https://denzyldick.github.io/siegu/faq.html): common questions
 - [What "private, on-device, relay, TURN" mean](https://denzyldick.github.io/siegu/faq.html) — data never leaves your device for processing; a relay only forwards the encrypted stream between your own devices and never stores or reads media.

@@ -1,14 +1,53 @@
 /* Siegu landing — i18n, pricing, FAQ, theme, trackers. No framework, no build. */
 'use strict';
 
-// Resolve the site's base directory (with trailing slash) so the page works
-// when served from a subpath (GitHub Pages at /siegu/) or from the root
-// (Caddy as siegu.io). index.html always lives at the served root, so the
-// current page's directory is the base.
-const BASE_URL = new URL('.', window.location.href).href;
-
 const SUPPORTED = ['en', 'nl', 'fr', 'es', 'pap', 'de', 'it', 'pt'];
 const FALLBACK = 'en';
+// Article pages with a translated variant (compare, guides, blog).
+const ARTICLE_PAGES = ['blog.html', 'compare.html', 'compare-immich.html', 'guide-google-photos.html', 'guide-apple-photos.html'];
+
+// Resolve the site's base directory (with trailing slash) so the page works
+// when served from a subpath (GitHub Pages at /siegu/) or from the root
+// (Caddy as siegu.io). Article variants live in /{locale}/, so the base is
+// the parent of that segment; every other page lives at the served root,
+// so the current page's directory is the base.
+function siteRootUrl() {
+  const parts = window.location.pathname.split('/');
+  const file = parts[parts.length - 1] || '';
+  const seg = parts.length >= 2 ? parts[parts.length - 2] : '';
+  const inLocaleDir = file.endsWith('.html') && SUPPORTED.includes(seg);
+  return new URL(inLocaleDir ? '../' : './', window.location.href).href;
+}
+const BASE_URL = siteRootUrl();
+
+/* Locale of the article variant in the URL path, if any. The URL wins over
+   the stored preference: opening /nl/compare.html shows Dutch chrome. */
+function localeFromPath() {
+  const parts = window.location.pathname.split('/');
+  const file = parts[parts.length - 1] || '';
+  const seg = parts.length >= 2 ? parts[parts.length - 2] : '';
+  return ARTICLE_PAGES.includes(file) && SUPPORTED.includes(seg) ? seg : null;
+}
+
+/* Path of this article's variant in another locale, or null when the page
+   has no variant (or already is that variant). English lives at the root. */
+function articleVariantPath(code) {
+  const parts = window.location.pathname.split('/');
+  const file = parts[parts.length - 1] || '';
+  if (!ARTICLE_PAGES.includes(file)) return null;
+  const segIdx = parts.length - 2;
+  const inLocaleDir = segIdx >= 0 && SUPPORTED.includes(parts[segIdx]);
+  if (code === 'en') {
+    if (!inLocaleDir) return null;
+    parts.splice(segIdx, 1);
+  } else if (inLocaleDir) {
+    if (parts[segIdx] === code) return null;
+    parts[segIdx] = code;
+  } else {
+    parts.splice(parts.length - 1, 0, code);
+  }
+  return parts.join('/');
+}
 
 const state = {
   locale: FALLBACK,
@@ -65,9 +104,16 @@ function applyTexts() {
     const v = t(el.getAttribute('data-i18n-aria'));
     if (v !== el.getAttribute('data-i18n-aria')) el.setAttribute('aria-label', v);
   });
-  document.title = t('meta.title');
-  const meta = document.querySelector('meta[name="description"]');
-  if (meta) meta.setAttribute('content', t('meta.description'));
+  /* Article pages carry their own translated <title> and meta description
+     in the static HTML; only the home page takes them from the locale dict.
+     Without this guard the JS overwrote every article title with the home
+     title after load. */
+  const isHome = /(^|\/)(index\.html)?$/.test(window.location.pathname);
+  if (isHome) {
+    document.title = t('meta.title');
+    const meta = document.querySelector('meta[name="description"]');
+    if (meta) meta.setAttribute('content', t('meta.description'));
+  }
   renderLangMenu();
   renderPricing();
   renderFaq();
@@ -271,7 +317,7 @@ function ensureConsentBanner() {
   band.innerHTML = [
     '<p class="consent-text">Siegu never tracks your photos — not in the app, and on this site we only load analytics',
     'if you say yes. Google Analytics counts visits; Microsoft Clarity records anonymized session replays so we can see where the page confuses people.',
-    'No photo content ever touches them, and nothing loads at all if you decline. <a href="privacy.html">Privacy&nbsp;policy</a></p>',
+    'No photo content ever touches them, and nothing loads at all if you decline. <a href="' + BASE_URL + 'privacy.html">Privacy&nbsp;policy</a></p>',
     '<div class="consent-actions">',
     '  <button type="button" class="btn-ghost" data-consent="decline">Decline</button>',
     '  <button type="button" class="btn btn-ink" data-consent="accept">Accept</button>',
@@ -744,8 +790,11 @@ function renderCommands(filter) {
       const label = t(c.label);
       const desc = t(c.desc);
       const idxAttr = `data-idx="${cmdIdx++}"`;
+      /* Palette links are root pages; resolve them against the site root so
+         they still work from a /{locale}/ article variant. */
+      const href = c.href ? (c.external ? c.href : BASE_URL + c.href) : '';
       html += c.href
-        ? `<a class="cmd-item" href="${c.href}" ${c.external ? 'target="_blank" rel="noopener"' : ''} ${idxAttr} data-action="cmd-goto">${cmdIcon(c.icon)}<span class="cmd-label">${label}${desc ? `<span class="cmd-desc">${desc}</span>` : ''}</span></a>`
+        ? `<a class="cmd-item" href="${href}" ${c.external ? 'target="_blank" rel="noopener"' : ''} ${idxAttr} data-action="cmd-goto">${cmdIcon(c.icon)}<span class="cmd-label">${label}${desc ? `<span class="cmd-desc">${desc}</span>` : ''}</span></a>`
         : `<button type="button" class="cmd-item" ${idxAttr} data-action="cmd-act">${cmdIcon(c.icon)}<span class="cmd-label">${label}${desc ? `<span class="cmd-desc">${desc}</span>` : ''}</span></button>`;
     });
   });
@@ -913,7 +962,7 @@ async function boot() {
 
   const saved = localStorage.getItem('siegu_lang');
   const nav = (navigator.language || 'en').split('-')[0];
-  state.locale = SUPPORTED.includes(saved) ? saved : SUPPORTED.includes(nav) ? nav : FALLBACK;
+  state.locale = localeFromPath() || (SUPPORTED.includes(saved) ? saved : SUPPORTED.includes(nav) ? nav : FALLBACK);
   state.dict = await loadLocale(state.locale);
   applyTexts();
   applyCtas();
@@ -933,8 +982,13 @@ async function boot() {
     langMenu.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-lang]');
       if (!btn) return;
-      state.locale = btn.getAttribute('data-lang');
-      localStorage.setItem('siegu_lang', state.locale);
+      const code = btn.getAttribute('data-lang');
+      localStorage.setItem('siegu_lang', code);
+      /* On an article page, switch to that article's variant in the chosen
+         locale; elsewhere just re-render the chrome in the new language. */
+      const variant = articleVariantPath(code);
+      if (variant) { window.location.href = variant; return; }
+      state.locale = code;
       state.dict = await loadLocale(state.locale);
       applyTexts();
       toggleLangMenu(false);

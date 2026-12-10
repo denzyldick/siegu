@@ -162,7 +162,9 @@ async function main() {
       for (const link of new Set(localLinks)) {
         if (link.startsWith('/')) continue; // absolute-site path, not a local file
         try {
-          await readFile(join(PUBLIC, link));
+          // Links are relative to the page that carries them: a locale
+          // variant in nl/ resolves ../pricing.html against public/nl/.
+          await readFile(join(PUBLIC, dirname(page), link));
         } catch {
           fail(`${page}: internal link "${link}" has no target file`);
           pageOk = false;

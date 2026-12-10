@@ -13,12 +13,19 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDocsMain } from './docs-from-md.mjs';
+import { ARTICLES } from './article-locales.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
 const SRC = join(ROOT, 'public');
 
 const BASE = 'https://denzyldick.github.io/siegu';
+
+const LOCALES = ['en', 'nl', 'fr', 'es', 'pap', 'de', 'it', 'pt'];
+const OG_LOCALES = { en: 'en_US', nl: 'nl_NL', fr: 'fr_FR', es: 'es_ES', pap: 'pap_AW', de: 'de_DE', it: 'it_IT', pt: 'pt_PT' };
+/* Articles with a translated variant per locale. English stays at the root
+   URL (indexed and shared); every other locale lives in /{locale}/<file>. */
+const ARTICLE_FILES = ['blog.html', 'compare.html', 'compare-immich.html', 'guide-google-photos.html', 'guide-apple-photos.html'];
 
 const SITE_SCHEMA_ORG = `{
     "@type": "Organization",
@@ -29,9 +36,36 @@ const SITE_SCHEMA_ORG = `{
     "sameAs": ["https://github.com/denzyldick/siegu"]
   }`;
 
-function headFor({ title, description, keywords, url, ogTitle, ogDesc, schema, feedUrl }) {
+/* hreflang set for an article: every locale points at its own URL,
+   x-default points at the English root URL (the indexed, shared one). */
+function articleAlternates(file) {
+  const list = LOCALES.map((code) => ({
+    lang: code,
+    href: code === 'en' ? `${BASE}/${file}` : `${BASE}/${code}/${file}`,
+  }));
+  list.push({ lang: 'x-default', href: `${BASE}/${file}` });
+  return list;
+}
+
+function articleUrl(file, locale) {
+  return locale === 'en' ? `${BASE}/${file}` : `${BASE}/${locale}/${file}`;
+}
+
+function headFor({ title, description, keywords, url, ogTitle, ogDesc, schema, feedUrl, lang = 'en', ogLocale = 'en_US', alternates = null }) {
+  const hreflang = alternates
+    ? alternates.map((a) => `  <link rel="alternate" hreflang="${a.lang}" href="${a.href}" />`).join('\n')
+    : `  <!-- One URL serves all locales (JS i18n); hreflang still signals the languages. -->
+  <link rel="alternate" hreflang="en" href="${url}" />
+  <link rel="alternate" hreflang="nl" href="${url}" />
+  <link rel="alternate" hreflang="fr" href="${url}" />
+  <link rel="alternate" hreflang="es" href="${url}" />
+  <link rel="alternate" hreflang="pap" href="${url}" />
+  <link rel="alternate" hreflang="de" href="${url}" />
+  <link rel="alternate" hreflang="it" href="${url}" />
+  <link rel="alternate" hreflang="pt" href="${url}" />
+  <link rel="alternate" hreflang="x-default" href="${url}" />`;
   return `<!doctype html>
-<html lang="en" data-theme="system">
+<html lang="${lang}" data-theme="system">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -65,22 +99,13 @@ function headFor({ title, description, keywords, url, ogTitle, ogDesc, schema, f
 
   <!-- SEO -->
   <link rel="canonical" href="${url}" />
-  <!-- One URL serves all locales (JS i18n); hreflang still signals the languages. -->
-  <link rel="alternate" hreflang="en" href="${url}" />
-  <link rel="alternate" hreflang="nl" href="${url}" />
-  <link rel="alternate" hreflang="fr" href="${url}" />
-  <link rel="alternate" hreflang="es" href="${url}" />
-  <link rel="alternate" hreflang="pap" href="${url}" />
-  <link rel="alternate" hreflang="de" href="${url}" />
-  <link rel="alternate" hreflang="it" href="${url}" />
-  <link rel="alternate" hreflang="pt" href="${url}" />
-  <link rel="alternate" hreflang="x-default" href="${url}" />
+${hreflang}
   ${feedUrl ? `<link rel="alternate" type="application/atom+xml" title="${title} — Atom feed" href="${feedUrl}" />` : ''}
   <meta name="robots" content="index, follow" />
   <meta name="author" content="Denzyl Dick" />
   <meta name="keywords" content="${keywords}" />
   <meta name="theme-color" content="#0b0b0b" />
-  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale" content="${ogLocale}" />
 
   <script type="application/ld+json">
   {
@@ -186,7 +211,7 @@ const TAIL = `  </main>
           <a href="https://github.com/denzyldick/siegu/tree/main/docs" target="_blank" rel="noopener" data-i18n="footer.resources_links.docs">Documentation</a>
           <a href="download.html" data-track="cta_get_started" data-i18n="footer.resources_links.download">Download</a>
           <a href="compare.html" data-i18n="footer.resources_links.compare">vs Google Photos</a>
-          <a href="guide-google-photos.html">Import from Google Photos</a>
+          <a href="guide-google-photos.html" data-i18n="footer.resources_links.guide_google_photos">Import from Google Photos</a>
           <a href="compare-immich.html" data-i18n="footer.resources_links.compare_immich">vs Immich</a>
           <a href="guide-apple-photos.html" data-i18n="footer.resources_links.guide_apple_photos">Import from Apple Photos</a>
           <a href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="footer.resources_links.demo">Live demo</a>
@@ -469,184 +494,168 @@ ${STATIC_PLAN_CARDS}
       </div>
     </section>`;
 
-const COMPARE_MAIN = `
+/* ---------- Data-driven article pages (scripts/article-locales.mjs) ---------- */
+/* Every article body lives in article-locales.mjs in all 8 locales. These
+   renderers build the same <main> the old hardcoded templates produced for
+   English, so the English pages change only in their hreflang block; the
+   locale variants reuse the same markup with translated copy. */
+
+function articleHero(a, i18nPrefix) {
+  if (a.hero) {
+    return `      <div class="container">
+        <p class="eyebrow">${a.hero.eyebrow}</p>
+        <h1>${a.hero.title}</h1>
+        <p class="sub">${a.hero.sub}</p>
+      </div>`;
+  }
+  /* compare-immich / guide-apple-photos: the hero comes from the locale JSON
+     via data-i18n, so it renders in the visitor's language on every variant. */
+  const h = EN[i18nPrefix] ?? {};
+  return `      <div class="container">
+        <p class="eyebrow" data-i18n="${i18nPrefix}.eyebrow">${escStatic(h.eyebrow ?? '')}</p>
+        <h1 data-i18n="${i18nPrefix}.title">${escStatic(h.title ?? '')}</h1>
+        <p class="sub" data-i18n="${i18nPrefix}.subtitle">${escStatic(h.subtitle ?? '')}</p>
+      </div>`;
+}
+
+function compareMain(a, i18nPrefix) {
+  const rows = a.tableRows.map((r) => `                <tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('\n');
+  const bullets = a.bullets.map((b) => `            <li><strong>${b.strong}</strong> ${b.text}</li>`).join('\n');
+  const intro = a.introParas.map((p) => `          <p>${p}</p>`).join('\n');
+  return `
     <section class="page-hero">
-      <div class="container">
-        <p class="eyebrow">Private alternative to Google Photos</p>
-        <h1>Siegu vs Google Photos</h1>
-        <p class="sub">Both organize your life in photos. Siegu keeps everything on your device — private, searchable, and yours. No cloud, no ads, no training on your memories.</p>
-      </div>
+${articleHero(a, i18nPrefix)}
     </section>
 
     <section class="section page-body">
       <div class="container">
         <div class="narrow">
-          <h2>Why people leave Google Photos</h2>
-          <p>Google Photos stores your library on Google&rsquo;s servers, shows ads in some experiences, and its AI features process your photos in Google&rsquo;s cloud. Leaving the service means exporting thousands of files you never fully controlled. Siegu flips that: your photos and the AI that organizes them both run on your device.</p>
+          <h2>${a.introTitle}</h2>
+${intro}
 
-          <h2>At a glance</h2>
+          <h2>${a.glanceTitle}</h2>
           <div class="compare-wrap">
             <table class="compare-table">
               <thead>
-                <tr><th></th><th>Google Photos</th><th>Siegu</th></tr>
+                <tr><th></th><th>${a.tableHead[0]}</th><th>${a.tableHead[1]}</th></tr>
               </thead>
               <tbody>
-                <tr><td>Where your photos live</td><td>Google servers</td><td>Only on your device</td></tr>
-                <tr><td>Offline search</td><td>Limited</td><td>Full on-device AI search</td></tr>
-                <tr><td>Ads / data mining</td><td>Yes</td><td>Never</td></tr>
-                <tr><td>AI that knows your library</td><td>Runs in Google&rsquo;s cloud</td><td>Runs locally, privately</td></tr>
-                <tr><td>Free storage limit</td><td>15&nbsp;GB (shared)</td><td>Unlimited, your disk</td></tr>
-                <tr><td>Export / lock-in</td><td>Takeout required</td><td>Files stay local</td></tr>
-                <tr><td>Open source</td><td>No</td><td>Yes</td></tr>
+${rows}
               </tbody>
             </table>
           </div>
 
-          <h2>What you get instead</h2>
+          <h2>${a.bulletsTitle}</h2>
           <ul>
-            <li><strong>Private by design.</strong> Nothing is uploaded, ever. Not photos, not faces, not your search history.</li>
-            <li><strong>Search that understands you.</strong> Ask in natural language and get answers from your own library &mdash; computed on your hardware.</li>
-            <li><strong>Yours to keep.</strong> The app is open source and your library never leaves your drive. There is no service to cancel.</li>
+${bullets}
           </ul>
 
-          <p>Curious? <a href="pricing.html">See the plans</a> or <a href="download.html">download Siegu for free</a>. Also comparing self-hosted options? <a href="compare-immich.html">Read Siegu vs Immich</a>.</p>
+          <p>${a.closing}</p>
         </div>
       </div>
     </section>`;
+}
 
-const GUIDE_GOOGLE_PHOTOS_MAIN = `
+function guideMain(a, i18nPrefix) {
+  const steps = a.steps.map((s) => `            <li>
+              <h3>${s.h}</h3>
+${s.paras.map((p) => `              <p>${p}</p>`).join('\n')}
+            </li>`).join('\n');
+  return `
     <section class="page-hero">
-      <div class="container">
-        <p class="eyebrow">Guide</p>
-        <h1>Import from Google Photos into Siegu</h1>
-        <p class="sub">A private, offline way to leave Google Photos. Export with Google Takeout, import into Siegu, and let on-device AI organize and index everything on your own machine. Nothing is uploaded.</p>
-      </div>
+${articleHero(a, i18nPrefix)}
     </section>
 
     <section class="section page-body">
       <div class="container">
         <div class="narrow">
           <ol class="guide-steps">
-            <li>
-              <h3>1. Export your library</h3>
-              <p>Go to <a href="https://takeout.google.com" target="_blank" rel="noopener">takeout.google.com</a>, deselect all products, then re-select <strong>Google Photos</strong>. Choose an archive size that fits your connection and export.</p>
-            </li>
-            <li>
-              <h3>2. Download and extract</h3>
-              <p>Google emails you one or more archives (ZIP or TGZ). Download them all and extract them into a folder on the machine where Siegu lives.</p>
-            </li>
-            <li>
-              <h3>3. Install Siegu</h3>
-              <p>Grab the free Siegu app for Windows, macOS or Linux. It works offline and never uploads your photos.</p>
-              <p><a class="btn btn-ink" href="download.html" data-track="cta_get_started">Download Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Try the live demo</a></p>
-            </li>
-            <li>
-              <h3>4. Import the extracted folder</h3>
-              <p>In Siegu, import an existing library and point it at the extracted Takeout folder. Takeout keeps your media in folders such as <code>Photos from 2020</code> plus an <code>Albums</code> folder &mdash; you can import the whole extract or individual folders.</p>
-            </li>
-            <li>
-              <h3>5. Let on-device AI do the rest</h3>
-              <p>Siegu deduplicates, organizes and indexes your photos for AI search &mdash; all on your device, even offline. Once it's in and double-checked, you can delete the cloud originals from Google Photos.</p>
-            </li>
+${steps}
           </ol>
           <div class="guide-note">
-            <p><strong>Imported from iCloud?</strong> The same import flow works: download your iCloud library, then import the folder into Siegu. The processing still happens locally and privately.</p>
+            <p><strong>${a.note.strong}</strong> ${a.note.text}</p>
           </div>
-          <p class="sub" style="margin-top:24px">Keep your memories &mdash; ditch the cloud. See how Siegu's <a href="docs.html#security-privacy">security model</a> keeps everything on your machine, or read the <a href="compare.html">full comparison with Google Photos</a>. Coming from Apple Photos on a Mac instead? <a href="guide-apple-photos.html">Read the Apple Photos import guide</a>.</p>
+          <p class="sub" style="margin-top:24px">${a.closing}</p>
         </div>
       </div>
     </section>`;
+}
 
-const COMPARE_IMMICH_MAIN = `
+function blogMain(a) {
+  return `
     <section class="page-hero">
-      <div class="container">
-        <p class="eyebrow" data-i18n="compare_immich.eyebrow">Private alternative to Immich</p>
-        <h1 data-i18n="compare_immich.title">Siegu vs Immich</h1>
-        <p class="sub" data-i18n="compare_immich.subtitle">Both keep your photos off big tech clouds. Immich runs on a server you maintain. Siegu runs on your machine, no server at all.</p>
-      </div>
+${articleHero(a)}
     </section>
 
     <section class="section page-body">
       <div class="container">
         <div class="narrow">
-          <h2>The short version</h2>
-          <p>Immich is a good self-hosted photo manager. If you like running a server, it is a solid choice: it looks and feels a lot like Google Photos, with phone backup, face recognition, and smart search, all on hardware you own. The catch is the server itself. You install it with Docker Compose, you keep it updated, you back it up, and it has to be running whenever you want your photos.</p>
-          <p>Siegu is for people who want the same private library without the server. You install the app on your Mac, Windows PC, or Linux machine, and that is the whole setup. The AI that organizes and searches your photos runs on your device, your library lives on your disk, and there is nothing to keep running.</p>
-
-          <h2>At a glance</h2>
-          <div class="compare-wrap">
-            <table class="compare-table">
-              <thead>
-                <tr><th></th><th>Immich</th><th>Siegu</th></tr>
-              </thead>
-              <tbody>
-                <tr><td>Where your photos live</td><td>On your server</td><td>Only on your device</td></tr>
-                <tr><td>Setup</td><td>Docker Compose, four services to run</td><td>Install the app</td></tr>
-                <tr><td>Machine that must stay on</td><td>Yes, your server</td><td>No, just the device with the app</td></tr>
-                <tr><td>Mobile apps</td><td>iOS and Android</td><td>Android, iOS coming soon</td></tr>
-                <tr><td>Face recognition and smart search</td><td>Runs on your server</td><td>Runs on your device</td></tr>
-                <tr><td>Storage limit</td><td>Your server disk</td><td>Your disk</td></tr>
-                <tr><td>Maintenance</td><td>Updates, backups, and looking after a server</td><td>Update the app when you want</td></tr>
-                <tr><td>Works offline</td><td>On your home network, yes</td><td>Yes, the library is on your device</td></tr>
-                <tr><td>Open source</td><td>Yes</td><td>Yes</td></tr>
-              </tbody>
-            </table>
-          </div>
-
-          <h2>Which one fits you</h2>
-          <ul>
-            <li><strong>Pick Immich if you enjoy running a server.</strong> You get a Google Photos style experience on your own hardware, and you are comfortable with Docker, updates, and backups. Start at <a href="https://immich.app" target="_blank" rel="noopener">immich.app</a>.</li>
-            <li><strong>Pick Siegu if you want no server at all.</strong> One app on your own machine, private search and face grouping on your device, and nothing to keep running. Your photos never leave your disk unless you choose to share them.</li>
-          </ul>
-
-          <p>Curious? <a href="pricing.html">See the plans</a> or <a href="download.html">download Siegu for free</a>. Also see <a href="compare.html">Siegu vs Google Photos</a>.</p>
+          ${a.posts.map((b) => `
+          <article class="blog-post" id="${b.id}">
+            <p class="blog-date">${b.label}</p>
+            <h2>${b.title}</h2>
+            ${b.body}
+          </article>`).join('\n')}
         </div>
       </div>
     </section>`;
+}
 
-const GUIDE_APPLE_PHOTOS_MAIN = `
-    <section class="page-hero">
-      <div class="container">
-        <p class="eyebrow" data-i18n="guide_apple_photos.eyebrow">Guide</p>
-        <h1 data-i18n="guide_apple_photos.title">Import from Apple Photos into Siegu</h1>
-        <p class="sub" data-i18n="guide_apple_photos.subtitle">A private, offline way to leave Apple Photos. Export your originals on your Mac, import them into Siegu, and let on-device AI organize everything on your own machine. Nothing is uploaded.</p>
-      </div>
-    </section>
+/* JSON-LD for a locale variant: same shape as the English schema, with the
+   variant URL, the translated name/description, and the locale code. */
+function articleSchemaFor({ url, lang, data, includeDescription = true }) {
+  const webpage = `{
+        "@type": "WebPage",
+        "@id": "${url}",
+        "url": "${url}",
+        "name": ${JSON.stringify(data.title)},${includeDescription ? `
+        "description": ${JSON.stringify(data.description)},` : ''}
+        "isPartOf": { "@id": "${BASE}/#website" },
+        "inLanguage": "${lang}",
+        "publisher": { "@id": "${BASE}/#organization" }
+      }`;
+  if (!data.howto) return `${webpage},\n      ${SITE_SCHEMA_ORG}`;
+  const steps = data.howto.steps.map((s, i) => `          { "@type": "HowToStep", "position": ${i + 1}, "name": ${JSON.stringify(s.name)}, "text": ${JSON.stringify(s.text)} }`).join(',\n');
+  const howto = `{
+        "@type": "HowTo",
+        "@id": "${url}#howto",
+        "name": ${JSON.stringify(data.howto.name)},
+        "description": ${JSON.stringify(data.howto.description)},
+        "totalTime": "PT1H",
+        "estimatedCost": { "@type": "MonetaryAmount", "currency": "USD", "value": "0" },
+        "tool": [ { "@type": "HowToTool", "name": "Siegu (free, offline)" } ],
+        "step": [
+${steps}
+        ]
+      }`;
+  return `${webpage},\n      ${howto},\n      ${SITE_SCHEMA_ORG}`;
+}
 
-    <section class="section page-body">
-      <div class="container">
-        <div class="narrow">
-          <ol class="guide-steps">
-            <li>
-              <h3>1. Get the originals onto your Mac first</h3>
-              <p>If you use iCloud Photos, check Photos &gt; Settings &gt; iCloud first. Pick <strong>Download Originals to this Mac</strong> and wait until the sync finishes. With <strong>Optimize Mac Storage</strong> on, some of your full size originals live only in iCloud, not on your Mac, and an export would miss them. For a large library this can take overnight, and you need enough free disk space to hold it.</p>
-            </li>
-            <li>
-              <h3>2. Export unmodified originals</h3>
-              <p>Select the photos you want, or press Command-A for all of them. Then choose <strong>File &gt; Export &gt; Export Unmodified Original</strong>. This gives you the exact files as they were imported, with no edits applied. Tick <strong>Export IPTC as XMP</strong> if you added titles or keywords in Photos and want them saved as small sidecar files next to each photo. Under File Name, keep the file names; under Subfolder Format, pick None for one flat folder or Moment Name to split the export into folders. Click Export, choose a folder, then click Export Originals.</p>
-              <p>A Live Photo exports as two files, a still image and a short video, and Siegu imports both. Edits you made in Photos are not in the unmodified originals. If an edit matters to you, export those photos separately with File &gt; Export &gt; Export Photos and pick a format.</p>
-            </li>
-            <li>
-              <h3>3. Install Siegu</h3>
-              <p>Grab the free Siegu app for Mac (Apple Silicon). It works offline and never uploads your photos.</p>
-              <p><a class="btn btn-ink" href="download.html" data-track="cta_get_started">Download Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Try the live demo</a></p>
-            </li>
-            <li>
-              <h3>4. Import the exported folder</h3>
-              <p>In Siegu, import an existing library and point it at the folder you exported to. You can import the whole folder or individual subfolders. HEIC files import directly, and so do the video files that came with your Live Photos.</p>
-            </li>
-            <li>
-              <h3>5. Let on-device AI do the rest</h3>
-              <p>Siegu deduplicates, organizes and indexes your photos for AI search, all on your device, even offline. Once it is in and double-checked, you can decide what to do with the library in Apple Photos.</p>
-            </li>
-          </ol>
-          <div class="guide-note">
-            <p><strong>Do not delete anything from iCloud yet.</strong> Deleting a photo from iCloud Photos removes it everywhere, including your phone. Finish the export, check the files open in Siegu, and only then touch the library in Apple Photos.</p>
-          </div>
-          <p class="sub" style="margin-top:24px">Keep your memories, ditch the cloud. See how Siegu's <a href="docs.html#security-privacy">security model</a> keeps everything on your machine. Coming from Google Photos instead? <a href="guide-google-photos.html">Read the Google Photos import guide</a>.</p>
-        </div>
-      </div>
-    </section>`;
+/* Rewrite relative href/src in a locale variant so they resolve from the
+   site root: ../pricing.html, ../css/styles.css, ../js/main.js. Links
+   between the five articles stay bare so they resolve inside the same
+   locale directory (nl/compare.html -> nl/compare-immich.html). */
+function prefixLocaleLinks(html) {
+  return html.replace(/((?:href|src)=")([^"]+)(")/g, (m, pre, val, post) => {
+    if (/^(https?:|\/\/|#|data:|mailto:|\/)/i.test(val)) return m;
+    if (ARTICLE_FILES.includes(val.split('#')[0])) return m;
+    return `${pre}../${val}${post}`;
+  });
+}
+
+const ARTICLE_RENDER = {
+  'blog.html': (a) => blogMain(a),
+  'compare.html': (a) => compareMain(a, null),
+  'compare-immich.html': (a) => compareMain(a, 'compare_immich'),
+  'guide-google-photos.html': (a) => guideMain(a, null),
+  'guide-apple-photos.html': (a) => guideMain(a, 'guide_apple_photos'),
+};
+
+const COMPARE_MAIN = compareMain(ARTICLES['compare.html'].en);
+const GUIDE_GOOGLE_PHOTOS_MAIN = guideMain(ARTICLES['guide-google-photos.html'].en);
+const COMPARE_IMMICH_MAIN = compareMain(ARTICLES['compare-immich.html'].en, 'compare_immich');
+const GUIDE_APPLE_PHOTOS_MAIN = guideMain(ARTICLES['guide-apple-photos.html'].en, 'guide_apple_photos');
+const BLOG_MAIN = blogMain(ARTICLES['blog.html'].en);
 
 const ABOUT_MAIN = `
     <section class="page-hero">
@@ -763,49 +772,6 @@ const ROADMAP_MAIN = `
       </div>
     </section>`;
 
-const BLOG_POSTS = [
-  {
-    id: 'private-by-design',
-    date: '2026-09-01',
-    label: 'September 2026',
-    title: 'Why &ldquo;private by design&rdquo; beats a privacy policy',
-    body: `
-            <p>Every photo service has a privacy policy. And every one of them <em>can</em> upload your photos. A policy just describes what a company may legally do with your data &mdash; it doesn't prevent anything.</p>
-            <p>Private by design means there is nothing to prevent, because there's nothing to take. Siegu runs its whole pipeline &mdash; indexing, search, face recognition, captions &mdash; on your own hardware. The &ldquo;cloud&rdquo; isn't where features live; it's what we avoid. That's a small difference in marketing and a huge difference in where your memories end up.</p>`,
-  },
-  {
-    id: 'search-engine-for-one-person',
-    date: '2026-08-01',
-    label: 'August 2026',
-    title: 'How a search engine for one person works',
-    body: `
-            <p>Semantic search usually means uploading your library so a server can index it. Siegu does the same job with CLIP running locally through ONNX Runtime: describe a photo (&ldquo;sunsets at the beach&rdquo;) and it's found on your drive, not a data center.</p>
-            <p>Local AI is slower per query than a warehouse of GPUs, so the app indexes in the background and answers from a pre-computed index. You get the magic without shipping your memories anywhere.</p>`,
-  },
-];
-
-const BLOG_MAIN = `
-    <section class="page-hero">
-      <div class="container">
-        <p class="eyebrow">Blog</p>
-        <h1>Notes from the Siegu project</h1>
-        <p class="sub">What it's like building a private, local-first photo library &mdash; from the person building it.</p>
-      </div>
-    </section>
-
-    <section class="section page-body">
-      <div class="container">
-        <div class="narrow">
-          ${BLOG_POSTS.map((b) => `
-          <article class="blog-post" id="${b.id}">
-            <p class="blog-date">${b.label}</p>
-            <h2>${b.title}</h2>
-            ${b.body}
-          </article>`).join('\n')}
-        </div>
-      </div>
-    </section>`;
-
 function feedText(html) {
   const entities = {
     '&ldquo;': '\u201C', '&rdquo;': '\u201D', '&lsquo;': '\u2018', '&rsquo;': '\u2019',
@@ -817,8 +783,8 @@ function feedText(html) {
 }
 
 function buildBlogFeed({ url, title, description }) {
-  const updated = BLOG_POSTS[0] ? BLOG_POSTS[0].date : null;
-  const entries = BLOG_POSTS.map((b) => {
+  const updated = ARTICLES['blog.html'].en.posts[0] ? ARTICLES['blog.html'].en.posts[0].date : null;
+  const entries = ARTICLES['blog.html'].en.posts.map((b) => {
     const postUrl = `${url}#${b.id}`;
     return `<entry>
     <title>${feedText(b.title)}</title>
@@ -1286,9 +1252,36 @@ async function main() {
   docsPage.main = docs.main;
 
   for (const p of PAGES) {
-    const html = headFor(p) + '\n' + bodyTop(p.active) + '\n' + p.main + '\n' + TAIL + '\n';
+    const isArticle = ARTICLE_FILES.includes(p.file);
+    const html = headFor({ ...p, alternates: isArticle ? articleAlternates(p.file) : null }) + '\n' + bodyTop(p.active) + '\n' + p.main + '\n' + TAIL + '\n';
     await writeFile(join(SRC, p.file), html, 'utf8');
     console.log(`[generate-pages] wrote ${p.file}`);
+  }
+
+  /* Per-locale article variants: /{locale}/<article>.html. English stays at
+     the root URL; every variant is a complete crawlable page with its own
+     canonical, full hreflang set, localized OG tags and translated body. */
+  for (const file of ARTICLE_FILES) {
+    const page = PAGES.find((p) => p.file === file);
+    for (const locale of LOCALES) {
+      if (locale === 'en') continue;
+      const a = ARTICLES[file][locale];
+      const url = articleUrl(file, locale);
+      const html = headFor({
+        title: a.title,
+        description: a.description,
+        keywords: page.keywords,
+        url,
+        schema: articleSchemaFor({ url, lang: locale, data: a, includeDescription: file !== 'blog.html' }),
+        feedUrl: file === 'blog.html' ? `${BASE}/feed.xml` : undefined,
+        lang: locale,
+        ogLocale: OG_LOCALES[locale],
+        alternates: articleAlternates(file),
+      }) + '\n' + bodyTop(page.active) + '\n' + ARTICLE_RENDER[file](a) + '\n' + TAIL + '\n';
+      await mkdir(join(SRC, locale), { recursive: true });
+      await writeFile(join(SRC, locale, file), prefixLocaleLinks(html), 'utf8');
+      console.log(`[generate-pages] wrote ${locale}/${file}`);
+    }
   }
 
   /* Atom feed for the blog. */

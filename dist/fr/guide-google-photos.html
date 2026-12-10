@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="fr" data-theme="system">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Importer de Google Photos vers Siegu, en privé, hors ligne, sur votre appareil</title>
+  <meta name="description" content="Guide étape par étape pour déplacer vos photos de Google Photos vers Siegu avec Google Takeout. Votre bibliothèque et l’IA qui l’organise restent sur votre appareil." />
+  <script>
+    (function () {
+      try {
+        var v = localStorage.getItem('siegu_theme');
+        var mode = ['light', 'dark', 'system'].indexOf(v) !== -1 ? v : 'system';
+        var dark = mode === 'dark' ||
+          (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      } catch (e) { /* fallback to CSS media query */ }
+    })();
+  </script>
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Siegu" />
+  <meta property="og:title" content="Importer de Google Photos vers Siegu, en privé, hors ligne, sur votre appareil" />
+  <meta property="og:description" content="Guide étape par étape pour déplacer vos photos de Google Photos vers Siegu avec Google Takeout. Votre bibliothèque et l’IA qui l’organise restent sur votre appareil." />
+  <meta property="og:url" content="https://denzyldick.github.io/siegu/fr/guide-google-photos.html" />
+  <meta property="og:image" content="https://denzyldick.github.io/siegu/social-card.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Siegu — a private, local-first photo library on your device" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Importer de Google Photos vers Siegu, en privé, hors ligne, sur votre appareil" />
+  <meta name="twitter:description" content="Guide étape par étape pour déplacer vos photos de Google Photos vers Siegu avec Google Takeout. Votre bibliothèque et l’IA qui l’organise restent sur votre appareil." />
+  <meta name="twitter:image" content="https://denzyldick.github.io/siegu/social-card.jpg" />
+
+  <!-- SEO -->
+  <link rel="canonical" href="https://denzyldick.github.io/siegu/fr/guide-google-photos.html" />
+  <link rel="alternate" hreflang="en" href="https://denzyldick.github.io/siegu/guide-google-photos.html" />
+  <link rel="alternate" hreflang="nl" href="https://denzyldick.github.io/siegu/nl/guide-google-photos.html" />
+  <link rel="alternate" hreflang="fr" href="https://denzyldick.github.io/siegu/fr/guide-google-photos.html" />
+  <link rel="alternate" hreflang="es" href="https://denzyldick.github.io/siegu/es/guide-google-photos.html" />
+  <link rel="alternate" hreflang="pap" href="https://denzyldick.github.io/siegu/pap/guide-google-photos.html" />
+  <link rel="alternate" hreflang="de" href="https://denzyldick.github.io/siegu/de/guide-google-photos.html" />
+  <link rel="alternate" hreflang="it" href="https://denzyldick.github.io/siegu/it/guide-google-photos.html" />
+  <link rel="alternate" hreflang="pt" href="https://denzyldick.github.io/siegu/pt/guide-google-photos.html" />
+  <link rel="alternate" hreflang="x-default" href="https://denzyldick.github.io/siegu/guide-google-photos.html" />
+  
+  <meta name="robots" content="index, follow" />
+  <meta name="author" content="Denzyl Dick" />
+  <meta name="keywords" content="google photos alternative, move photos from google photos, google takeout import, import google photos, private photo library, local-first photo app" />
+  <meta name="theme-color" content="#0b0b0b" />
+  <meta property="og:locale" content="fr_FR" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://denzyldick.github.io/siegu/fr/guide-google-photos.html",
+        "url": "https://denzyldick.github.io/siegu/fr/guide-google-photos.html",
+        "name": "Importer de Google Photos vers Siegu, en privé, hors ligne, sur votre appareil",
+        "description": "Guide étape par étape pour déplacer vos photos de Google Photos vers Siegu avec Google Takeout. Votre bibliothèque et l’IA qui l’organise restent sur votre appareil.",
+        "isPartOf": { "@id": "https://denzyldick.github.io/siegu/#website" },
+        "inLanguage": "fr",
+        "publisher": { "@id": "https://denzyldick.github.io/siegu/#organization" }
+      },
+      {
+        "@type": "HowTo",
+        "@id": "https://denzyldick.github.io/siegu/fr/guide-google-photos.html#howto",
+        "name": "Comment déplacer vos photos de Google Photos vers Siegu",
+        "description": "Une façon privée et hors ligne de quitter Google Photos : exportez avec Takeout, importez dans Siegu et traitez le tout sur votre propre appareil.",
+        "totalTime": "PT1H",
+        "estimatedCost": { "@type": "MonetaryAmount", "currency": "USD", "value": "0" },
+        "tool": [ { "@type": "HowToTool", "name": "Siegu (free, offline)" } ],
+        "step": [
+          { "@type": "HowToStep", "position": 1, "name": "Exporter depuis Google Photos", "text": "Allez sur takeout.google.com, désélectionnez tous les produits, puis choisissez Google Photos pour exporter votre bibliothèque." },
+          { "@type": "HowToStep", "position": 2, "name": "Télécharger et extraire vos archives", "text": "Google vous envoie des archives ZIP ou TGZ par e-mail. Téléchargez-les et extrayez-les dans un dossier local." },
+          { "@type": "HowToStep", "position": 3, "name": "Installer Siegu", "text": "Téléchargez Siegu pour Windows, macOS ou Linux. C’est gratuit et ça fonctionne entièrement hors ligne." },
+          { "@type": "HowToStep", "position": 4, "name": "Importer le dossier extrait", "text": "Dans Siegu, importez une bibliothèque existante et choisissez le dossier Google Takeout extrait (ou des dossiers individuels)." },
+          { "@type": "HowToStep", "position": 5, "name": "Laisser l’IA sur votre appareil faire le reste", "text": "Siegu déduplique, organise et indexe vos photos pour la recherche IA, le tout sur votre machine, rien n’est mis en ligne." }
+        ]
+      },
+      {
+    "@type": "Organization",
+    "@id": "https://denzyldick.github.io/siegu/#organization",
+    "name": "Siegu",
+    "url": "https://denzyldick.github.io/siegu/",
+    "logo": "https://denzyldick.github.io/siegu/logo.png",
+    "sameAs": ["https://github.com/denzyldick/siegu"]
+  }
+    ]
+  }
+  </script>
+
+  <link rel="icon" href="../favicon.png" />
+  <link rel="icon" href="../favicon-white.png" media="(prefers-color-scheme: dark)" />
+  <link rel="apple-touch-icon" href="../logo.png" />
+  <link rel="manifest" href="../manifest.webmanifest" />
+
+  <!-- Fonts: Outfit is self-hosted in css/styles.css (fonts/Outfit-*.woff2) —
+       no third-party font request on any page. -->
+
+  <link rel="stylesheet" href="../css/styles.css" />
+</head>
+<body>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <noscript>
+    <p style="background:#1f1f1f;color:#e8e8e8;text-align:center;padding:10px 16px;margin:0;font-size:14px">
+      Siegu needs JavaScript to show the download buttons and live demo. It's free, private, and works offline.
+    </p>
+  </noscript>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="../index.html#top" class="brand"><img src="../logo.png" alt="siegu" /><span>siegu</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="../index.html#features" data-i18n="nav.features">Features</a>
+        <a href="../pricing.html" data-i18n="nav.pricing">Pricing</a>
+        <a href="../faq.html" data-i18n="nav.faq">FAQ</a>
+        <a href="../docs.html" data-i18n="nav.docs">Docs</a>
+        <a href="../download.html" data-i18n="nav.download">Download</a>
+        <a href="https://siegu.onrender.com" data-i18n="nav.demo" target="_blank" rel="noopener" data-track="demo_clicked">Live demo</a>
+      </nav>
+      <div class="header-actions">
+        <button class="search-trigger" id="searchTrigger" type="button" aria-label="Search (Ctrl+K)" data-i18n-aria="search.trigger_label">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span class="search-shortcut">⌘K</span>
+        </button>
+        <button class="theme-btn" id="themeBtn" type="button" aria-label="Toggle theme">☾</button>
+        <div class="lang-switch">
+          <button class="lang-btn" id="langBtn" type="button">
+            <span id="langCode">EN</span>
+            <span>▾</span>
+          </button>
+          <div class="lang-menu" id="langMenu"></div>
+        </div>
+        <a class="btn btn-ink btn-sm" href="#" data-track="cta_get_started" data-i18n="nav.get_free">Get siegu free</a>
+        <button class="menu-btn" id="menuBtn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="navOverlay">☰</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="navOverlay" class="nav-overlay" aria-hidden="true">
+    <button class="nav-close" type="button" aria-label="Close menu">✕</button>
+    <nav class="nav" aria-label="Primary">
+        <a href="../index.html#features" data-i18n="nav.features">Features</a>
+        <a href="../pricing.html" data-i18n="nav.pricing">Pricing</a>
+        <a href="../faq.html" data-i18n="nav.faq">FAQ</a>
+        <a href="../docs.html" data-i18n="nav.docs">Docs</a>
+        <a href="../download.html" data-i18n="nav.download">Download</a>
+        <a href="https://siegu.onrender.com" data-i18n="nav.demo" target="_blank" rel="noopener" data-track="demo_clicked">Live demo</a>
+    </nav>
+  </div>
+
+  <main id="main">
+
+    <section class="page-hero">
+      <div class="container">
+        <p class="eyebrow">Guide</p>
+        <h1>Importer de Google Photos vers Siegu</h1>
+        <p class="sub">Une façon privée et hors ligne de quitter Google Photos. Exportez avec Google Takeout, importez dans Siegu, et laissez l’IA sur votre appareil organiser et indexer le tout sur votre propre machine. Rien n’est mis en ligne.</p>
+      </div>
+    </section>
+
+    <section class="section page-body">
+      <div class="container">
+        <div class="narrow">
+          <ol class="guide-steps">
+            <li>
+              <h3>1. Exportez votre bibliothèque</h3>
+              <p>Allez sur <a href="https://takeout.google.com" target="_blank" rel="noopener">takeout.google.com</a>, désélectionnez tous les produits, puis re-sélectionnez <strong>Google Photos</strong>. Choisissez une taille d’archive adaptée à votre connexion, puis exportez.</p>
+            </li>
+            <li>
+              <h3>2. Téléchargez et extrayez</h3>
+              <p>Google vous envoie une ou plusieurs archives (ZIP ou TGZ) par e-mail. Téléchargez-les toutes et extrayez-les dans un dossier sur la machine où Siegu est installé.</p>
+            </li>
+            <li>
+              <h3>3. Installez Siegu</h3>
+              <p>Téléchargez l’application gratuite Siegu pour Windows, macOS ou Linux. Elle fonctionne hors ligne et ne met jamais vos photos en ligne.</p>
+              <p><a class="btn btn-ink" href="../download.html" data-track="cta_get_started">Télécharger Siegu</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Essayer la démo en direct</a></p>
+            </li>
+            <li>
+              <h3>4. Importez le dossier extrait</h3>
+              <p>Dans Siegu, importez une bibliothèque existante et pointez vers le dossier Takeout extrait. Takeout conserve vos médias dans des dossiers comme <code>Photos from 2020</code> et un dossier <code>Albums</code>. Vous pouvez importer tout l’extrait ou des dossiers individuels.</p>
+            </li>
+            <li>
+              <h3>5. Laissez l’IA sur votre appareil faire le reste</h3>
+              <p>Siegu déduplique, organise et indexe vos photos pour la recherche IA, le tout sur votre appareil, même hors ligne. Une fois que tout est là et vérifié, vous pouvez supprimer les originaux du cloud dans Google Photos.</p>
+            </li>
+          </ol>
+          <div class="guide-note">
+            <p><strong>Importé depuis iCloud ?</strong> Le même flux d’import fonctionne : téléchargez votre bibliothèque iCloud, puis importez le dossier dans Siegu. Le traitement reste local et privé.</p>
+          </div>
+          <p class="sub" style="margin-top:24px">Gardez vos souvenirs et laissez le cloud derrière vous. Voyez comment le <a href="../docs.html#security-privacy">modèle de sécurité</a> de Siegu garde tout sur votre machine, ou lisez la <a href="compare.html">comparaison complète avec Google Photos</a>. Vous venez plutôt d’Apple Photos sur Mac ? <a href="guide-apple-photos.html">Lisez le guide d’import Apple Photos</a>.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="../index.html#top" class="brand"><img src="../logo.png" alt="siegu" /><span>siegu</span></a>
+          <p data-i18n="footer.tagline">A private, local-first photo library.</p>
+        </div>
+        <div class="footer-col">
+          <h5 data-i18n="footer.product">Product</h5>
+          <a href="../index.html#features" data-i18n="footer.product_links.features">Features</a>
+          <a href="../pricing.html" data-i18n="footer.product_links.pricing">Pricing</a>
+          <a href="../connect.html" data-i18n="footer.product_links.connect">Connect</a>
+          <a href="../changelog.html" data-i18n="footer.product_links.changelog">Changelog</a>
+          <a href="../roadmap.html" data-i18n="footer.product_links.roadmap">Roadmap</a>
+        </div>
+        <div class="footer-col">
+          <h5 data-i18n="footer.resources">Resources</h5>
+          <a href="https://github.com/denzyldick/siegu/tree/main/docs" target="_blank" rel="noopener" data-i18n="footer.resources_links.docs">Documentation</a>
+          <a href="../download.html" data-track="cta_get_started" data-i18n="footer.resources_links.download">Download</a>
+          <a href="compare.html" data-i18n="footer.resources_links.compare">vs Google Photos</a>
+          <a href="guide-google-photos.html" data-i18n="footer.resources_links.guide_google_photos">Import from Google Photos</a>
+          <a href="compare-immich.html" data-i18n="footer.resources_links.compare_immich">vs Immich</a>
+          <a href="guide-apple-photos.html" data-i18n="footer.resources_links.guide_apple_photos">Import from Apple Photos</a>
+          <a href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="footer.resources_links.demo">Live demo</a>
+          <a href="../video.html" data-track="video_viewed" data-i18n="footer.resources_links.video">Watch the trailer</a>
+        </div>
+        <div class="footer-col">
+          <h5 data-i18n="footer.company">Company</h5>
+          <a href="../about.html" data-i18n="footer.company_links.about">About</a>
+          <a href="https://github.com/denzyldick/siegu" target="_blank" rel="noopener" data-i18n="footer.company_links.github">GitHub</a>
+          <a href="https://github.com/denzyldick/siegu/discussions" target="_blank" rel="noopener">Discussions</a>
+          <a href="https://github.com/sponsors/denzyldick" target="_blank" rel="noopener">Sponsor</a>
+          <a href="blog.html" data-i18n="footer.company_links.blog">Blog</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span id="year"></span> siegu. <span data-i18n="footer.rights">All rights reserved.</span></span>
+        <span class="footer-legal">
+          <a href="#" data-cookie-prefs>Cookie preferences</a>
+          <a href="../privacy.html" data-i18n="footer.legal">Privacy & Terms</a>
+        </span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Download modal: pick your OS -->
+  <div class="dl-overlay" id="downloadModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Download Siegu">
+    <div class="dl-dialog">
+      <button class="dl-close" data-dl-close type="button" aria-label="Close">&times;</button>
+      <h3 data-i18n="download.title">Get Siegu free</h3>
+      <p class="dl-sub" data-i18n="download.desc">Free forever, private, and yours. Pick your platform to download the latest build.</p>
+      <div class="dl-grid" id="dlGrid"><!-- filled by main.js --></div>
+      <p class="dl-note" data-i18n="download.intel_note">Intel Macs are not supported — macOS requires Apple Silicon (M1 or later).</p>
+      <p class="dl-note" data-i18n="download.note">All downloads check in at zero cost — no account, no cloud.</p>
+      <div class="dl-pro-upsell">
+        <p><strong data-i18n="download.pro_title">Get more with Pro</strong> <span data-i18n="download.pro_text">Sync outside your Wi-Fi, share a person live, and unlock everything on every device. Pro is $7.99 a month, billed yearly.</span></p>
+        <button type="button" class="btn btn-ink" data-action="open-pro" data-track="download_pro_upsell" data-i18n="download.pro_cta">See Pro</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pro modal: explain + pay -->
+  <div class="dl-overlay" id="proModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Upgrade to Pro">
+    <div class="dl-dialog">
+      <button class="dl-close" data-pro-close type="button" aria-label="Close">&times;</button>
+      <h3 data-i18n="pro.title">Upgrade to Pro</h3>
+      <p class="dl-sub" data-i18n="pro.desc">Unlock everything. A flat monthly fee, on every device. Cancel anytime.</p>
+      <ul class="pro-benefits" id="proBenefits"><!-- filled by main.js --></ul>
+      <div class="pro-pay-row">
+        <span class="pro-price" id="proPrice">$9.99<span data-i18n="pro.per_month"> /month</span></span>
+        <a class="btn btn-ink btn-lg" id="proPayBtn" data-track="upgrade_clicked" target="_blank" rel="noopener" data-i18n="pro.pay">Pay with card</a>
+      </div>
+      <p class="dl-note" data-i18n="pro.note">Secure checkout by Stripe.</p>
+    </div>
+  </div>
+
+  <!-- Waitlist modal (Family plan) -->
+  <div class="waitlist-overlay" id="waitlistModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Join waitlist">
+    <div class="waitlist-dialog">
+      <button class="waitlist-close" id="waitlistClose" type="button" aria-label="Close">&times;</button>
+      <h3 data-i18n="waitlist.title">You're early — and that's a great thing.</h3>
+      <p data-i18n="waitlist.desc">Family sharing is launching soon. Drop your email and we'll let you know the moment it's ready — plus an early-bird discount.</p>
+      <form class="waitlist-modal-form" action="https://formspree.io/f/mrpgkbyj" method="POST">
+        <input type="email" name="email" placeholder="your@email.com" required aria-label="Email address" />
+        <input type="hidden" name="source" id="waitlistSource" value="family" />
+        <button type="submit" class="btn btn-ink btn-lg" data-track="waitlist_submit" data-i18n="waitlist.cta">Join waitlist</button>
+      </form>
+      <p class="waitlist-note" data-i18n="waitlist.note">No spam. Just a heads-up when it's ready.</p>
+    </div>
+  </div>
+
+  <!-- Command palette / quick search (Ctrl+K / ⌘K) -->
+  <div class="cmd-overlay" id="cmdPalette" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Quick search" data-i18n-aria="search.aria">
+    <div class="cmd-dialog">
+      <div class="cmd-input-wrap">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="text" id="cmdInput" autocomplete="off" spellcheck="false" placeholder="Search…" data-i18n-placeholder="search.placeholder" />
+        <kbd class="cmd-kbd">ESC</kbd>
+      </div>
+      <div class="cmd-groups" id="cmdGroups"><!-- filled by main.js --></div>
+      <div class="cmd-empty" id="cmdEmpty" data-i18n="search.no_results" hidden>No results</div>
+      <div class="cmd-footer">
+        <span><kbd>↑</kbd><kbd>↓</kbd> <span data-i18n="search.nav">to navigate</span></span>
+        <span><kbd>↵</kbd> <span data-i18n="search.select">to select</span></span>
+        <span><span data-i18n="search.theme">Theme</span>: <button id="cmdTheme" type="button"><span data-i18n="search.toggle">Toggle</span></button></span>
+      </div>
+    </div>
+  </div>
+
+  <script src="../js/main.js"></script>
+</body>
+</html>
