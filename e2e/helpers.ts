@@ -39,6 +39,60 @@ export async function rpc<T = unknown>(
   return (await res.json()) as RpcResponse<T>;
 }
 
+/** Parse the (usually JSON-stringified) `result` of an RPC call. */
+export function parseRpcResult<T>(res: RpcResponse<unknown>): T {
+  const raw = res.result;
+  return (typeof raw === 'string' ? JSON.parse(raw) : raw) as T;
+}
+
+/** A row returned by `list_files` (subset of fields the specs rely on). */
+export interface MediaRow {
+  id: string;
+  location: string;
+  caption?: string | null;
+  objects?: Record<string, number> | null;
+  aesthetics_score?: number | null;
+  indexed?: number;
+}
+
+/** Facets returned by `search_facets` (subset). */
+export interface SearchFacets {
+  tags?: { name: string; count: number }[];
+  people?: { id: string; name: string | null; count: number }[];
+  locations?: { name: string; count: number }[];
+  papers?: { name: string; count: number }[];
+  best_photos?: unknown[];
+  videos_worth_watching?: unknown[];
+  stats?: {
+    photos: number;
+    videos: number;
+    ocr_photos: number;
+    face_photos: number;
+    named_people: number;
+  };
+}
+
+/** Fetch a page of the library through the same `list_files` RPC the UI uses. */
+export async function listMedia(
+  page: Page,
+  payload: Record<string, unknown> = {},
+): Promise<MediaRow[]> {
+  const res = await rpc<MediaRow[]>(page, 'list_files', { limit: 100, ...payload });
+  return parseRpcResult<MediaRow[]>(res) ?? [];
+}
+
+/** Fetch search facets; `null` when the endpoint is unavailable. */
+export async function getFacets(page: Page): Promise<SearchFacets | null> {
+  const res = await rpc<SearchFacets>(page, 'search_facets');
+  if (!res.ok) return null;
+  return parseRpcResult<SearchFacets>(res);
+}
+
+/** True for video file paths (matches the host's video detection suffixes). */
+export function isVideoPath(path: string): boolean {
+  return /\.(mp4|mov|webm|mkv|avi|m4v|wmv|flv)$/i.test(path || '');
+}
+
 /** Count media tiles currently in the gallery DOM. */
 export async function countTiles(page: Page): Promise<number> {
   return page.locator('.media-card-container').count();

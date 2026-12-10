@@ -221,7 +221,10 @@ pub fn dispatch(ctx: &RpcContext, name: &str, payload: &Value) -> Result<Value, 
                 &db,
                 &payload.opt_str("query")?.unwrap_or_default(),
                 payload.opt_usize("offset")?.unwrap_or(0),
-                payload.opt_usize("limit")?.unwrap_or(1000).min(25),
+                // Cap the page size, but stay above the client's page size
+                // (MediaLibrary pages with limit 100). The old 25 cap made the
+                // client treat page 1 as the end of the library.
+                payload.opt_usize("limit")?.unwrap_or(1000).min(100),
                 payload.bool_or("favorites_only", false)?,
                 payload.bool_or("videos_only", false)?,
                 payload.string_vec("person_ids")?,

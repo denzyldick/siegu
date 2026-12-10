@@ -880,6 +880,22 @@ watch(
   },
 );
 
+// Load per-photo details (faces, OCR, transcript, model timings) whenever the
+// viewer opens or the displayed photo changes. These used to run only from the
+// index watcher, so opening the viewer on the very first photo never fetched
+// its OCR/timing data.
+watch(
+  () => [visible.value, currentPhoto.value?.id ?? ''] as const,
+  ([isVisible]) => {
+    if (!isVisible) return;
+    fetchFaces();
+    loadOcr();
+    loadTranscript();
+    loadModelTimings();
+  },
+  { immediate: true },
+);
+
 const currentPhotoName = computed(() => {
   const loc = currentPhoto.value?.location;
   if (!loc) return '';
@@ -1478,10 +1494,6 @@ watch(
       clearInterval(runTimer);
       runTimer = null;
     }
-    fetchFaces();
-    loadOcr();
-    loadTranscript();
-    loadModelTimings();
     scrollToActiveThumb();
     if (isVideo.value) {
       showInfo.value = false;
@@ -1518,7 +1530,6 @@ watch(
 
 watch(visible, (val) => {
   if (val) {
-    fetchFaces();
     scrollToActiveThumb();
     // Move focus into the dialog (v-dialog traps focus, but has no activator
     // to focus from since it is v-model controlled).

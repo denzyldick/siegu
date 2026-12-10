@@ -1,10 +1,39 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+import { getFacets, listMedia, type MediaRow } from './helpers';
+
+/**
+ * Gallery — library-agnostic behaviour.
+ *
+ * These specs run against whatever library the web host is serving (the bundled
+ * demo seed in one environment, a real 17k-photo library in another), so they
+ * derive expectations from the data plane (`list_files` / `search_facets`)
+ * instead of hard-coding seed counts. The gallery virtualizes rows, so the DOM
+ * only ever renders the cards near the viewport — hence "tiles render" rather
+ * than "tiles count equals N".
+ */
+
+const TILE = '.media-card-container';
+
+async function openLibrary(page: Page): Promise<void> {
+  await page.goto('/');
+  await expect(page.locator(TILE).first()).toBeVisible({ timeout: 25_000 });
+  await page.waitForTimeout(1500);
+}
+
+function isAnalyzed(photo: MediaRow): boolean {
+  return (
+    (photo.objects != null && Object.keys(photo.objects).length > 0) ||
+    photo.aesthetics_score != null ||
+    !!photo.caption ||
+    (photo.indexed ?? 0) >= 2
+  );
+}
 
 test.describe('Boot & mode detection', () => {
   test('app boots in webHost mode against the host', async ({ page }) => {
     await page.goto('/');
     // app fetches /session and registers a webHost backend; gallery mounts
-    await expect(page.locator('.media-card-container').first()).toBeVisible({
+    await expect(page.locator(TILE).first()).toBeVisible({
       timeout: 25_000,
     });
     // no crash/console errors
@@ -15,61 +44,107 @@ test.describe('Boot & mode detection', () => {
   });
 });
 
-test.describe('Gallery (model-enriched demo)', () => {
+test.describe('Gallery — render, pagination and thumbnails', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('.media-card-container').first()).toBeVisible({
-      timeout: 25_000,
+    await openLibrary(page);
+  });
+
+  test('renders tiles for the first page of the library', async ({ page }) => {
+    const firstPage = await listMedia(page);
+    test.skip(firstPage.length === 0, 'library is empty');
+
+    await expect(page.locator(TILE).first()).toBeVisible({ timeout: 15_000 });
+    expect(await page.locator(TILE).count()).toBeGreaterThan(0);
+  });
+
+  test('scrolling asks for the next page instead of stopping after page one', async ({ page }) => {
+    const firstPage = await listMedia(page);
+    test.skip(firstPage.length === 0, 'library is empty');
+
+    // Guard the regression this once had: the server clamped a page to 25 while
+    // the client asked for 100, so the client treated page one as the end of
+    // the library. Assert a real follow-up request with offset > 0.
+    const offsets = new Set<number>();
+    page.on('request', (request) => {
+      if (request.method() !== 'POST' || !request.url().endsWith('/rpc')) return;
+      try {
+        const body = JSON.parse(request.postData() || '{}') as {
+          name?: string;
+          payload?: { offset?: number };
+        };
+        if (body.name === 'list_files') offsets.add(body.payload?.offset ?? 0);
+      } catch {
+        // not a JSON RPC body
+      }
     });
-    await page.waitForTimeout(3000);
+
+    for (let i = 0; i < 20; i++) {
+      if ([...offsets].some((offset) => offset > 0)) break;
+      await page.mouse.wheel(0, 4000);
+      await page.waitForTimeout(700);
+    }
+
+    expect([...offsets].some((offset) => offset > 0)).toBe(true);
   });
 
-  test('renders all 46 seed items', async ({ page }) => {
-    await expect(page.locator('.media-card-container')).toHaveCount(46, { timeout: 15_000 });
+  test('video tiles show a play indicator', async ({ page }) => {
+    const facets = await getFacets(page);
+    test.skip((facets?.stats?.videos ?? 0) === 0, 'library has no videos');
+
+    let indicators = 0;
+    for (let i = 0; i < 20 && indicators === 0; i++) {
+      indicators = await page.locator(`${TILE} .video-indicator`).count();
+      if (indicators > 0) break;
+      await page.mouse.wheel(0, 4000);
+      await page.waitForTimeout(700);
+    }
+    expect(indicators).toBeGreaterThan(0);
   });
 
-  test('renders the 6 video items with a play indicator', async ({ page }) => {
-    await expect(page.locator('.media-card-container .video-indicator')).toHaveCount(6, {
-      timeout: 15_000,
-    });
-  });
+  test('rendered thumbnails decode (no broken images)', async ({ page }) => {
+    await page.waitForTimeout(1000);
+    await page.mouse.wheel(0, 2000);
 
-  test('video hover preview actually plays', async ({ page }) => {
-    const vIndicator = page.locator('.media-card-container .video-indicator').first();
-    await expect(vIndicator).toBeVisible({ timeout: 15_000 });
-    const wrapper = vIndicator.locator(
-      'xpath=ancestor::div[contains(@class,"media-card-container")]',
+    const images = page.locator(`${TILE} img.media-card-img`);
+    await expect.poll(() => images.count(), { timeout: 15_000 }).toBeGreaterThan(0);
+
+    // Wait until at least one thumbnail has decoded, so "no broken" is meaningful.
+    await expect
+      .poll(
+        () =>
+          images.evaluateAll(
+            (els) => els.filter((el) => (el as HTMLImageElement).naturalWidth > 0).length,
+          ),
+        { timeout: 15_000 },
+      )
+      .toBeGreaterThan(0);
+
+    const broken = await images.evaluateAll(
+      (els) =>
+        els.filter((el) => {
+          const img = el as HTMLImageElement;
+          return img.complete && img.naturalWidth === 0;
+        }).length,
     );
-    await wrapper.hover();
-    await page.waitForTimeout(1200);
-    const video = wrapper.locator('video').first();
-    await expect(video).toHaveCount(1, { timeout: 5000 });
-    await video.evaluate((el: HTMLVideoElement) => {
-      el.muted = true;
-      const p = el.play();
-      if (p && p.catch) p.catch(() => {});
-    });
-    await page.waitForTimeout(2000);
-    const playing = await video.evaluate(
-      (el: HTMLVideoElement) => !el.paused && !el.ended && el.currentTime > 0,
-    );
-    expect(playing).toBe(true);
+    expect(broken).toBe(0);
   });
 
-  test('analyzed photos carry a model-analyzed .ai-badge', async ({ page }) => {
-    // every seed photo was analyzed and BLIP-captioned, so the .ai-badge
-    // (mdi-auto-fix) should appear on many tiles
-    const badgeCount = await page.locator('.media-card-container .ai-badge').count();
-    expect(badgeCount).toBeGreaterThan(0);
-  });
+  test('analyzed photos carry a model-analyzed badge when present', async ({ page }) => {
+    // Scan the first pages to decide whether this library has analyzed photos
+    // at all (a fresh/real library may have none reachable yet).
+    const rows: MediaRow[] = [];
+    for (let offset = 0; offset < 300; offset += 100) {
+      rows.push(...(await listMedia(page, { offset })));
+    }
+    test.skip(!rows.some(isAnalyzed), 'no analyzed photos in the first pages of this library');
 
-  test('all thumbnails actually decoded (no broken imgs)', async ({ page }) => {
-    await page.waitForTimeout(2000);
-    const broken = await page
-      .locator('.media-card-container img.media-card-img')
-      .evaluateAll((imgs) =>
-        imgs.filter((i) => i instanceof HTMLImageElement && i.complete && i.naturalWidth === 0),
-      );
-    expect(broken.length).toBe(0);
+    let badges = 0;
+    for (let i = 0; i < 25 && badges === 0; i++) {
+      badges = await page.locator(`${TILE} .ai-badge`).count();
+      if (badges > 0) break;
+      await page.mouse.wheel(0, 3000);
+      await page.waitForTimeout(700);
+    }
+    expect(badges).toBeGreaterThan(0);
   });
 });

@@ -31,7 +31,7 @@ test.describe('Write-path (rw) — favorite toggle persists', () => {
 
     const token = await sessionToken(page);
     const all = (await listFiles(page, { limit: 1000 })) as Array<{ id: string; name?: string }>;
-    expect(all.length).toBe(46);
+    expect(all.length).toBeGreaterThan(0);
     const target = all[0]!;
 
     // read initial favorite state of the target
