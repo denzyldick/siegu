@@ -21,11 +21,21 @@ env:
   # too, so /MD Rust objects make the final link fail with the hard MSVC
   # error LNK2038 ("mismatch detected for 'RuntimeLibrary'").
   # `/IGNORE:4098` cannot help: it only silences the LNK4098 defaultlib
-  # warning, not the LNK2038 error. The old reasoning (match ort-sys's /MD
-  # ONNX Runtime) was wrong: ort-sys links the prebuilt runtime as a DLL via
-  # its import library, which carries no RuntimeLibrary metadata, so it
-  # cannot cause LNK2038 — Windows was green with Rust /MT and the same
-  # ort-sys 2.0.0-rc.13 before the CEF migration (run 173).
+  # warning, not the LNK2038 error.
+  #
+  # ONNX Runtime is the other half of the same trap, in the opposite
+  # direction: ort-sys with ORT_STRATEGY=download static-links the pyke
+  # prebuilt lib, whose objects are built with /MD. With Rust on /MT the
+  # link fails with LNK2038 against libort_sys (run 48578963812, `cargo
+  # test` in src-tauri). The fix is to link ONNX Runtime dynamically: the
+  # jobs below download the official 1.28.0 DLLs (the version ort-sys
+  # 2.0.0-rc.13 expects) and set ORT_LIB_PATH + ORT_PREFER_DYNAMIC_LINK=1,
+  # so ort-sys links the import library instead — it carries no
+  # RuntimeLibrary metadata, so /MT links cleanly. ort-sys's copy-dylibs
+  # then places the DLLs next to the built binaries, and
+  # tauri.windows.conf.json bundles them next to the installed exe.
+  # Do NOT reintroduce ORT_STRATEGY=download on Windows, and do NOT "fix"
+  # this by switching Rust to /MD: that re-breaks CEF/FFmpeg instead.
 
 jobs:
   # ── Tier 0 — fast gate ───────────────────────────────────────────────
@@ -69,8 +79,6 @@ jobs:
   rust-tests:
     needs: lint
     runs-on: windows-latest
-    env:
-      ORT_STRATEGY: download
 
     steps:
       - name: Force LF line endings
@@ -82,6 +90,22 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key-suffix: rust-tests
+
+      # ONNX Runtime: link dynamically, see the header comment. Downloads
+      # the official 1.28.0 Windows x64 DLLs and points ort-sys at them.
+      - name: Download ONNX Runtime 1.28.0 (dynamic link)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/microsoft/onnxruntime/releases/download/v1.28.0/onnxruntime-win-x64-1.28.0.zip'
+          $zip = Join-Path $env:RUNNER_TEMP 'ort-win.zip'
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $dir = Join-Path $env:RUNNER_TEMP 'ort-win'
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $lib = Join-Path $dir 'onnxruntime-win-x64-1.28.0\lib'
+          if (-not (Test-Path (Join-Path $lib 'onnxruntime.dll'))) { throw "onnxruntime.dll not found in $lib" }
+          "ORT_LIB_PATH=$lib" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "ORT_PREFER_DYNAMIC_LINK=1" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       # ffmpeg-sys-next's configure (features = ["build"]) needs the full MSVC
       # dev environment (cl.exe, link.exe, INCLUDE/LIB) or it fails with
@@ -160,8 +184,6 @@ jobs:
   tauri-build:
     needs: [lint, rust-tests]
     runs-on: windows-latest
-    env:
-      ORT_STRATEGY: download
 
     steps:
       - name: Force LF line endings
@@ -173,6 +195,21 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key-suffix: tauri-build
+
+      # ONNX Runtime: link dynamically, see the header comment.
+      - name: Download ONNX Runtime 1.28.0 (dynamic link)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/microsoft/onnxruntime/releases/download/v1.28.0/onnxruntime-win-x64-1.28.0.zip'
+          $zip = Join-Path $env:RUNNER_TEMP 'ort-win.zip'
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $dir = Join-Path $env:RUNNER_TEMP 'ort-win'
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $lib = Join-Path $dir 'onnxruntime-win-x64-1.28.0\lib'
+          if (-not (Test-Path (Join-Path $lib 'onnxruntime.dll'))) { throw "onnxruntime.dll not found in $lib" }
+          "ORT_LIB_PATH=$lib" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "ORT_PREFER_DYNAMIC_LINK=1" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Set up MSVC dev environment
         uses: ilammy/msvc-dev-cmd@v1
@@ -229,8 +266,6 @@ jobs:
   cli-build:
     needs: [lint, rust-tests]
     runs-on: windows-latest
-    env:
-      ORT_STRATEGY: download
 
     steps:
       - name: Force LF line endings
@@ -242,6 +277,21 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key-suffix: cli-build
+
+      # ONNX Runtime: link dynamically, see the header comment.
+      - name: Download ONNX Runtime 1.28.0 (dynamic link)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/microsoft/onnxruntime/releases/download/v1.28.0/onnxruntime-win-x64-1.28.0.zip'
+          $zip = Join-Path $env:RUNNER_TEMP 'ort-win.zip'
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $dir = Join-Path $env:RUNNER_TEMP 'ort-win'
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $lib = Join-Path $dir 'onnxruntime-win-x64-1.28.0\lib'
+          if (-not (Test-Path (Join-Path $lib 'onnxruntime.dll'))) { throw "onnxruntime.dll not found in $lib" }
+          "ORT_LIB_PATH=$lib" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "ORT_PREFER_DYNAMIC_LINK=1" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Set up MSVC dev environment
         uses: ilammy/msvc-dev-cmd@v1
@@ -294,7 +344,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: siegu-cli-windows
-          path: target/release/siegu-cli.exe
+          # The CLI links ONNX Runtime dynamically: the DLLs must travel
+          # with the exe or it fails to start on the E2E runners.
+          path: |
+            target/release/siegu-cli.exe
+            target/release/onnxruntime.dll
+            target/release/onnxruntime_providers_shared.dll
           if-no-files-found: error
           retention-days: 1
 
