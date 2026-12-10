@@ -7,7 +7,7 @@
   <meta name="description" content="Your photos, on your machine, with AI that never phones home. Siegu is a private, local-first photo library with on-device search, syncing and sharing. Nothing is uploaded." />
   <script>
     // Apply the saved theme before first paint to avoid a flash of the wrong
-    // palette. Mirrors applyTheme() in js/main.js?v=mxhmnc6f (light | dark | system).
+    // palette. Mirrors applyTheme() in js/main.js?v=mxhvtqux (light | dark | system).
     (function () {
       try {
         var v = localStorage.getItem('siegu_theme');
@@ -265,17 +265,17 @@
   <link rel="manifest" href="manifest.webmanifest" />
 
 
-  <!-- Fonts: Outfit is self-hosted in css/styles.css?v=mxhmnc6f (fonts/Outfit-*.woff2) —
+  <!-- Fonts: Outfit is self-hosted in css/styles.css?v=mxhvtqux (fonts/Outfit-*.woff2) —
        no third-party font request on any page. -->
 
-  <link rel="stylesheet" href="css/styles.css?v=mxhmnc6f" />
+  <link rel="stylesheet" href="css/styles.css?v=mxhvtqux" />
 
   <!--
     MARKETING / TRACKER HOOK
     Drop vendor scripts (Plausible, Fathom, GA, Meta Pixel, Hotjar, …) here.
     Each snippet can live in its own file under /trackers/*.js and be included
     with a <script src> tag, or added inline below. They load only after the
-    cookie-consent banner has been accepted (see js/main.js?v=mxhmnc6f `trackersOn`).
+    cookie-consent banner has been accepted (see js/main.js?v=mxhvtqux `trackersOn`).
   -->
 </head>
 <body>
@@ -372,7 +372,7 @@
       </div>
       <div class="container">
         <div class="pricing-grid" id="pricingGrid">
-          <!-- Plan cards injected by js/main.js?v=mxhmnc6f -->
+          <!-- Plan cards injected by js/main.js?v=mxhvtqux -->
         <div class="plan ">
           
           <p class="plan-name">Free</p>
@@ -727,6 +727,8 @@
           <a href="download.html" data-track="cta_get_started" data-i18n="footer.resources_links.download">Download</a>
           <a href="compare.html" data-i18n="footer.resources_links.compare">vs Google Photos</a>
           <a href="guide-google-photos.html">Import from Google Photos</a>
+          <a href="compare-immich.html" data-i18n="footer.resources_links.compare_immich">vs Immich</a>
+          <a href="guide-apple-photos.html" data-i18n="footer.resources_links.guide_apple_photos">Import from Apple Photos</a>
           <a href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="footer.resources_links.demo">Live demo</a>
         </div>
         <div class="footer-col">
@@ -812,6 +814,6 @@
     </div>
   </div>
 
-  <script src="js/main.js?v=mxhmnc6f"></script>
+  <script src="js/main.js?v=mxhvtqux"></script>
 </body>
 </html>
