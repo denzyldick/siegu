@@ -219,7 +219,9 @@
       "demo": "Demo en vivo",
       "video": "Watch the trailer",
       "compare_immich": "vs Immich",
-      "guide_apple_photos": "Importar desde Apple Photos"
+      "guide_apple_photos": "Importar desde Apple Photos",
+      "compare": "vs Google Photos",
+      "guide_google_photos": "Importar desde Google Photos"
     },
     "company": "Empresa",
     "company_links": {
