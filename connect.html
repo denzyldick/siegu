@@ -25,6 +25,7 @@
   <meta property="og:image" content="https://denzyldick.github.io/siegu/social-card.jpg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Siegu — a private, local-first photo library on your device" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Siegu Connect — Pro & Family — private sync and sharing" />
   <meta name="twitter:description" content="Buy Siegu Pro or join the Family plan. Siegu Connect syncs your library between devices over the internet and shares collections with anyone — end-to-end encrypted, relay never sees your files." />
@@ -32,6 +33,16 @@
 
   <!-- SEO -->
   <link rel="canonical" href="https://denzyldick.github.io/siegu/connect.html" />
+  <!-- One URL serves all locales (JS i18n); hreflang still signals the languages. -->
+  <link rel="alternate" hreflang="en" href="https://denzyldick.github.io/siegu/connect.html" />
+  <link rel="alternate" hreflang="nl" href="https://denzyldick.github.io/siegu/connect.html" />
+  <link rel="alternate" hreflang="fr" href="https://denzyldick.github.io/siegu/connect.html" />
+  <link rel="alternate" hreflang="es" href="https://denzyldick.github.io/siegu/connect.html" />
+  <link rel="alternate" hreflang="pap" href="https://denzyldick.github.io/siegu/connect.html" />
+  <link rel="alternate" hreflang="de" href="https://denzyldick.github.io/siegu/connect.html" />
+  <link rel="alternate" hreflang="it" href="https://denzyldick.github.io/siegu/connect.html" />
+  <link rel="alternate" hreflang="pt" href="https://denzyldick.github.io/siegu/connect.html" />
+  <link rel="alternate" hreflang="x-default" href="https://denzyldick.github.io/siegu/connect.html" />
   
   <meta name="robots" content="index, follow" />
   <meta name="author" content="Denzyl Dick" />
@@ -70,9 +81,8 @@
   <link rel="apple-touch-icon" href="logo.png" />
   <link rel="manifest" href="manifest.webmanifest" />
 
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <!-- Fonts: Outfit is self-hosted in css/styles.css (fonts/Outfit-*.woff2) —
+       no third-party font request on any page. -->
 
   <link rel="stylesheet" href="css/styles.css" />
 </head>
@@ -160,6 +170,7 @@
           <div class="plan-price"><span class="cur">$</span>0</div>
           <p class="period">forever</p>
           
+          
           <p class="tagline">The full app on your device.</p>
           <ul><li><span class="check">&#10003;</span><span>Unlimited local photos</span></li><li><span class="check">&#10003;</span><span>On-device AI search</span></li><li><span class="check">&#10003;</span><span>Automatic organization</span></li><li><span class="check">&#10003;</span><span>Local sharing on your network</span></li><li><span class="check">&#10003;</span><span>Self-hosted remote access (DIY)</span></li><li><span class="check">&#10003;</span><span>Runs 100% on-device</span></li><li><span class="check">&#10003;</span><span>No uploads</span></li></ul>
           <a class="btn btn-ink" href="#" data-action="open-download" target="_blank" rel="noopener" data-track="pricing_free">Get started</a>
@@ -170,10 +181,11 @@
           <p class="plan-name">Family</p>
           <div class="plan-price"><span class="cur">$</span>23.99</div>
           <p class="period">per month</p>
+          <p class="coming-soon-badge">Coming soon — join waitlist</p>
           
           <p class="tagline">Share one library together.</p>
           <ul><li><span class="check">&#10003;</span><span>Everything in Pro</span></li><li><span class="check">&#10003;</span><span>Up to 6 members</span></li><li><span class="check">&#10003;</span><span>Invitational management</span></li><li><span class="check">&#10003;</span><span>Share securely, anywhere</span></li><li><span class="check">&#10003;</span><span>Always in sync</span></li></ul>
-          <a class="btn btn-ghost" href="#" data-action="open-waitlist" target="_blank" rel="noopener" data-track="pricing_waitlist">Choose Family</a>
+          <a class="btn btn-ghost" href="#" data-action="open-waitlist" target="_blank" rel="noopener" data-track="pricing_waitlist">Join waitlist</a>
         </div>
 
         <div class="plan featured">
@@ -181,6 +193,7 @@
           <p class="plan-name">Pro</p>
           <div class="plan-price"><span class="cur">$</span>7.99</div>
           <p class="period">per month</p>
+          
           <p class="yearly-badge">billed yearly</p>
           <p class="tagline">Everywhere, on any network.</p>
           <ul><li><span class="check">&#10003;</span><span>Everything in Free</span></li><li><span class="check">&#10003;</span><span>Sync &amp; share over the internet — even on mobile data</span></li><li><span class="check">&#10003;</span><span>Hosted relay, so you never touch router or NAT settings</span></li><li><span class="check">&#10003;</span><span>Early access to new features</span></li><li><span class="check">&#10003;</span><span>Priority support</span></li></ul>
@@ -258,22 +271,23 @@
   </footer>
 
   <!-- Download modal: pick your OS -->
-  <div class="dl-overlay" id="downloadModal" aria-hidden="true" role="dialog" aria-label="Download Siegu">
+  <div class="dl-overlay" id="downloadModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Download Siegu">
     <div class="dl-dialog">
       <button class="dl-close" data-dl-close type="button" aria-label="Close">&times;</button>
       <h3 data-i18n="download.title">Get Siegu free</h3>
       <p class="dl-sub" data-i18n="download.desc">Free forever, private, and yours. Pick your platform to download the latest build.</p>
       <div class="dl-grid" id="dlGrid"><!-- filled by main.js --></div>
+      <p class="dl-note" data-i18n="download.intel_note">Intel Macs are not supported — macOS requires Apple Silicon (M1 or later).</p>
       <p class="dl-note" data-i18n="download.note">All downloads check in at zero cost — no account, no cloud.</p>
     </div>
   </div>
 
   <!-- Pro modal: explain + pay -->
-  <div class="dl-overlay" id="proModal" aria-hidden="true" role="dialog" aria-label="Upgrade to Pro">
+  <div class="dl-overlay" id="proModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Upgrade to Pro">
     <div class="dl-dialog">
       <button class="dl-close" data-pro-close type="button" aria-label="Close">&times;</button>
       <h3 data-i18n="pro.title">Upgrade to Pro</h3>
-      <p class="dl-sub" data-i18n="pro.desc">Unlock everything. One price, every device, no subscriptions quirks.</p>
+      <p class="dl-sub" data-i18n="pro.desc">Unlock everything. A flat monthly fee, on every device. Cancel anytime.</p>
       <ul class="pro-benefits" id="proBenefits"><!-- filled by main.js --></ul>
       <div class="pro-pay-row">
         <span class="pro-price" id="proPrice">$9.99<span data-i18n="pro.per_month"> /month</span></span>
@@ -284,7 +298,7 @@
   </div>
 
   <!-- Waitlist modal (Family plan) -->
-  <div class="waitlist-overlay" id="waitlistModal" aria-hidden="true" role="dialog" aria-label="Join waitlist">
+  <div class="waitlist-overlay" id="waitlistModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Join waitlist">
     <div class="waitlist-dialog">
       <button class="waitlist-close" id="waitlistClose" type="button" aria-label="Close">&times;</button>
       <h3 data-i18n="waitlist.title">You're early — and that's a great thing.</h3>

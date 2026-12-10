@@ -127,7 +127,7 @@
     },
     "pro": {
       "name": "Pro",
-      "price": "$5",
+      "price": "$9.99",
       "period": "pa luna",
       "tagline": "Na tur kaminda, riba kualkier red.",
       "highlight": "Mas popular",
@@ -144,7 +144,7 @@
     "note": "Precio na USD. Kanselá kuantu ke. Sin kosto extra pa mas foto.",
     "team": {
       "name": "Familia",
-      "price": "$9",
+      "price": "$29.99",
       "period": "pa luna",
       "tagline": "Kompartí unu biblioteka huntu.",
       "features": [
@@ -154,7 +154,8 @@
         "Parti seguro, na tur lugá",
         "Sempre sinkronisá"
       ],
-      "cta": "Skuèchi Familia"
+      "cta": "Subí na lista di espera",
+      "coming_soon": "Pronto ta bin — subí na lista di espera"
     }
   },
   "faq": {
@@ -183,7 +184,7 @@
       },
       {
         "q": "Kua plataforma ta soportá?",
-        "a": "Siegu ta kore riba Windows, macOS i Linux, ku un eksperensia web kompleto pa huespednan."
+        "a": "Siegu ta kore riba Windows, macOS (Apple Silicon), Linux i Android. iOS ta bin pronto; Intel Mac no ta soportá. Huespednan ta haña e eksperensia web kompleto."
       },
       {
         "q": "Por importá for di Google Fotos òf iCloud?",
@@ -247,22 +248,24 @@
   "download": {
     "title": "Deskarga Siegu gratis",
     "desc": "Gratis pa semper, privá i di bo. Skohe bo platform pa deskarga e vershon mas nobo.",
-    "note": "Tur deskarga ta gratis — sin cuenta, sin cloud."
+    "note": "Tur deskarga ta gratis — sin cuenta, sin cloud.",
+    "intel_note": "Intel Mac no ta soportá — macOS ta rekerí Apple Silicon (M1 òf mas nobo)."
   },
   "pro": {
     "title": "Upgrade pa Pro",
-    "desc": "Desblokea tur kos. Un preis, riba tur aparato, sin sospresa.",
+    "desc": "Desblokea tur kos. Un tarifa mensual fiho, riba tur aparato. Kanselá ora bo ke.",
     "per_month": " /luna",
     "per_year": " /aña",
     "pay": "Paga ku tarheta",
-    "note": "Checkout segur dor di Stripe. Kanselá ora bo ke."
+    "note": "Checkout segur dor di Stripe. Kanselá ora bo ke.",
+    "per_month_yearly": " /luna, fakturá anualmente"
   },
   "connect": {
     "title": "Siegu Connect",
     "subtitle": "Private sync and sharing for you and your family"
   },
   "pricing.anchor_title": "Google Photos charges by the gigabyte, and it sees whatever you upload.",
-  "pricing.anchor_body": "Siegu is a flat fee for a private, infinite library that lives on your device. Pay once — upgrades included. Your memories aren't training data.",
+  "pricing.anchor_body": "Siegu ta un tarifa mensual fiho pa un biblioteka privá i infinito ku ta biba riba bo aparato. Un suskripshon — kanselá ora bo ke, ku aktualisashon inkluí mientras bo ta suskribí. Bo rekuerdonan no ta data di treinen.",
   "pricing.anchor_cta": "See the comparison",
   "pricing.sticky": "Save 20% with the annual plan."
 }

@@ -127,7 +127,7 @@
     },
     "pro": {
       "name": "Pro",
-      "price": "$5",
+      "price": "$9.99",
       "period": "por mes",
       "tagline": "En todas partes, en cualquier red.",
       "highlight": "Más popular",
@@ -144,7 +144,7 @@
     "note": "Precios en USD. Cancela cuando quieras. Sin cargos extra por más fotos.",
     "team": {
       "name": "Familia",
-      "price": "$9",
+      "price": "$29.99",
       "period": "por mes",
       "tagline": "Comparte una biblioteca juntos.",
       "features": [
@@ -154,7 +154,8 @@
         "Comparte con seguridad, en cualquier lugar",
         "Siempre sincronizada"
       ],
-      "cta": "Elegir Familia"
+      "cta": "Unirse a la lista",
+      "coming_soon": "Próximamente — únete a la lista de espera"
     }
   },
   "faq": {
@@ -183,7 +184,7 @@
       },
       {
         "q": "¿Qué plataformas son compatibles?",
-        "a": "Siegu funciona en Windows, macOS y Linux, con una experiencia web completa para los invitados."
+        "a": "Siegu funciona en Windows, macOS (Apple Silicon), Linux y Android. iOS llegará pronto; los Mac con Intel no son compatibles. Los invitados disfrutan de la experiencia web completa."
       },
       {
         "q": "¿Puedo importar desde Google Fotos o iCloud?",
@@ -247,22 +248,24 @@
   "download": {
     "title": "Descarga Siegu gratis",
     "desc": "Gratis para siempre, privado y tuyo. Elige tu plataforma para descargar la última versión.",
-    "note": "Todas las descargas son gratis — sin cuenta, sin nube."
+    "note": "Todas las descargas son gratis — sin cuenta, sin nube.",
+    "intel_note": "Los Mac con Intel no son compatibles — macOS requiere Apple Silicon (M1 o posterior)."
   },
   "pro": {
     "title": "Actualiza a Pro",
-    "desc": "Desbloquéalo todo. Un precio, en todos los dispositivos, sin sorpresas.",
+    "desc": "Desbloquéalo todo. Una tarifa mensual fija, en todos los dispositivos. Cancela cuando quieras.",
     "per_month": " /mes",
     "per_year": " /año",
     "pay": "Pagar con tarjeta",
-    "note": "Pago seguro con Stripe. Cancela cuando quieras."
+    "note": "Pago seguro con Stripe. Cancela cuando quieras.",
+    "per_month_yearly": " /mes, facturado anualmente"
   },
   "connect": {
     "title": "Siegu Connect",
     "subtitle": "Private sync and sharing for you and your family"
   },
   "pricing.anchor_title": "Google Photos charges by the gigabyte, and it sees whatever you upload.",
-  "pricing.anchor_body": "Siegu is a flat fee for a private, infinite library that lives on your device. Pay once — upgrades included. Your memories aren't training data.",
+  "pricing.anchor_body": "Siegu es una tarifa mensual fija para una biblioteca privada e infinita que vive en tu dispositivo. Una suscripción — cancela cuando quieras, con mejoras incluidas mientras estés suscrito. Tus recuerdos no son datos de entrenamiento.",
   "pricing.anchor_cta": "See the comparison",
   "pricing.sticky": "Save 20% with the annual plan."
 }
