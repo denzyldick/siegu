@@ -274,7 +274,7 @@
               {{ kindLabel(currentSectionItem.kind) }}
               <span class="mx-1">·</span>
             </template>
-            {{ $t('albums.items_count', { count: items.length }) }}
+            {{ $t('albums.items_count', { count: currentSectionItem?.count ?? items.length }) }}
             <template v-if="isTrip && tripDateRange">
               <span class="mx-1">·</span>
               {{ tripDateRange }}
