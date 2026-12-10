@@ -294,7 +294,9 @@
     "remove_device_title": "Remove Device?",
     "remove_device_confirm": "Are you sure you want to remove {name}? This will stop all synchronization with this device.",
     "more_info": "more information",
-    "storage_over_quota": "Over quota"
+    "storage_over_quota": "Over quota",
+    "sync_wifi_only": "Syncs on Wi-Fi only",
+    "sync_anywhere_cta": "Get Pro to sync anywhere"
   },
   "sync": {
     "status_label": "Status",
@@ -391,7 +393,8 @@
     "status_connecting_webrtc": "Establishing secure connection...",
     "status_connection_failed": "Connection failed",
     "status_awaiting_connection": "Waiting for the other device...",
-    "web_enter_host_hint": "LAN discovery is available in the desktop app. Open Siegu on your other device in Share mode, or use its Share link to connect."
+    "web_enter_host_hint": "LAN discovery is available in the desktop app. Open Siegu on your other device in Share mode, or use its Share link to connect.",
+    "sync_waiting": "Waiting for the other device. They sync when you're on the same Wi-Fi, or anywhere with Pro."
   },
   "media_viewer": {
     "metadata": "Metadata",
@@ -843,7 +846,8 @@
     "ready_desc": "Siegu is ready to start indexing your photos. You can adjust settings anytime.",
     "finish_setup": "Finish Setup & Sync",
     "start_scan": "Start Scanning",
-    "scan_desc": "Siegu will scan your folders and start indexing. This may take a while depending on your library size."
+    "scan_desc": "Siegu will scan your folders and start indexing. This may take a while depending on your library size.",
+    "sync_pro_note": "Sync is free on your Wi-Fi. Pro syncs your library everywhere, even on mobile data."
   },
   "models": {
     "clip": {
@@ -938,7 +942,8 @@
     "recently_analyzed": "Just analyzed",
     "loading_models": "Preparing AI models...",
     "scan_button": "Scan",
-    "view_progress": "View progress"
+    "view_progress": "View progress",
+    "pro_backup_note": "Your photos live only on this device right now. Pro keeps a live copy on your other devices."
   },
   "settings_tour": {
     "intro_title": "Settings overview",

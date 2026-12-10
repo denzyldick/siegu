@@ -1,15 +1,26 @@
 <script setup lang="ts">
-import { computed, ref, nextTick, watch } from 'vue';
+import { computed, ref, nextTick, watch, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { useScanStore } from '@/stores/scan';
 import { useUiStore } from '@/stores/ui';
+import { useSettingsStore } from '@/stores/settings';
+import ProUpsell from './shared/ProUpsell.vue';
 import { normalizeIndexingCount, formatEta } from '@/composables/useMediaUtils';
 import type { ModelState } from '@/types/scan';
 
 const { t } = useI18n();
 const scanStore = useScanStore();
 const uiStore = useUiStore();
+const settingsStore = useSettingsStore();
+
+onMounted(() => {
+  // isPro reads the config tier, which the settings store only loads when
+  // Settings is opened. Load it here too so a Pro user who never visited
+  // Settings this session doesn't get upsold their own feature (same reason
+  // as in ConnectView). Failures leave isPro false (upsell shows).
+  void settingsStore.loadProConfig();
+});
 
 const logContainer = ref<HTMLElement | null>(null);
 
@@ -424,6 +435,15 @@ function handlePauseResume(): void {
           <p class="text-body-1 text-medium-emphasis mb-8">
             {{ t('scan.complete_desc') }}
           </p>
+          <!-- The import just landed: this is the backup moment. The photos
+               live on this device only until a second copy exists somewhere,
+               so name that plainly and offer Pro as the live copy. -->
+          <div v-if="!settingsStore.isPro" class="mb-6" data-test="scan-complete-upsell">
+            <p class="text-body-2 text-medium-emphasis mb-3">
+              {{ t('scan.pro_backup_note') }}
+            </p>
+            <ProUpsell compact />
+          </div>
           <v-btn variant="flat" color="primary" height="52" class="px-8" @click="handleViewLibrary">
             <v-icon start>mdi-library</v-icon>
             {{ t('scan.view_library') }}

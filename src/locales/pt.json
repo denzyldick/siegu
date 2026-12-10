@@ -68,7 +68,8 @@
     "sync_complete": "Sync complete",
     "your_library_title": "Escolha a pasta da sua biblioteca",
     "your_library_desc": "Escolha a pasta com suas próprias fotos para que possam ser copiadas para o dispositivo vinculado.",
-    "choose_folder": "Escolher pasta"
+    "choose_folder": "Escolher pasta",
+    "sync_pro_note": "Sincronizar é grátis no teu Wi-Fi. Com o Pro, a tua biblioteca sincroniza em todo o lado, mesmo com dados móveis."
   },
   "search": {
     "placeholder": "Pesquisar memórias...",
@@ -332,7 +333,9 @@
     "status_connected": "Conectado",
     "status_offline": "Offline",
     "status_idle": "Inativo",
-    "storage_over_quota": "Quota excedida"
+    "storage_over_quota": "Quota excedida",
+    "sync_wifi_only": "Só sincroniza por Wi-Fi",
+    "sync_anywhere_cta": "Obter Pro para sincronizar em qualquer lugar"
   },
   "settings": {
     "title": "Configurações",
@@ -671,7 +674,8 @@
     "status_connecting_webrtc": "A estabelecer ligação segura...",
     "status_connection_failed": "Falha na ligação",
     "status_awaiting_connection": "A aguardar o outro dispositivo...",
-    "web_enter_host_hint": "A descoberta de LAN está disponível no app de desktop. Abra o Siegu no outro dispositivo no modo Compartilhar ou use o link para se conectar."
+    "web_enter_host_hint": "A descoberta de LAN está disponível no app de desktop. Abra o Siegu no outro dispositivo no modo Compartilhar ou use o link para se conectar.",
+    "sync_waiting": "À espera do outro dispositivo. Sincronizam quando estiveres na mesma rede Wi-Fi, ou em qualquer lugar com o Pro."
   },
   "media_viewer": {
     "metadata": "Metadados",
@@ -938,7 +942,8 @@
     "recently_analyzed": "Analisadas agora",
     "loading_models": "Preparando modelos de IA ...",
     "scan_button": "Escanear",
-    "view_progress": "Ver progresso"
+    "view_progress": "Ver progresso",
+    "pro_backup_note": "As tuas fotos, por agora, só estão neste dispositivo. Com o Pro, há sempre uma cópia atualizada nos teus outros dispositivos."
   },
   "settings_tour": {
     "intro_title": "Visão geral das configurações",

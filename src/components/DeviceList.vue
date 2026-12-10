@@ -173,6 +173,27 @@
                 {{ $t('devices.storage_over_quota') }}
               </div>
             </div>
+
+            <!-- Free users only see LAN sync here: name the limit and the fix. -->
+            <div
+              v-if="!device.host && !settingsStore.isPro"
+              class="d-flex align-center flex-wrap ga-1 mt-1"
+              data-test="device-sync-upsell"
+            >
+              <v-icon size="14" color="rgba(var(--v-theme-on-surface), 0.6)" class="mr-1"
+                >mdi-wifi</v-icon
+              >
+              <span class="text-caption text-medium-emphasis">{{
+                $t('devices.sync_wifi_only')
+              }}</span>
+              <a
+                :href="APP_PRO_URL"
+                target="_blank"
+                rel="noopener"
+                class="text-caption font-weight-bold text-primary"
+                >{{ $t('devices.sync_anywhere_cta') }}</a
+              >
+            </div>
           </v-card-text>
 
           <v-card-actions class="px-4 pb-4 pt-0">
@@ -408,6 +429,8 @@ import type { UnlistenFn } from '@tauri-apps/api/event';
 import ConnectView from './ConnectView.vue';
 import PageLoading from './shared/PageLoading.vue';
 import { useSyncStore } from '@/stores/sync';
+import { useSettingsStore } from '@/stores/settings';
+import { APP_PRO_URL } from '@/services/appConfig';
 
 import {
   listDevices,
@@ -449,6 +472,7 @@ const renaming = ref(false);
 const reconnecting = ref(false);
 
 const syncStore = useSyncStore();
+const settingsStore = useSettingsStore();
 const { t } = useI18n();
 const connection = computed(() => syncStore.connection);
 
@@ -571,6 +595,11 @@ async function confirmDelete() {
 }
 
 onMounted(async () => {
+  // isPro reads the config tier, which the settings store only loads when
+  // Settings is opened. Load it here too so a Pro user who never visited
+  // Settings this session doesn't get upsold their own feature (same reason
+  // as in ConnectView). Failures leave isPro false (upsell shows).
+  void settingsStore.loadProConfig();
   await loadDevices();
 
   unlistenRefresh = await listen('refresh-devices', () => {

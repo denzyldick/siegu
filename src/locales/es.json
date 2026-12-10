@@ -68,7 +68,8 @@
     "sync_complete": "Sync complete",
     "your_library_title": "Elige la carpeta de tu biblioteca",
     "your_library_desc": "Elige la carpeta con tus propias fotos para que puedan respaldarse en el dispositivo vinculado.",
-    "choose_folder": "Elegir carpeta"
+    "choose_folder": "Elegir carpeta",
+    "sync_pro_note": "Sincronizar es gratis en tu wifi. Con Pro, tu biblioteca se sincroniza en todas partes, incluso con datos móviles."
   },
   "search": {
     "placeholder": "Buscar recuerdos...",
@@ -332,7 +333,9 @@
     "status_connected": "Conectado",
     "status_offline": "Sin conexión",
     "status_idle": "Inactivo",
-    "storage_over_quota": "Cuota superada"
+    "storage_over_quota": "Cuota superada",
+    "sync_wifi_only": "Solo se sincroniza por wifi",
+    "sync_anywhere_cta": "Obtener Pro para sincronizar en cualquier lugar"
   },
   "settings": {
     "title": "Ajustes",
@@ -671,7 +674,8 @@
     "status_connecting_webrtc": "Estableciendo conexión segura...",
     "status_connection_failed": "Error de conexión",
     "status_awaiting_connection": "Esperando al otro dispositivo...",
-    "web_enter_host_hint": "La detección LAN está disponible en la app de escritorio. Abre Siegu en tu otro dispositivo en modo Compartir o usa su enlace para conectar."
+    "web_enter_host_hint": "La detección LAN está disponible en la app de escritorio. Abre Siegu en tu otro dispositivo en modo Compartir o usa su enlace para conectar.",
+    "sync_waiting": "Esperando al otro dispositivo. Se sincronizan cuando estás en la misma wifi, o en cualquier lugar con Pro."
   },
   "media_viewer": {
     "metadata": "Metadatos",
@@ -938,7 +942,8 @@
     "recently_analyzed": "Analizadas ahora",
     "loading_models": "Preparando modelos de IA ...",
     "scan_button": "Escanear",
-    "view_progress": "Ver progreso"
+    "view_progress": "Ver progreso",
+    "pro_backup_note": "Tus fotos solo están en este dispositivo por ahora. Con Pro, siempre hay una copia actualizada en tus otros dispositivos."
   },
   "settings_tour": {
     "intro_title": "Resumen de los ajustes",

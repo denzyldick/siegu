@@ -68,7 +68,8 @@
     "sync_complete": "Sync complete",
     "your_library_title": "Choisissez votre dossier de bibliothèque",
     "your_library_desc": "Choisissez le dossier contenant vos propres photos pour qu'elles puissent être sauvegardées sur l'appareil lié.",
-    "choose_folder": "Choisir un dossier"
+    "choose_folder": "Choisir un dossier",
+    "sync_pro_note": "La synchro est gratuite sur ton Wi-Fi. Avec Pro, ta bibliothèque se synchronise partout, même en données mobiles."
   },
   "search": {
     "placeholder": "Rechercher des souvenirs...",
@@ -332,7 +333,9 @@
     "status_connected": "Connecté",
     "status_offline": "Hors ligne",
     "status_idle": "Inactif",
-    "storage_over_quota": "Quota dépassé"
+    "storage_over_quota": "Quota dépassé",
+    "sync_wifi_only": "Synchro en Wi-Fi uniquement",
+    "sync_anywhere_cta": "Obtenir Pro pour synchroniser partout"
   },
   "settings": {
     "title": "Paramètres",
@@ -671,7 +674,8 @@
     "status_connecting_webrtc": "Établissement d'une connexion sécurisée...",
     "status_connection_failed": "Échec de la connexion",
     "status_awaiting_connection": "En attente de l'autre appareil...",
-    "web_enter_host_hint": "La découverte LAN est disponible dans l'application de bureau. Ouvrez Siegu sur votre autre appareil en mode Partager, ou utilisez son lien pour vous connecter."
+    "web_enter_host_hint": "La découverte LAN est disponible dans l'application de bureau. Ouvrez Siegu sur votre autre appareil en mode Partager, ou utilisez son lien pour vous connecter.",
+    "sync_waiting": "En attente de l'autre appareil. La synchro se fait quand vous êtes sur le même Wi-Fi, ou partout avec Pro."
   },
   "media_viewer": {
     "metadata": "Métadonnées",
@@ -938,7 +942,8 @@
     "recently_analyzed": "Analysées à l'instant",
     "loading_models": "Préparation des modèles IA ...",
     "scan_button": "Scanner",
-    "view_progress": "Voir la progression"
+    "view_progress": "Voir la progression",
+    "pro_backup_note": "Tes photos ne sont pour l'instant que sur cet appareil. Avec Pro, une copie à jour reste sur tes autres appareils."
   },
   "settings_tour": {
     "intro_title": "Aperçu des paramètres",

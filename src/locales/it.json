@@ -68,7 +68,8 @@
     "sync_complete": "Sync complete",
     "your_library_title": "Scegli la cartella della tua libreria",
     "your_library_desc": "Scegli la cartella con le tue foto in modo che possano essere salvate sul dispositivo collegato.",
-    "choose_folder": "Scegli cartella"
+    "choose_folder": "Scegli cartella",
+    "sync_pro_note": "La sincronizzazione è gratuita sul tuo Wi-Fi. Con Pro, la tua libreria si sincronizza ovunque, anche con i dati mobili."
   },
   "search": {
     "placeholder": "Cerca ricordi...",
@@ -332,7 +333,9 @@
     "status_connected": "Connesso",
     "status_offline": "Offline",
     "status_idle": "Inattivo",
-    "storage_over_quota": "Quota superata"
+    "storage_over_quota": "Quota superata",
+    "sync_wifi_only": "Sincronizzazione solo via Wi-Fi",
+    "sync_anywhere_cta": "Ottieni Pro per sincronizzare ovunque"
   },
   "settings": {
     "title": "Impostazioni",
@@ -671,7 +674,8 @@
     "status_connecting_webrtc": "Connessione sicura in corso...",
     "status_connection_failed": "Connessione non riuscita",
     "status_awaiting_connection": "In attesa dell'altro dispositivo...",
-    "web_enter_host_hint": "Il rilevamento LAN è disponibile nell'app desktop. Apri Siegu sull'altro dispositivo in modalità Condividi o usa il suo link per connetterti."
+    "web_enter_host_hint": "Il rilevamento LAN è disponibile nell'app desktop. Apri Siegu sull'altro dispositivo in modalità Condividi o usa il suo link per connetterti.",
+    "sync_waiting": "In attesa dell'altro dispositivo. Si sincronizzano quando siete sullo stesso Wi-Fi, o ovunque con Pro."
   },
   "media_viewer": {
     "metadata": "Metadati",
@@ -938,7 +942,8 @@
     "recently_analyzed": "Appena analizzate",
     "loading_models": "Preparazione dei modelli IA ...",
     "scan_button": "Scansiona",
-    "view_progress": "Mostra avanzamento"
+    "view_progress": "Mostra avanzamento",
+    "pro_backup_note": "Le tue foto per ora sono solo su questo dispositivo. Con Pro, una copia aggiornata resta sempre sugli altri dispositivi."
   },
   "settings_tour": {
     "intro_title": "Panoramica delle impostazioni",

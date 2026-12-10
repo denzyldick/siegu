@@ -1,11 +1,23 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 import logo from '../assets/logo.png';
+import { useSettingsStore } from '@/stores/settings';
+import { APP_PRO_URL } from '@/services/appConfig';
 
 const emit = defineEmits<{
   'setup-local': [];
   'setup-sync': [];
 }>();
+
+const settingsStore = useSettingsStore();
+
+onMounted(() => {
+  // isPro reads the config tier, which the settings store only loads when
+  // Settings is opened. Load it here too so a Pro user who never visited
+  // Settings this session doesn't get upsold their own feature (same reason
+  // as in ConnectView). Failures leave isPro false (upsell shows).
+  void settingsStore.loadProConfig();
+});
 
 const logoUrl = ref(logo);
 </script>
@@ -72,6 +84,23 @@ const logoUrl = ref(logo);
                 </div>
               </div>
             </v-card>
+
+            <!-- First run: set the expectation that sync is free on Wi-Fi
+                 and Pro is what takes it everywhere, before they need it. -->
+            <div
+              v-if="!settingsStore.isPro"
+              class="text-caption text-medium-emphasis text-center px-4"
+              data-test="greet-sync-upsell"
+            >
+              {{ $t('onboarding.sync_pro_note') }}
+              <a
+                :href="APP_PRO_URL"
+                target="_blank"
+                rel="noopener"
+                class="font-weight-bold text-primary"
+                >{{ $t('pro.cta') }}</a
+              >
+            </div>
           </div>
 
           <div class="text-caption text-disabled px-10 mt-10">

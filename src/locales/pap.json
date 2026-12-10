@@ -68,7 +68,8 @@
     "sync_complete": "Sync complete",
     "your_library_title": "Elegí e mapa di bo biblioteka",
     "your_library_desc": "Elegí e mapa ku bo mes foto pa nan por wòrdu respaldá riba e aparato conectá.",
-    "choose_folder": "Elegí mapa"
+    "choose_folder": "Elegí mapa",
+    "sync_pro_note": "Sinkronisashon ta gratis riba bo Wi-Fi. Ku Pro, bo biblioteka ta sinkronisá tur kaminda, asta via data mobil."
   },
   "search": {
     "placeholder": "Búskeda di memorianan...",
@@ -332,7 +333,9 @@
     "status_connected": "Conectá",
     "status_offline": "Offline",
     "status_idle": "Inaktivo",
-    "storage_over_quota": "Kuota surpassá"
+    "storage_over_quota": "Kuota surpassá",
+    "sync_wifi_only": "Ta sinkronisá solamente via Wi-Fi",
+    "sync_anywhere_cta": "Obtené Pro pa sinkronisá tur kaminda"
   },
   "settings": {
     "title": "Ajustenan",
@@ -671,7 +674,8 @@
     "status_connecting_webrtc": "Ta establisé un konekshon segurá...",
     "status_connection_failed": "Konekshon a faya",
     "status_awaiting_connection": "Ta warda riba e otro aparato...",
-    "web_enter_host_hint": "Búskeda di LAN ta disponibel den e app di desktop. Habri Siegu riba bo otro aparato den moda di Compartí, of usa su link pa konektá."
+    "web_enter_host_hint": "Búskeda di LAN ta disponibel den e app di desktop. Habri Siegu riba bo otro aparato den moda di Compartí, of usa su link pa konektá.",
+    "sync_waiting": "Wardando e otro aparato. Nan ta sinkronisá ora bo ta riba e mesun Wi-Fi, òf tur kaminda ku Pro."
   },
   "media_viewer": {
     "metadata": "Metadato",
@@ -938,7 +942,8 @@
     "recently_analyzed": "Agora analisá",
     "loading_models": "Preparando modelnan di IA ...",
     "scan_button": "Scan",
-    "view_progress": "Mira progreso"
+    "view_progress": "Mira progreso",
+    "pro_backup_note": "Bo potretnan pa awor ta solamente riba e aparato aki. Ku Pro, semper tin un kopia aktual riba bo otro aparatonan."
   },
   "settings_tour": {
     "intro_title": "Bista di e konfigurashonnan",

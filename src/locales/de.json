@@ -68,7 +68,8 @@
     "sync_complete": "Sync complete",
     "your_library_title": "Wähle deinen Bibliotheksordner",
     "your_library_desc": "Wähle den Ordner mit deinen eigenen Fotos, damit sie auf dem verknüpften Gerät gesichert werden können.",
-    "choose_folder": "Ordner wählen"
+    "choose_folder": "Ordner wählen",
+    "sync_pro_note": "Synchronisieren ist in deinem WLAN kostenlos. Mit Pro synchronisiert sich deine Bibliothek überall, auch über mobile Daten."
   },
   "search": {
     "placeholder": "Erinnerungen durchsuchen...",
@@ -332,7 +333,9 @@
     "status_connected": "Verbunden",
     "status_offline": "Offline",
     "status_idle": "Bereit",
-    "storage_over_quota": "Kontingent überschritten"
+    "storage_over_quota": "Kontingent überschritten",
+    "sync_wifi_only": "Synchronisiert nur über WLAN",
+    "sync_anywhere_cta": "Pro holen, um überall zu synchronisieren"
   },
   "settings": {
     "title": "Einstellungen",
@@ -671,7 +674,8 @@
     "status_connecting_webrtc": "Sichere Verbindung wird aufgebaut...",
     "status_connection_failed": "Verbindung fehlgeschlagen",
     "status_awaiting_connection": "Warten auf das andere Gerät...",
-    "web_enter_host_hint": "LAN-Suche ist in der Desktop-App verfügbar. Öffnen Sie Siegu auf Ihrem anderen Gerät im Modus „Teilen“ oder nutzen Sie dessen Freigabe-Link zum Verbinden."
+    "web_enter_host_hint": "LAN-Suche ist in der Desktop-App verfügbar. Öffnen Sie Siegu auf Ihrem anderen Gerät im Modus „Teilen“ oder nutzen Sie dessen Freigabe-Link zum Verbinden.",
+    "sync_waiting": "Warte auf das andere Gerät. Sie synchronisieren sich, wenn ihr im selben WLAN seid, oder überall mit Pro."
   },
   "media_viewer": {
     "metadata": "Metadaten",
@@ -938,7 +942,8 @@
     "recently_analyzed": "Gerade analysiert",
     "loading_models": "KI-Modelle werden vorbereitet ...",
     "scan_button": "Scannen",
-    "view_progress": "Fortschritt anzeigen"
+    "view_progress": "Fortschritt anzeigen",
+    "pro_backup_note": "Deine Fotos sind gerade nur auf diesem Gerät. Mit Pro liegt immer eine aktuelle Kopie auf deinen anderen Geräten."
   },
   "settings_tour": {
     "intro_title": "Übersicht über die Einstellungen",
