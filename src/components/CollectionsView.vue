@@ -292,11 +292,20 @@
               variant="tonal"
               color="primary"
               size="small"
-              class="person-chip"
-              prepend-icon="mdi-account-plus-outline"
+              class="person-chip face-chip"
+              @click.self="togglePersonInclude(pid)"
             >
-              {{ personLabel(pid) }}
-              <v-icon size="14" class="ml-1" @click.stop="togglePersonInclude(pid)">
+              <img
+                :src="personFaceSrc(pid)"
+                class="face-chip-img"
+                alt=""
+              />
+              <span v-if="personName(pid)" class="face-chip-name">{{ personName(pid) }}</span>
+              <v-icon
+                size="14"
+                class="ml-1"
+                @click.stop="togglePersonInclude(pid)"
+              >
                 mdi-close
               </v-icon>
             </v-chip>
@@ -306,11 +315,20 @@
               variant="tonal"
               color="error"
               size="small"
-              class="person-chip"
-              prepend-icon="mdi-account-remove-outline"
+              class="person-chip face-chip"
+              @click.self="togglePersonExclude(pid)"
             >
-              {{ personLabel(pid) }}
-              <v-icon size="14" class="ml-1" @click.stop="togglePersonExclude(pid)">
+              <img
+                :src="personFaceSrc(pid)"
+                class="face-chip-img"
+                alt=""
+              />
+              <span v-if="personName(pid)" class="face-chip-name">{{ personName(pid) }}</span>
+              <v-icon
+                size="14"
+                class="ml-1"
+                @click.stop="togglePersonExclude(pid)"
+              >
                 mdi-close
               </v-icon>
             </v-chip>
@@ -364,11 +382,16 @@
               variant="flat"
               color="surface"
               size="small"
-              class="person-chip"
-              prepend-icon="mdi-account-multiple-outline"
+              class="person-chip face-chip"
               @click="togglePersonInclude(co.person_id)"
             >
-              {{ personFilterChipLabel(co) }} <span class="text-caption">{{ co.photo_count }}</span>
+              <img
+                :src="getFaceImageSrc(co.representative_crop, null)"
+                class="face-chip-img"
+                alt=""
+              />
+              <span v-if="co.person_name" class="face-chip-name">{{ co.person_name }}</span>
+              <span class="text-caption face-chip-count">{{ co.photo_count }}</span>
             </v-chip>
           </div>
         </div>
@@ -570,7 +593,7 @@
             variant="tonal"
             color="primary"
             size="large"
-            class="w-full max-w-96 mx-auto"
+            class="load-more-btn mx-auto"
           >
             {{ $t('albums.load_more') }} ({{ items.length }} photos so far)
           </v-btn>
@@ -1007,7 +1030,7 @@ const tripDateRange = computed(() => {
   }
 });
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 40;
 const items = ref<MediaItem[]>([]);
 const searchResults = ref<MediaItem[]>([]);
 const itemsMap = ref<Record<string, MediaItem>>({});
@@ -1115,10 +1138,25 @@ function sectionTitle(sectionId: string): string {
   return t(`albums.section_${sectionId}`);
 }
 
-/** Display label for a person filter chip: name if known, else truncated id. */
-function personLabel(personId: string): string {
+/** Display name for a person chip: name if known, else nothing (no raw UUIDs). */
+function personName(personId: string): string | null {
   const person = people.value.find((p) => String(p.id) === personId);
-  return person ? person.name : personId;
+  if (person) return person.name;
+  const co = personCooccurrences.value.find((c) => c.person_id === personId);
+  return co ? co.person_name ?? null : null;
+}
+
+/** Face thumbnail src for a person chip. */
+function personFaceSrc(personId: string): string | undefined {
+  const person = people.value.find((p) => String(p.id) === personId);
+  if (person?.representative_crop) {
+    return getFaceImageSrc(person.representative_crop, person.encoded);
+  }
+  const co = personCooccurrences.value.find((c) => c.person_id === personId);
+  if (co?.representative_crop) {
+    return getFaceImageSrc(co.representative_crop, null);
+  }
+  return undefined;
 }
 
 /** Plural-aware "{count} photos/people/…" label. */
@@ -1357,10 +1395,6 @@ function clearPersonFilters(): void {
   items.value = [];
   allLoaded.value = false;
   void loadContents();
-}
-
-function personFilterChipLabel(co: PersonCooccurrence): string {
-  return co.person_name ?? co.person_id;
 }
 
 function onSectionTileClick(section: AlbumSection): void {
@@ -2279,5 +2313,36 @@ onUnmounted(() => {
 }
 .person-chip prepend-icon {
   /* keep icon small inside chip */
+}
+
+/* Face thumbnail chips for co-occurring people */
+.face-chip-img {
+  width: 32px;
+  height: 32px;
+  border-radius: 16px;
+  object-fit: cover;
+  margin-right: 6px;
+  background: rgb(var(--v-theme-surface-variant));
+}
+
+.face-chip-name {
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100px;
+}
+.face-chip-count {
+  font-size: 0.65rem;
+}
+.face-chip {
+  gap: 4px;
+  max-width: 170px;
+}
+
+/* Load more button - make it more visible */
+.load-more-btn {
+  max-width: 400px;
 }
 </style>

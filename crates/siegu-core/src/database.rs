@@ -742,6 +742,7 @@ pub struct FaceWithPerson {
 pub struct PersonCooccurrence {
     pub person_id: String,
     pub person_name: Option<String>,
+    pub representative_crop: Option<String>,
     pub photo_count: i64,
     pub face_count: i64,
 }
@@ -4284,7 +4285,7 @@ impl Database {
     /// person gallery.
     pub fn get_person_cooccurrences(&self, person_id: &str) -> Vec<PersonCooccurrence> {
         let mut cooccurrences = Vec::new();
-        let sql = "SELECT f2.person_id, p.name, COUNT(DISTINCT f2.photo_id) as photo_count, COUNT(*) as face_count
+        let sql = "SELECT f2.person_id, p.name, MIN(f2.crop_path) as representative_crop, COUNT(DISTINCT f2.photo_id) as photo_count, COUNT(*) as face_count
                    FROM faces f1
                    JOIN faces f2 ON f1.photo_id = f2.photo_id AND f2.person_id != f1.person_id
                    LEFT JOIN people p ON f2.person_id = p.id
@@ -4296,8 +4297,9 @@ impl Database {
                 Ok(PersonCooccurrence {
                     person_id: row.get(0)?,
                     person_name: row.get(1)?,
-                    photo_count: row.get::<_, i64>(2)?,
-                    face_count: row.get::<_, i64>(3)?,
+                    representative_crop: row.get(2)?,
+                    photo_count: row.get::<_, i64>(3)?,
+                    face_count: row.get::<_, i64>(4)?,
                 })
             }) {
                 for c in iter.flatten() {

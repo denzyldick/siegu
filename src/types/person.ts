@@ -19,6 +19,7 @@ export interface UnnamedFace {
 export interface PersonCooccurrence {
   person_id: string;
   person_name: string | null;
+  representative_crop: string | null;
   photo_count: number;
   face_count: number;
 }
