@@ -134,7 +134,8 @@ test.describe('Space saver — duplicate results', () => {
     await expect
       .poll(
         async () =>
-          page.locator(GROUP).count() > 0 || page.locator('.v-progress-circular').count() > 0,
+          (await page.locator(GROUP).count()) > 0 ||
+          (await page.locator('.v-progress-circular').count()) > 0,
         { timeout: 30_000 },
       )
       .toBe(true);

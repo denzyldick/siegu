@@ -25,47 +25,48 @@ test.describe('Settings → Pro activation', () => {
     await page.locator('[data-tour="dock-settings"]').click();
   });
 
-  test('Pro section renders with email field, verify actions and upsell', async ({ page }) => {
+  test('Pro section renders with email field, verify action and upsell', async ({ page }) => {
     const proSection = page.locator('[data-tour="settings-pro"]');
     await expect(proSection).toBeVisible({ timeout: 15_000 });
 
     await expect(proSection.getByLabel('Email used at checkout')).toBeVisible();
 
-    await expect(proSection.getByRole('button', { name: 'Send verification email' })).toBeVisible();
-    await expect(proSection.getByRole('button', { name: 'Check status' })).toBeVisible();
+    // One-tap verification: a single "Verify Pro" action sends the email and
+    // then polls for the link click (no separate "Check status" button).
+    await expect(proSection.getByRole('button', { name: 'Verify Pro' })).toBeVisible();
+    await expect(proSection.getByRole('button', { name: 'Advanced' })).toBeVisible();
 
     // Upsell block links to the pricing page.
-    const upsell = proSection.getByRole('button', { name: 'Get Pro' });
+    const upsell = proSection.getByRole('link', { name: /Get Pro/ });
     await expect(upsell).toBeVisible();
     expect(await upsell.getAttribute('href')).toContain('#pricing');
   });
 
-  test('typing an email and checking status stays functional (browser fallback)', async ({
-    page,
-  }) => {
+  test('typing an email and verifying stays functional (browser fallback)', async ({ page }) => {
     const proSection = page.locator('[data-tour="settings-pro"]');
     await expect(proSection).toBeVisible({ timeout: 15_000 });
 
     const emailField = proSection.getByLabel('Email used at checkout');
     await emailField.fill('pro.test@example.com');
 
-    // Check status must resolve without throwing and surface the not-paid state.
-    await proSection.getByRole('button', { name: 'Check status' }).click();
+    // Browser fallback → not verified / not paid. The one-tap dialog opens and
+    // closes without throwing, and an inline result panel surfaces the state.
+    await proSection.getByRole('button', { name: 'Verify Pro' }).click();
 
-    // Browser fallback → not verified / not paid: an inline result panel appears
-    // (no crash, no error thrown). Match on its error copy.
     await expect(proSection.locator('.pa-3.rounded-lg.border')).toBeVisible({ timeout: 15_000 });
     await expect(proSection.locator('.pa-3.rounded-lg.border')).toContainText(
-      /paid|purchase|error/i,
+      /paid|purchase|error|verified/i,
     );
   });
 
-  test('validation requires an email before checking', async ({ page }) => {
+  test('validation requires an email before verifying', async ({ page }) => {
     const proSection = page.locator('[data-tour="settings-pro"]');
     await expect(proSection).toBeVisible({ timeout: 15_000 });
 
-    // Leave email empty and trigger check status → should not throw.
-    await proSection.getByRole('button', { name: 'Check status' }).click();
+    // Leave email empty and trigger verify → should not throw and should not
+    // open the polling dialog.
+    await proSection.getByRole('button', { name: 'Verify Pro' }).click();
     await expect(proSection).toBeVisible();
+    await expect(proSection.locator('.pa-3.rounded-lg.border')).toBeVisible({ timeout: 15_000 });
   });
 });

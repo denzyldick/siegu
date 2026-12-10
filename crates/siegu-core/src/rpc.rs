@@ -336,19 +336,14 @@ pub fn dispatch(ctx: &RpcContext, name: &str, payload: &Value) -> Result<Value, 
         }
         "get_person_faces" => {
             let person_id = payload.must_str("person_id")?;
-            let mut faces = db.get_person_faces(&person_id);
-            for f in &mut faces {
-                f.encoded = String::new();
-            }
-            Ok(to_json(&faces, json!([])))
+            // Keep `encoded`: each face crop is only ~1–3 KB and the UI needs
+            // it to render thumbnails in the browser (no convertFileSrc there).
+            Ok(to_json(&db.get_person_faces(&person_id), json!([])))
         }
         "get_faces_for_photo" => {
             let photo_id = payload.must_str("photo_id")?;
-            let mut faces = db.get_faces_for_photo(&photo_id);
-            for f in &mut faces {
-                f.encoded = String::new();
-            }
-            Ok(to_json(&faces, json!([])))
+            // Keep `encoded` (see `get_person_faces` above).
+            Ok(to_json(&db.get_faces_for_photo(&photo_id), json!([])))
         }
         "get_top_tags" => Ok(to_json(&library::do_get_top_tags(&db), json!([]))),
 

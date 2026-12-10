@@ -211,26 +211,29 @@ export async function getPersonPhotos(personId: string): Promise<MediaItem[]> {
   return parseJsonArray<MediaItem>(raw);
 }
 
-export async function getPersonFaces(personId: number): Promise<UnnamedFace[]> {
-  const raw = await call<string>('get_person_faces', { personId });
+// These RPC handlers require string ids (`payload.must_str`); pass them as
+// strings so numeric ids from the UI don't fail with "must be a string".
+export async function getPersonFaces(personId: number | string): Promise<UnnamedFace[]> {
+  const raw = await call<string>('get_person_faces', { personId: String(personId) });
   return parseJsonArray<UnnamedFace>(raw);
 }
 
-export async function getFacesForPhoto(photoId: number): Promise<UnnamedFace[]> {
-  const raw = await call<string>('get_faces_for_photo', { photoId });
+export async function getFacesForPhoto(photoId: number | string): Promise<UnnamedFace[]> {
+  const raw = await call<string>('get_faces_for_photo', { photoId: String(photoId) });
   return parseJsonArray<UnnamedFace>(raw);
 }
 
-export async function assignNameToFace(faceId: number, name: string): Promise<void> {
-  await call<unknown>('assign_name_to_face', { faceId, name });
+// Face/person ids are TEXT in the database; these handlers require strings.
+export async function assignNameToFace(faceId: number | string, name: string): Promise<void> {
+  await call<unknown>('assign_name_to_face', { faceId: String(faceId), name });
 }
 
-export async function renamePerson(id: number, newName: string): Promise<void> {
-  await call<unknown>('rename_person', { id, newName });
+export async function renamePerson(id: number | string, newName: string): Promise<void> {
+  await call<unknown>('rename_person', { id: String(id), newName });
 }
 
-export async function mergePeople(fromId: number, toId: number): Promise<void> {
-  await call<unknown>('merge_people', { fromId, toId });
+export async function mergePeople(fromId: number | string, toId: number | string): Promise<void> {
+  await call<unknown>('merge_people', { fromId: String(fromId), toId: String(toId) });
 }
 
 /**
@@ -264,8 +267,8 @@ export async function listPersonSharePhotos(personId: string): Promise<unknown[]
   return parseJsonArray<unknown>(raw);
 }
 
-export async function deleteFace(faceId: number): Promise<void> {
-  await call<unknown>('delete_face', { faceId });
+export async function deleteFace(faceId: number | string): Promise<void> {
+  await call<unknown>('delete_face', { faceId: String(faceId) });
 }
 
 export async function searchFacets(): Promise<SearchFacetsData> {

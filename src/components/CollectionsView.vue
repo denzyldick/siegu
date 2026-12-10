@@ -158,15 +158,6 @@
           </div>
         </div>
 
-        <div v-if="hasPeopleSection && peopleManageOpen" class="mb-8">
-          <PeopleManagePanel
-            :faces="unnamedFaces"
-            :indexing-count="indexingCount"
-            @start-indexing="startPeopleIndexing"
-            @view-cluster="handleViewCluster"
-            @prompt-name="promptName"
-          />
-        </div>
         <div v-if="showPeopleManageFallback" class="mb-8">
           <PeopleManagePanel
             :faces="unnamedFaces"
@@ -253,6 +244,16 @@
             </span>
           </div>
         </div>
+      </div>
+
+      <div v-if="openedSection!.id === 'people'" class="mb-8">
+        <PeopleManagePanel
+          :faces="unnamedFaces"
+          :indexing-count="indexingCount"
+          @start-indexing="startPeopleIndexing"
+          @view-cluster="handleViewCluster"
+          @prompt-name="promptName"
+        />
       </div>
     </template>
 
@@ -937,7 +938,6 @@ const shareDuration = ref(15);
 const snackbar = ref(false);
 const snackbarText = ref('');
 
-const peopleManageOpen = ref(false);
 const nameDialog = ref(false);
 const manageDialog = ref(false);
 const sharePersonDialog = ref(false);
@@ -947,7 +947,6 @@ const activePerson = ref<Person | null>(null);
 const activeCluster = ref<Person | null>(null);
 const clusterFaces = ref<UnnamedFace[]>([]);
 const prefetchSentinel = ref<HTMLDivElement | null>(null);
-const hasPeopleSection = computed(() => sections.value.some((s) => s.id === 'people'));
 const showPeopleManageFallback = computed(
   () => unnamedFaces.value.length > 0 || indexingCount.value > 0,
 );
@@ -1143,12 +1142,6 @@ function openSectionItem(item: AlbumSectionItem): void {
 }
 
 function onSectionTileClick(section: AlbumSection): void {
-  // People section opens the faces/people management panel instead of the
-  // regular section grid, so users can name unnamed face clusters.
-  if (section.id === 'people') {
-    peopleManageOpen.value = true;
-    return;
-  }
   if (OVERVIEW_SECTION_IDS.includes(section.id)) {
     openSection(section);
   } else {
@@ -1160,14 +1153,12 @@ function openSection(section: AlbumSection): void {
   openedSection.value = section;
   openedItem.value = null;
   albumsStore.currentAlbumId = null;
-  peopleManageOpen.value = false;
   resetContents();
 }
 
 function openItemFromSection(item: AlbumSectionItem): void {
   openedItem.value = item;
   albumsStore.currentAlbumId = item.id;
-  peopleManageOpen.value = false;
   resetContents();
   void loadContents();
 }
@@ -1176,7 +1167,6 @@ function closeSection(): void {
   openedSection.value = null;
   openedItem.value = null;
   albumsStore.currentAlbumId = null;
-  peopleManageOpen.value = false;
   resetContents();
 }
 
@@ -1228,16 +1218,17 @@ function isPersonItem(item: AlbumSectionItem): boolean {
 function openManagePerson(): void {
   const item = openedItem.value;
   if (!item || !isPersonItem(item)) return;
-  const personId = Number(item.id.slice('person:'.length));
-  activePerson.value = people.value.find((p) => p.id === personId) ?? null;
+  // Person ids are TEXT (UUIDs) in the database, so compare as strings.
+  const personId = item.id.slice('person:'.length);
+  activePerson.value = people.value.find((p) => String(p.id) === personId) ?? null;
   manageDialog.value = true;
 }
 
 function openSharePerson(): void {
   const item = openedItem.value;
   if (!item || !isPersonItem(item)) return;
-  const personId = Number(item.id.slice('person:'.length));
-  activePerson.value = people.value.find((p) => p.id === personId) ?? null;
+  const personId = item.id.slice('person:'.length);
+  activePerson.value = people.value.find((p) => String(p.id) === personId) ?? null;
   sharePersonDialog.value = true;
 }
 

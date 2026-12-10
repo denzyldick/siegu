@@ -176,6 +176,9 @@ const browserHandlers: Record<string, (args?: InvokeArgs) => Promise<unknown>> =
   reorder_album: (args) => requestCommand('reorder_album', args),
   get_people: (args) => requestCommand('get_people', args),
   get_unnamed_faces: (args) => requestCommand('get_unnamed_faces', args),
+  // Linked peer devices back the person-share recipient picker. The host
+  // serves this from the same `peer_device` table the desktop app does.
+  list_devices: (args) => requestCommand('list_devices', args),
   get_person_faces: (args) => requestCommand('get_person_faces', args),
   get_faces_for_photo: (args) => requestCommand('get_faces_for_photo', args),
   // Person-based live sharing (#17, paid tier): the web host serves these
@@ -240,7 +243,6 @@ const browserFallbacks: Record<string, unknown> = {
   initialize_sync_folder: undefined,
   request_start_sync: undefined,
   enter_view_only: undefined,
-  list_devices: '[]',
   remove_device: undefined,
   rename_device: undefined,
   generate_pairing_codes: '{}',
