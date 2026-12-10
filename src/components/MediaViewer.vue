@@ -1680,7 +1680,7 @@ onUnmounted(() => {
   -webkit-user-drag: none;
   pointer-events: none;
   opacity: 1;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.12s ease;
 }
 
 .media-thumb.is-hidden {
@@ -1695,7 +1695,7 @@ onUnmounted(() => {
   -webkit-user-drag: none;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.12s ease;
 }
 
 .media-fill.is-ready {

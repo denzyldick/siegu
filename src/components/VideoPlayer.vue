@@ -7,6 +7,8 @@
     @dblclick.self="toggleFullscreen"
     @mousemove="showControlsTemporarily"
     @mouseleave="scheduleHideControls"
+    @touchstart.self="showControlsTemporarily"
+    @touchend.self="toggleControls"
   >
     <video
       ref="videoEl"
@@ -14,6 +16,8 @@
       :type="type"
       class="video-element"
       playsinline
+      webkit-playsinline
+      x-webkit-airplay="allow"
       preload="metadata"
       :muted="isMuted"
       @loadedmetadata="onMetadataLoaded"
@@ -25,6 +29,8 @@
       @click="videoClicked"
       @dblclick="toggleFullscreen"
       @error="$emit('error', $event)"
+      @touchstart.prevent="onVideoTouchStart"
+      @touchend.prevent="onVideoTouchEnd"
     />
 
     <!-- Tap-to-play center overlay (when paused, no controls) -->
@@ -309,6 +315,20 @@ function videoClicked(): void {
     showControlsTemporarily();
   }
   showControlsTemporarily();
+}
+
+let touchStartTime = 0;
+
+function onVideoTouchStart(): void {
+  touchStartTime = Date.now();
+  showControlsTemporarily();
+}
+
+function onVideoTouchEnd(): void {
+  // Quick tap = toggle controls; long press = nothing special here
+  if (Date.now() - touchStartTime < 250) {
+    toggleControls();
+  }
 }
 
 function toggleMute(): void {

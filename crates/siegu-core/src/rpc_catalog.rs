@@ -56,6 +56,7 @@ pub const CATALOG: &[CommandSpec] = &[
             "favorites_only",
             "videos_only",
             "person_ids",
+            "person_exclude_ids",
             "person_match",
             "person_alone",
             "location",
@@ -120,6 +121,12 @@ pub const CATALOG: &[CommandSpec] = &[
         &["person_id", "offset", "limit"],
     ),
     spec("get_person_faces", Tier::ReadOnly, true, &["person_id"]),
+    spec(
+        "get_person_cooccurrences",
+        Tier::ReadOnly,
+        true,
+        &["person_id"],
+    ),
     spec("get_faces_for_photo", Tier::ReadOnly, true, &["photo_id"]),
     // ── directories / config / status / models / storage (read-only) ──────
     spec("list_directories", Tier::ReadOnly, true, &[]),

@@ -824,6 +824,8 @@
     "add_to_album": "Anadir a la coleccion",
     "no_albums_yet": "Aun no hay colecciones: crea una arriba",
     "items_count": "{count} elementos",
+    "clear_filters": "Borrar filtros",
+    "also_with": "También con",
     "back": "Volver a álbumes",
     "rename_album": "Renombrar coleccion",
     "rename_placeholder": "Nombre de la coleccion...",

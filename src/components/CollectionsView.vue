@@ -280,6 +280,97 @@
               {{ tripDateRange }}
             </template>
           </p>
+
+          <!-- Person multi-filter chips: include / exclude co-occurring people -->
+          <div
+            v-if="currentSectionItem?.kind === 'person'"
+            class="person-filter-bar d-flex align-center flex-wrap ga-2 mt-2"
+          >
+            <v-chip
+              v-for="pid in personFilterInclude"
+              :key="pid"
+              variant="tonal"
+              color="primary"
+              size="small"
+              class="person-chip"
+              prepend-icon="mdi-account-plus-outline"
+            >
+              {{ personLabel(pid) }}
+              <v-icon size="14" class="ml-1" @click.stop="togglePersonInclude(pid)">
+                mdi-close
+              </v-icon>
+            </v-chip>
+            <v-chip
+              v-for="pid in personFilterExclude"
+              :key="pid"
+              variant="tonal"
+              color="error"
+              size="small"
+              class="person-chip"
+              prepend-icon="mdi-account-remove-outline"
+            >
+              {{ personLabel(pid) }}
+              <v-icon size="14" class="ml-1" @click.stop="togglePersonExclude(pid)">
+                mdi-close
+              </v-icon>
+            </v-chip>
+            <v-btn-toggle
+              v-if="personCooccurrences.length > 0"
+              :model-value="personFilterMatch"
+              @update:model-value="setPersonMatch"
+              variant="outlined"
+              density="compact"
+              divided
+              class="ml-2"
+            >
+              <v-btn size="small" value="and">{{ $t('search.person_match_and') }}</v-btn>
+              <v-btn size="small" value="or">{{ $t('search.person_match_or') }}</v-btn>
+            </v-btn-toggle>
+            <v-btn
+              v-if="isPersonFilterActive()"
+              variant="text"
+              size="small"
+              color="error"
+              @click="clearPersonFilters"
+            >
+              {{ $t('albums.clear_filters') }}
+            </v-btn>
+            <v-spacer />
+            <v-progress-circular
+              v-if="personFilterLoading"
+              indeterminate
+              size="18"
+              width="2"
+              class="ml-2"
+            />
+          </div>
+
+          <!-- Co-occurrence suggestion chips: add people who appear in the same photos -->
+          <div
+            v-if="
+              currentSectionItem?.kind === 'person' &&
+              !isPersonFilterActive() &&
+              personCooccurrences.length > 0 &&
+              !personFilterLoading
+            "
+            class="person-cooccur-bar d-flex align-center flex-wrap ga-2 mt-2"
+          >
+            <span class="text-caption text-disabled">
+              {{ $t('albums.also_with') }}
+            </span>
+            <v-chip
+              v-for="co in personCooccurrences.slice(0, 8)"
+              :key="co.person_id"
+              variant="flat"
+              color="surface"
+              size="small"
+              class="person-chip"
+              prepend-icon="mdi-account-multiple-outline"
+              @click="togglePersonInclude(co.person_id)"
+            >
+              {{ personFilterChipLabel(co) }} <span class="text-caption">{{ co.photo_count }}</span>
+            </v-chip>
+          </div>
         </div>
         <v-spacer></v-spacer>
         <v-btn
@@ -810,14 +901,20 @@ import { useSearchStore } from '@/stores/search';
 import { useUiStore } from '@/stores/ui';
 import { useMapFilterStore } from '@/stores/mapFilter';
 import { usePeople } from '@/composables/usePeople';
-import { toggleFavorite, listFiles, startAlbumShare, stopAlbumShare } from '@/services/tauri';
+import {
+  toggleFavorite,
+  listFiles,
+  startAlbumShare,
+  stopAlbumShare,
+  getPersonCooccurrences,
+} from '@/services/tauri';
 import { APP_CONNECT_URL } from '@/services/appConfig';
 import { getFaceImageSrc } from '@/composables/useMediaUtils';
 import { useMediaUrl } from '@/composables/useMediaUrl';
 import type { Album, AlbumSection, AlbumSectionItem } from '@/types/albums';
 import type { MediaItem } from '@/types/media';
 import type { ListFilesOptions } from '@/types/media';
-import type { Person, UnnamedFace } from '@/types/person';
+import type { Person, PersonCooccurrence, UnnamedFace } from '@/types/person';
 
 const { t } = useI18n();
 const albumsStore = useAlbumsStore();
@@ -947,6 +1044,12 @@ const activeFace = ref<Person | null>(null);
 const activePerson = ref<Person | null>(null);
 const activeCluster = ref<Person | null>(null);
 const clusterFaces = ref<UnnamedFace[]>([]);
+// Person gallery multi-person filter state
+const personFilterInclude = ref<string[]>([]);
+const personFilterExclude = ref<string[]>([]);
+const personFilterMatch = ref<'and' | 'or'>('and');
+const personCooccurrences = ref<PersonCooccurrence[]>([]);
+const personFilterLoading = ref(false);
 const prefetchSentinel = ref<HTMLDivElement | null>(null);
 const showPeopleManageFallback = computed(
   () => namedPeopleCount.value === 0 && (unnamedFaces.value.length > 0 || indexingCount.value > 0),
@@ -1009,6 +1112,12 @@ function showMessage(message: string): void {
 
 function sectionTitle(sectionId: string): string {
   return t(`albums.section_${sectionId}`);
+}
+
+/** Display label for a person filter chip: name if known, else truncated id. */
+function personLabel(personId: string): string {
+  const person = people.value.find((p) => String(p.id) === personId);
+  return person ? person.name : personId;
 }
 
 /** Plural-aware "{count} photos/people/…" label. */
@@ -1178,6 +1287,79 @@ function openSectionItem(item: AlbumSectionItem): void {
   albumsStore.currentAlbumId = item.id;
   resetContents();
   void loadContents();
+  if (isPersonItem(item)) {
+    void fetchPersonCooccurrences(item.id.slice('person:'.length));
+  }
+}
+
+async function fetchPersonCooccurrences(personId: string): Promise<void> {
+  personFilterLoading.value = true;
+  try {
+    personCooccurrences.value = await getPersonCooccurrences(personId);
+  } catch {
+    personCooccurrences.value = [];
+  } finally {
+    personFilterLoading.value = false;
+  }
+}
+
+function isPersonFilterActive(): boolean {
+  return (
+    personFilterInclude.value.length > 0 ||
+    personFilterExclude.value.length > 0 ||
+    personFilterMatch.value !== 'and'
+  );
+}
+
+function togglePersonInclude(personId: string): void {
+  const idx = personFilterInclude.value.indexOf(personId);
+  if (idx >= 0) {
+    personFilterInclude.value.splice(idx, 1);
+  } else {
+    personFilterInclude.value.push(personId);
+  }
+  // Reload with new filter
+  offset.value = 0;
+  items.value = [];
+  allLoaded.value = false;
+  void loadContents();
+}
+
+function togglePersonExclude(personId: string): void {
+  const idx = personFilterExclude.value.indexOf(personId);
+  if (idx >= 0) {
+    personFilterExclude.value.splice(idx, 1);
+  } else {
+    personFilterExclude.value.push(personId);
+  }
+  // Reload with new filter
+  offset.value = 0;
+  items.value = [];
+  allLoaded.value = false;
+  void loadContents();
+}
+
+function setPersonMatch(match: 'and' | 'or'): void {
+  personFilterMatch.value = match;
+  offset.value = 0;
+  items.value = [];
+  allLoaded.value = false;
+  void loadContents();
+}
+
+function clearPersonFilters(): void {
+  personFilterInclude.value = [];
+  personFilterExclude.value = [];
+  personFilterMatch.value = 'and';
+  personCooccurrences.value = [];
+  offset.value = 0;
+  items.value = [];
+  allLoaded.value = false;
+  void loadContents();
+}
+
+function personFilterChipLabel(co: PersonCooccurrence): string {
+  return co.person_name ?? co.person_id;
 }
 
 function onSectionTileClick(section: AlbumSection): void {
@@ -1200,6 +1382,9 @@ function openItemFromSection(item: AlbumSectionItem): void {
   albumsStore.currentAlbumId = item.id;
   resetContents();
   void loadContents();
+  if (isPersonItem(item)) {
+    void fetchPersonCooccurrences(item.id.slice('person:'.length));
+  }
 }
 
 function closeSection(): void {
@@ -1207,12 +1392,14 @@ function closeSection(): void {
   openedItem.value = null;
   albumsStore.currentAlbumId = null;
   resetContents();
+  clearPersonFilters();
 }
 
 function closeAlbum(): void {
   openedItem.value = null;
   albumsStore.currentAlbumId = null;
   resetContents();
+  clearPersonFilters();
 }
 
 function openTripMap(): void {
@@ -1314,7 +1501,13 @@ function baseFilterOptions(): Omit<ListFilesOptions, 'offset' | 'limit'> {
   const item = openedItem.value;
   if (!item) return {};
   if (item.kind === 'person' && item.id.startsWith('person:')) {
-    return { personIds: [item.id.slice('person:'.length)], personMatch: 'and' };
+    const personId = item.id.slice('person:'.length);
+    const ids = [personId, ...personFilterInclude.value];
+    return {
+      personIds: ids,
+      personExcludeIds: personFilterExclude.value,
+      personMatch: personFilterMatch.value,
+    };
   }
   if (item.kind === 'favorites') {
     return { favoritesOnly: true };
@@ -2068,5 +2261,22 @@ onUnmounted(() => {
 .share-fade-leave-to {
   opacity: 0;
   transform: translateY(-6px);
+}
+
+/* Person multi-filter chips */
+.person-filter-bar {
+  gap: 8px;
+}
+.person-cooccur-bar {
+  gap: 8px;
+}
+.person-chip {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 160px;
+}
+.person-chip prepend-icon {
+  /* keep icon small inside chip */
 }
 </style>

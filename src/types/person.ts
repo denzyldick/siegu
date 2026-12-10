@@ -16,8 +16,14 @@ export interface UnnamedFace {
   photo_id: number;
 }
 
+export interface PersonCooccurrence {
+  person_id: string;
+  person_name: string | null;
+  photo_count: number;
+  face_count: number;
+}
+
 export interface PersonPhoto {
-  id: number;
   location: string;
   encoded: string | null;
   created: string;

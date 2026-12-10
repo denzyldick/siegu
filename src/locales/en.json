@@ -483,6 +483,8 @@
     "add_to_album": "Add to Collection",
     "no_albums_yet": "No collections yet — create one above",
     "items_count": "{count} items",
+    "clear_filters": "Clear filters",
+    "also_with": "Also with",
     "back": "Back to albums",
     "rename_album": "Rename Collection",
     "rename_placeholder": "Collection name...",

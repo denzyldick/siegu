@@ -88,6 +88,7 @@ export interface ListFilesOptions {
   videosOnly?: boolean;
   dateRange?: [string, string] | null;
   personIds?: string[];
+  personExcludeIds?: string[];
   personMatch?: 'and' | 'or';
   personAlone?: boolean;
   location?: string;

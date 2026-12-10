@@ -89,6 +89,11 @@ function normalizeListArgs(args?: InvokeArgs): Partial<ListFilesOptions> {
       : Array.isArray(a.personIds_item)
         ? (a.personIds_item as string[])
         : undefined,
+    personExcludeIds: Array.isArray(a.personExcludeIds)
+      ? (a.personExcludeIds as string[])
+      : Array.isArray(a.personExcludeIds_item)
+        ? (a.personExcludeIds_item as string[])
+        : undefined,
     personMatch: a.personMatch === 'and' || a.personMatch === 'or' ? a.personMatch : undefined,
     personAlone: a.personAlone === true,
     location: typeof a.location === 'string' ? a.location : undefined,

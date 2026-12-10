@@ -177,6 +177,9 @@ pub struct PhotoFilter {
     /// people (e.g. "X alone in the frame").
     #[serde(default)]
     pub person_alone: bool,
+    /// Photos must NOT contain any of these people.
+    #[serde(default)]
+    pub person_exclude_ids: Vec<String>,
     pub location: Option<String>,
     pub tag: Option<String>,
     pub date_from: Option<String>,
@@ -731,6 +734,16 @@ pub struct FaceWithPerson {
     pub encoded: String,
     pub person_id: Option<String>,
     pub person_name: Option<String>,
+}
+
+/// Another person who appears in at least one photo that also contains
+/// `person_id`, with how many of those shared photos they appear in.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PersonCooccurrence {
+    pub person_id: String,
+    pub person_name: Option<String>,
+    pub photo_count: i64,
+    pub face_count: i64,
 }
 
 /// Maximum gap (days) between consecutive photos that keeps them in one trip
@@ -2626,6 +2639,18 @@ impl Database {
             }
             slot += n;
         }
+        if !filter.person_exclude_ids.is_empty() {
+            let n = filter.person_exclude_ids.len();
+            let placeholders: Vec<String> = (1..=n).map(|i| format!("?{}", slot + i)).collect();
+            let joined = placeholders.join(",");
+            facet_filters.push_str(&format!(
+                " AND NOT EXISTS(SELECT 1 FROM faces f WHERE f.photo_id = p.id AND f.person_id IN ({joined}))"
+            ));
+            for id in &filter.person_exclude_ids {
+                extra_params.push(Box::new(id.clone()));
+            }
+            slot += n;
+        }
         if let Some(ref location) = filter.location {
             slot += 1;
             facet_filters.push_str(&format!(
@@ -4252,6 +4277,35 @@ impl Database {
             }
         }
         faces
+    }
+
+    /// Other people who co-occur in photos with `person_id`, ranked by shared
+    /// photo count. Used to build "filter by these people too" chips in the
+    /// person gallery.
+    pub fn get_person_cooccurrences(&self, person_id: &str) -> Vec<PersonCooccurrence> {
+        let mut cooccurrences = Vec::new();
+        let sql = "SELECT f2.person_id, p.name, COUNT(DISTINCT f2.photo_id) as photo_count, COUNT(*) as face_count
+                   FROM faces f1
+                   JOIN faces f2 ON f1.photo_id = f2.photo_id AND f2.person_id != f1.person_id
+                   LEFT JOIN people p ON f2.person_id = p.id
+                   WHERE f1.person_id = ?1
+                   GROUP BY f2.person_id, p.name
+                   ORDER BY photo_count DESC, face_count DESC";
+        if let Ok(mut stmt) = self.connection.prepare(sql) {
+            if let Ok(iter) = stmt.query_map([person_id], |row| {
+                Ok(PersonCooccurrence {
+                    person_id: row.get(0)?,
+                    person_name: row.get(1)?,
+                    photo_count: row.get::<_, i64>(2)?,
+                    face_count: row.get::<_, i64>(3)?,
+                })
+            }) {
+                for c in iter.flatten() {
+                    cooccurrences.push(c);
+                }
+            }
+        }
+        cooccurrences
     }
 
     /// Get all photos that contain a given person, newest first.

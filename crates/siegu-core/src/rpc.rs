@@ -228,6 +228,7 @@ pub fn dispatch(ctx: &RpcContext, name: &str, payload: &Value) -> Result<Value, 
                 payload.bool_or("favorites_only", false)?,
                 payload.bool_or("videos_only", false)?,
                 payload.string_vec("person_ids")?,
+                payload.string_vec("person_exclude_ids")?,
                 payload.opt_str("person_match")?,
                 payload.bool_or("person_alone", false)?,
                 payload.opt_str("location")?,
@@ -342,6 +343,10 @@ pub fn dispatch(ctx: &RpcContext, name: &str, payload: &Value) -> Result<Value, 
             // Keep `encoded`: each face crop is only ~1–3 KB and the UI needs
             // it to render thumbnails in the browser (no convertFileSrc there).
             Ok(to_json(&db.get_person_faces(&person_id), json!([])))
+        }
+        "get_person_cooccurrences" => {
+            let person_id = payload.must_str("person_id")?;
+            Ok(to_json(&db.get_person_cooccurrences(&person_id), json!([])))
         }
         "get_faces_for_photo" => {
             let photo_id = payload.must_str("photo_id")?;

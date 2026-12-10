@@ -824,6 +824,8 @@
     "add_to_album": "Toevoegen aan collectie",
     "no_albums_yet": "Nog geen collecties — maak er hierboven een aan",
     "items_count": "{count} items",
+    "clear_filters": "Filters wissen",
+    "also_with": "Ook met",
     "back": "Terug naar albums",
     "rename_album": "Collectie hernoemen",
     "rename_placeholder": "Collectienaam...",

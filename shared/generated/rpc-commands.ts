@@ -11,7 +11,7 @@ export interface RpcCommandSpec {
 }
 
 export const RPC_COMMANDS: RpcCommandSpec[] = [
-  { name: "list_files", tier: "read", stringify: true, args: ["query", "offset", "limit", "favorites_only", "videos_only", "person_ids", "person_match", "person_alone", "location", "tag", "date_from", "date_to", "has_faces", "aesthetics_min", "camera", "papers", "nsfw_only", "stored_only", "not_stored_only", "random", "order_by", "album_id"] },
+  { name: "list_files", tier: "read", stringify: true, args: ["query", "offset", "limit", "favorites_only", "videos_only", "person_ids", "person_exclude_ids", "person_match", "person_alone", "location", "tag", "date_from", "date_to", "has_faces", "aesthetics_min", "camera", "papers", "nsfw_only", "stored_only", "not_stored_only", "random", "order_by", "album_id"] },
   { name: "get_photo_by_id", tier: "read", stringify: true, args: ["id"] },
   { name: "get_photos_by_ids", tier: "read", stringify: true, args: ["ids"] },
   { name: "get_photo_encoded_batch", tier: "read", stringify: true, args: ["ids"] },
@@ -40,6 +40,7 @@ export const RPC_COMMANDS: RpcCommandSpec[] = [
   { name: "get_unnamed_faces", tier: "read", stringify: true, args: [] },
   { name: "get_person_photos", tier: "read", stringify: true, args: ["person_id", "offset", "limit"] },
   { name: "get_person_faces", tier: "read", stringify: true, args: ["person_id"] },
+  { name: "get_person_cooccurrences", tier: "read", stringify: true, args: ["person_id"] },
   { name: "get_faces_for_photo", tier: "read", stringify: true, args: ["photo_id"] },
   { name: "list_directories", tier: "read", stringify: true, args: [] },
   { name: "is_initialized", tier: "read", stringify: false, args: [] },

@@ -1,7 +1,7 @@
 import { invoke } from '@/services/invoke';
 import { platform } from '@tauri-apps/plugin-os';
 import type { MediaItem, ListFilesOptions } from '@/types/media';
-import type { Person, PersonShare, UnnamedFace } from '@/types/person';
+import type { Person, PersonCooccurrence, PersonShare, UnnamedFace } from '@/types/person';
 import type { PairingCodes, DiscoveredHost } from '@/types/sync';
 import type { SearchFacetsData, DayCount } from '@/types/search';
 import type { Album, AlbumSection } from '@/types/albums';
@@ -57,6 +57,7 @@ export async function listFiles(options: ListFilesOptions): Promise<MediaItem[]>
     favoritesOnly: options.favoritesOnly ?? false,
     videosOnly: options.videosOnly ?? false,
     personIds: options.personIds ?? null,
+    personExcludeIds: options.personExcludeIds ?? null,
     personMatch: options.personMatch ?? null,
     personAlone: options.personAlone ?? false,
     location: options.location ?? null,
@@ -221,6 +222,14 @@ export async function getPersonFaces(personId: number | string): Promise<Unnamed
 export async function getFacesForPhoto(photoId: number | string): Promise<UnnamedFace[]> {
   const raw = await call<string>('get_faces_for_photo', { photoId: String(photoId) });
   return parseJsonArray<UnnamedFace>(raw);
+}
+
+export async function getPersonCooccurrences(
+  personId: number | string,
+): Promise<PersonCooccurrence[]> {
+  const raw = await call<unknown>('get_person_cooccurrences', { personId: String(personId) });
+  if (Array.isArray(raw)) return raw as PersonCooccurrence[];
+  return parseJsonArray<PersonCooccurrence>(typeof raw === 'string' ? raw : JSON.stringify(raw));
 }
 
 // Face/person ids are TEXT in the database; these handlers require strings.
