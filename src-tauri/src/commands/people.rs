@@ -179,6 +179,32 @@ pub async fn get_person_faces(app: tauri::AppHandle, person_id: String) -> Strin
 }
 
 #[tauri::command]
+pub async fn get_person_cooccurrences(app: tauri::AppHandle, person_id: String) -> String {
+    let path = get_config_path(&app);
+    if path.is_empty() {
+        return "[]".to_string();
+    }
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || {
+        services.library().get_person_cooccurrences(&person_id)
+    })
+    .await
+    {
+        Ok(Ok(cooccurrences)) => {
+            serde_json::to_string(&cooccurrences).unwrap_or_else(|_| "[]".to_string())
+        }
+        Ok(Err(error)) => {
+            debug_log(format!("get_person_cooccurrences: {error}"));
+            "[]".to_string()
+        }
+        Err(error) => {
+            debug_log(format!("get_person_cooccurrences task: {error}"));
+            "[]".to_string()
+        }
+    }
+}
+
+#[tauri::command]
 pub async fn get_faces_for_photo(app: tauri::AppHandle, photo_id: String) -> String {
     let path = get_config_path(&app);
     if path.is_empty() {

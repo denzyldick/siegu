@@ -567,11 +567,12 @@
           <v-btn
             v-else-if="!searching && !allLoaded && items.length > 0"
             @click="loadMore"
-            variant="outlined"
-            size="small"
-            class="px-4"
+            variant="tonal"
+            color="primary"
+            size="large"
+            class="w-full max-w-96 mx-auto"
           >
-            {{ $t('albums.load_more') }}
+            {{ $t('albums.load_more') }} ({{ items.length }} photos so far)
           </v-btn>
         </v-fade-transition>
       </div>

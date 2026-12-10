@@ -319,6 +319,7 @@ pub fn run() {
             commands::people::assign_name_to_face,
             commands::people::get_person_photos,
             commands::people::get_person_faces,
+            commands::people::get_person_cooccurrences,
             commands::people::get_faces_for_photo,
             commands::people::delete_face,
             commands::people::get_top_tags,

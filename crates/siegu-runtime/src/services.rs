@@ -16,8 +16,8 @@ use std::sync::Arc;
 
 use siegu_core::database::{
     Album, AlbumKind, AlbumSection, ClipCategory, DayCount, DeviceInfo, Face, FaceWithPerson,
-    MapPoint, PeerDevice, PersonWithFace, Photo, PhotoDateGroup, PhotoFilter, SearchSuggestion,
-    StoryCard,
+    MapPoint, PeerDevice, PersonCooccurrence, PersonWithFace, Photo, PhotoDateGroup, PhotoFilter,
+    SearchSuggestion, StoryCard,
 };
 use siegu_core::devices::{self as devices};
 use siegu_core::duplicates::{self, DuplicateGroupView, DuplicateStats, LibraryOverview};
@@ -212,6 +212,16 @@ impl LibraryService {
             order_by,
             album_id,
         ))
+    }
+
+    /// Other people who co-occur in photos with `person_id`, ranked by shared
+    /// photo count. Used for the "filter by these people too" chips.
+    pub fn get_person_cooccurrences(
+        &self,
+        person_id: &str,
+    ) -> RuntimeResult<Vec<PersonCooccurrence>> {
+        let db = self.factory.open()?;
+        Ok(db.get_person_cooccurrences(person_id))
     }
 
     pub fn photo(&self, id: &str) -> RuntimeResult<Option<Photo>> {
