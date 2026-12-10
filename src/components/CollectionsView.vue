@@ -965,7 +965,9 @@ const albumBenefits = computed(() => [
 // Grid sections for the 2x2 tile layout (favorites, trash, people, places, trips, albums, documents)
 const gridSections = computed(() => {
   return sections.value.filter((s) =>
-    ['favorites', 'trash', 'people', 'places', 'trips', 'albums', 'documents'].includes(s.id),
+    ['favorites', 'trash', 'people', 'places', 'trips', 'smart', 'albums', 'documents'].includes(
+      s.id,
+    ),
   );
 });
 
@@ -1030,6 +1032,7 @@ function sectionSubtitle(section: AlbumSection): string {
     case 'places':
       return countLabel('count_places', count);
     case 'albums':
+    case 'smart':
       return countLabel('count_albums', count);
     case 'documents':
       return countLabel('count_documents', count);
