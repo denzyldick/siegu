@@ -323,5 +323,12 @@
     "eyebrow": "Google Photos alternatief",
     "title": "Een Google Photos alternatief zonder cloud",
     "subtitle": "Je foto's, op je eigen machine. Geen limiet van 15 GB, geen opslagrekening, geen uploads, en de AI die ze organiseert draait op je apparaat."
+  },
+  "demo": {
+    "eyebrow": "Probeer het nu",
+    "title": "Probeer Siegu zelf",
+    "desc": "Geen download, geen account. Open de live demo in je browser en kijk rond in een echte Siegu-bibliotheek met 46 fotos en videos. Zoek, open een album, geef een gezicht een naam. Niets wat je in de demo doet wordt opgeslagen.",
+    "cta": "Open de live demo",
+    "note": "De demo draait met een voorbeeldbibliotheek. Je eigen fotos blijven op je eigen machine."
   }
 }

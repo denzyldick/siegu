@@ -323,5 +323,12 @@
     "eyebrow": "Alternativa pa Google Photos",
     "title": "Un alternativa pa Google Photos sin cloud",
     "subtitle": "Bo potrètnan, riba bo mashin. Sin límite di 15 GB, sin kuenta di storage, sin upload, y e AI ku ta organisá nan ta kore riba bo aparato."
+  },
+  "demo": {
+    "eyebrow": "Purba awor",
+    "title": "Purba Siegu",
+    "desc": "Sin download, sin cuenta. Habri e demo live den bo browser y wak rond den un biblioteca real di Siegu cu 46 potret y video. Busca, habri un album, duna un cara un nomber. Nada cu bo haci den e demo ta wordo warda.",
+    "cta": "Habri e demo live",
+    "note": "E demo ta core cu un biblioteca di ehempel. Bo propio potret nan ta keda riba bo propio machine."
   }
 }

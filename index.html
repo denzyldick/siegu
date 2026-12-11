@@ -7,7 +7,7 @@
   <meta name="description" content="Your photos, on your machine, with AI that never phones home. Siegu is a private, local-first photo library with on-device search, syncing and sharing. Nothing is uploaded." />
   <script>
     // Apply the saved theme before first paint to avoid a flash of the wrong
-    // palette. Mirrors applyTheme() in js/main.js?v=mxixkcdv (light | dark | system).
+    // palette. Mirrors applyTheme() in js/main.js?v=mxixtjuh (light | dark | system).
     (function () {
       try {
         var v = localStorage.getItem('siegu_theme');
@@ -258,17 +258,17 @@
   <link rel="manifest" href="manifest.webmanifest" />
 
 
-  <!-- Fonts: Outfit is self-hosted in css/styles.css?v=mxixkcdv (fonts/Outfit-*.woff2) —
+  <!-- Fonts: Outfit is self-hosted in css/styles.css?v=mxixtjuh (fonts/Outfit-*.woff2) —
        no third-party font request on any page. -->
 
-  <link rel="stylesheet" href="css/styles.css?v=mxixkcdv" />
+  <link rel="stylesheet" href="css/styles.css?v=mxixtjuh" />
 
   <!--
     MARKETING / TRACKER HOOK
     Drop vendor scripts (Plausible, Fathom, GA, Meta Pixel, Hotjar, …) here.
     Each snippet can live in its own file under /trackers/*.js and be included
     with a <script src> tag, or added inline below. They load only after the
-    cookie-consent banner has been accepted (see js/main.js?v=mxixkcdv `trackersOn`).
+    cookie-consent banner has been accepted (see js/main.js?v=mxixtjuh `trackersOn`).
   -->
 </head>
 <body>
@@ -365,7 +365,7 @@
       </div>
       <div class="container">
         <div class="pricing-grid" id="pricingGrid">
-          <!-- Plan cards injected by js/main.js?v=mxixkcdv -->
+          <!-- Plan cards injected by js/main.js?v=mxixtjuh -->
         <div class="plan ">
           
           <p class="plan-name">Free</p>
@@ -552,6 +552,19 @@
               <p>Browse by person, place, trip or event — all instant, all local.</p>
             </div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live demo -->
+    <section class="section demo-section" id="demo">
+      <div class="container center">
+        <div class="demo-card">
+          <p class="section-eyebrow" data-i18n="demo.eyebrow">Try it now</p>
+          <h2 class="section-title" data-i18n="demo.title">Take Siegu for a spin</h2>
+          <p class="section-sub" data-i18n="demo.desc">No download, no account. Open the live demo in your browser and look around a real Siegu library with 46 photos and videos. Search, open an album, name a face. Nothing you do in the demo is saved.</p>
+          <a class="btn btn-ink btn-lg" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="demo.cta">Open the live demo</a>
+          <p class="demo-note" data-i18n="demo.note">The demo runs a sample library. Your own photos stay on your own machine.</p>
         </div>
       </div>
     </section>
@@ -824,6 +837,6 @@
     </div>
   </div>
 
-  <script src="js/main.js?v=mxixkcdv"></script>
+  <script src="js/main.js?v=mxixtjuh"></script>
 </body>
 </html>
