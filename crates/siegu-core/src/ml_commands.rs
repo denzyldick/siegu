@@ -198,6 +198,13 @@ pub fn do_index_faces_sync(tx: &tokio::sync::mpsc::Sender<Job>) -> Result<(), St
     try_send(tx, Job::ProcessModel("face".to_string()))
 }
 
+/// Synchronous `process_all` job send for the RPC facade. Queues a full
+/// library analysis job (`Job::ProcessAll`) so every missing model is run on
+/// every unindexed photo.
+pub fn do_process_all_sync(tx: &tokio::sync::mpsc::Sender<Job>) -> Result<(), String> {
+    try_send(tx, Job::ProcessAll)
+}
+
 /// Synchronous `reload_models` for the RPC facade.
 pub fn do_reload_models_sync(tx: &tokio::sync::mpsc::Sender<Job>) -> Result<(), String> {
     try_send(tx, Job::ReloadModels)

@@ -87,6 +87,7 @@ export const RPC_COMMANDS: RpcCommandSpec[] = [
   { name: "analyze_photo_model", tier: "owner", stringify: false, args: ["id", "model_id"] },
   { name: "analyze_model", tier: "owner", stringify: false, args: ["model_id"] },
   { name: "index_faces", tier: "owner", stringify: false, args: [] },
+  { name: "process_all", tier: "owner", stringify: false, args: [] },
   { name: "abort_indexing", tier: "owner", stringify: false, args: [] },
   { name: "pause_indexing", tier: "owner", stringify: false, args: [] },
   { name: "resume_indexing", tier: "owner", stringify: false, args: [] },

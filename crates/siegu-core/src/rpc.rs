@@ -655,6 +655,12 @@ pub fn dispatch(ctx: &RpcContext, name: &str, payload: &Value) -> Result<Value, 
             Ok(Value::Null)
         }
         #[cfg(feature = "ml")]
+        "process_all" => {
+            let ml = crate::ml_commands::require_worker(ctx.ml, name)?;
+            crate::ml_commands::do_process_all_sync(&ml.tx)?;
+            Ok(Value::Null)
+        }
+        #[cfg(feature = "ml")]
         "abort_indexing" => {
             let ml = crate::ml_commands::require_worker(ctx.ml, name)?;
             crate::ml_commands::do_abort_indexing(&ml.abort, &ml.pending_count, &ml.paused)?;
