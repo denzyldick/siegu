@@ -7,7 +7,7 @@
   <meta name="description" content="Your photos, on your machine, with AI that never phones home. Siegu is a private, local-first photo library with on-device search, syncing and sharing. Nothing is uploaded." />
   <script>
     // Apply the saved theme before first paint to avoid a flash of the wrong
-    // palette. Mirrors applyTheme() in js/main.js?v=mxi96ynf (light | dark | system).
+    // palette. Mirrors applyTheme() in js/main.js?v=mxixgqw2 (light | dark | system).
     (function () {
       try {
         var v = localStorage.getItem('siegu_theme');
@@ -254,21 +254,21 @@
   <!-- iOS / favicon (adaptive: dark-supporting browsers get the white glyph) -->
   <link rel="icon" href="favicon.png" />
   <link rel="icon" href="favicon-white.png" media="(prefers-color-scheme: dark)" />
-  <link rel="apple-touch-icon" href="logo.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
 
 
-  <!-- Fonts: Outfit is self-hosted in css/styles.css?v=mxi96ynf (fonts/Outfit-*.woff2) —
+  <!-- Fonts: Outfit is self-hosted in css/styles.css?v=mxixgqw2 (fonts/Outfit-*.woff2) —
        no third-party font request on any page. -->
 
-  <link rel="stylesheet" href="css/styles.css?v=mxi96ynf" />
+  <link rel="stylesheet" href="css/styles.css?v=mxixgqw2" />
 
   <!--
     MARKETING / TRACKER HOOK
     Drop vendor scripts (Plausible, Fathom, GA, Meta Pixel, Hotjar, …) here.
     Each snippet can live in its own file under /trackers/*.js and be included
     with a <script src> tag, or added inline below. They load only after the
-    cookie-consent banner has been accepted (see js/main.js?v=mxi96ynf `trackersOn`).
+    cookie-consent banner has been accepted (see js/main.js?v=mxixgqw2 `trackersOn`).
   -->
 </head>
 <body>
@@ -365,7 +365,7 @@
       </div>
       <div class="container">
         <div class="pricing-grid" id="pricingGrid">
-          <!-- Plan cards injected by js/main.js?v=mxi96ynf -->
+          <!-- Plan cards injected by js/main.js?v=mxixgqw2 -->
         <div class="plan ">
           
           <p class="plan-name">Free</p>
@@ -536,7 +536,7 @@
     <!-- Showcase -->
     <section class="section" id="showcase">
       <div class="container showcase-wrap">
-        <div class="showcase-frame"><img src="banner.webp" alt="Siegu" width="1584" height="672" loading="lazy" decoding="async" /></div>
+        <div class="showcase-frame"><img src="shots/library.webp" alt="Siegu photo library" width="1920" height="1086" loading="lazy" decoding="async" /></div>
         <div class="showcase-copy">
           <p class="section-eyebrow" data-i18n="showcase.eyebrow">The library</p>
           <h2 class="section-title" data-i18n="showcase.title">A home for every memory</h2>
@@ -824,6 +824,6 @@
     </div>
   </div>
 
-  <script src="js/main.js?v=mxi96ynf"></script>
+  <script src="js/main.js?v=mxixgqw2"></script>
 </body>
 </html>

@@ -750,7 +750,7 @@ async function loadSlides() {
     const res = await fetch(`${BASE_URL}slides.json`);
     if (res.ok) carousel.slides = (await res.json()).slides || [];
   } catch { carousel.slides = []; }
-  if (!carousel.slides.length) carousel.slides = [{ src: `${BASE_URL}screenshot.png`, alt: 'Siegu' }];
+  if (!carousel.slides.length) carousel.slides = [{ src: `${BASE_URL}shots/library.webp`, alt: 'Siegu' }];
 }
 
 function renderCarousel() {
