@@ -24,6 +24,24 @@ const similarityPercent = computed(() =>
   props.suggestion ? Math.round(props.suggestion.similarity * 100) : 0,
 );
 
+// Use the suggestion's own face image when activeFace isn't set (e.g. opening
+// from "Suggest names" instead of clicking a face card).
+const faceImageSrc = computed(() => {
+  if (props.activeFace) {
+    return getFaceImageSrc(
+      props.activeFace.representative_crop,
+      props.activeFace.encoded,
+    );
+  }
+  if (props.suggestion) {
+    return getFaceImageSrc(
+      props.suggestion.representative_crop,
+      props.suggestion.representative_encoded,
+    );
+  }
+  return null;
+});
+
 watch(
   () => props.modelValue,
   (open) => {
@@ -36,9 +54,13 @@ watch(
 
 function handleSave(): void {
   const name = awaitingInput.value ? newName.value : suggestedName.value;
-  if (!name || !props.activeFace) return;
-  if (props.activeFace.representative_face_id === null) return;
-  emit('save', props.activeFace.representative_face_id, name);
+  if (!name) return;
+  // Use the face card's representative_face_id when available; otherwise fall
+  // back to the suggestion's unnamed_person_id (opened from "Suggest names").
+  const faceId =
+    props.activeFace?.representative_face_id ?? props.suggestion?.unnamed_person_id;
+  if (faceId === null || faceId === undefined) return;
+  emit('save', faceId, name);
 }
 
 function handleSkip(): void {
@@ -81,8 +103,8 @@ function askToChangeName(): void {
         <div class="d-flex justify-center mb-8">
           <v-avatar size="160" color="surface-light" class="border elevation-2">
             <v-img
-              v-if="activeFace"
-              :src="getFaceImageSrc(activeFace.representative_crop, activeFace.encoded)"
+              v-if="faceImageSrc"
+              :src="faceImageSrc"
               cover
             ></v-img>
           </v-avatar>
@@ -106,10 +128,10 @@ function askToChangeName(): void {
           <div class="d-flex justify-center ga-3">
             <v-btn
               block
-              variant="flat"
+              variant="tonal"
               size="large"
               class="rounded-xl text-none font-weight-bold py-7"
-              color="success"
+              color="primary"
               @click="handleSave"
             >
               {{ $t('people.yes') }}
@@ -119,7 +141,7 @@ function askToChangeName(): void {
               variant="tonal"
               size="large"
               class="rounded-xl text-none font-weight-bold py-7"
-              color="error"
+              color="secondary"
               @click="handleSkip"
             >
               {{ $t('people.no') }}
@@ -163,7 +185,7 @@ function askToChangeName(): void {
               variant="tonal"
               size="large"
               class="rounded-xl text-none font-weight-bold py-7"
-              color="error"
+              color="secondary"
               @click="emit('update:modelValue', false)"
             >
               {{ $t('common.cancel') }}
