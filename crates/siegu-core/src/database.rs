@@ -5867,6 +5867,36 @@ impl Database {
         ids
     }
 
+    /// Like [`Self::get_unindexed_photo_ids_after`], but returns still images
+    /// before videos.
+    ///
+    /// Video analysis is serialized (one decode at a time, see
+    /// `VIDEO_DECODE_GATE`), so draining images first keeps every rayon worker
+    /// busy instead of having them all block on the video gate. Videos then
+    /// drain in a single tail lane.
+    pub fn get_unindexed_photo_ids_images_first_after(
+        &self,
+        min_rowid: i64,
+        limit: usize,
+    ) -> Vec<String> {
+        let mut ids = Vec::new();
+        let sql = format!(
+            "SELECT p.id FROM photo p WHERE p.indexed < 2 AND p.rowid > ?1 \
+             ORDER BY CASE WHEN {} THEN 1 ELSE 0 END, p.rowid LIMIT ?2",
+            video_sql_like()
+        );
+        if let Ok(mut stmt) = self.connection.prepare(&sql) {
+            if let Ok(iter) = stmt.query_map(rusqlite::params![min_rowid, limit as i64], |row| {
+                row.get::<_, String>(0)
+            }) {
+                for id in iter.flatten() {
+                    ids.push(id);
+                }
+            }
+        }
+        ids
+    }
+
     /// Count of photos awaiting analysis above a rowid cutoff (see
     /// [`Self::get_unindexed_photo_ids_after`]).
     pub fn count_unindexed_after(&self, min_rowid: i64) -> i64 {
@@ -9383,6 +9413,53 @@ mod tests {
         // Fully analyzed rows drop out of the filtered set too.
         db.update_photo_indexed("cutoff_new", 2);
         assert_eq!(db.count_unindexed_after(max_before), 0);
+    }
+
+    #[test]
+    fn test_unindexed_images_first_orders_videos_last() {
+        let mut db = test_db();
+        let make = |id: &str, location: &str| Photo {
+            id: id.to_string(),
+            location: location.to_string(),
+            encoded: String::new(),
+            created: "2024-01-01".to_string(),
+            objects: HashMap::new(),
+            properties: HashMap::new(),
+            latitude: 0.0,
+            longitude: 0.0,
+            favorite: false,
+            indexed: 1,
+            caption: None,
+            aesthetics_score: None,
+            ai_status: AiStatus::default(),
+            sync_needed: true,
+            received: false,
+            view_only: false,
+            last_opened: 0,
+        };
+        let photos = vec![
+            make("vid_1", "/tmp/a.mp4"),
+            make("img_1", "/tmp/b.jpg"),
+            make("vid_2", "/tmp/c.MOV"),
+            make("img_2", "/tmp/d.png"),
+        ];
+        let _ = db.store_photo_batch(&photos);
+
+        // Images are returned first (in rowid order), then videos.
+        assert_eq!(
+            db.get_unindexed_photo_ids_images_first_after(0, 100),
+            vec![
+                "img_1".to_string(),
+                "img_2".to_string(),
+                "vid_1".to_string(),
+                "vid_2".to_string(),
+            ]
+        );
+        // The limit is still honoured after ordering.
+        assert_eq!(
+            db.get_unindexed_photo_ids_images_first_after(0, 2),
+            vec!["img_1".to_string(), "img_2".to_string()]
+        );
     }
 
     #[test]

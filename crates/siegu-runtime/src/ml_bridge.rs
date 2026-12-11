@@ -64,10 +64,25 @@ pub struct MlEventBridge {
     sink: Arc<dyn MlEventSink>,
     hooks: MlBridgeHooks,
     /// EWMA of per-photo wall time in milliseconds, stored as `f64` bits so it
-    /// can live in an `AtomicU64`. Starts conservatively at one second.
+    /// can live in an `AtomicU64`. Starts conservatively at one second. Used
+    /// only for the completion log; the ETA is derived from measured
+    /// throughput (see [`Self::observe_eta`]).
     progress_avg_ms: AtomicU64,
     last_progress_emit: Mutex<Instant>,
     last_activity_emit: Mutex<Instant>,
+    /// Throughput tracker backing the ETA.
+    eta: Mutex<EtaState>,
+}
+
+/// Measures how fast `remaining` is actually falling so the ETA reflects real
+/// end-to-end throughput (including serialized video decodes and slow media),
+/// rather than multiplying a per-photo average by an unreliable job count.
+#[derive(Default)]
+struct EtaState {
+    last_remaining: Option<usize>,
+    last_observed_at: Option<Instant>,
+    /// Photos completed per second, exponentially smoothed.
+    rate: f64,
 }
 
 impl MlEventBridge {
@@ -78,19 +93,64 @@ impl MlEventBridge {
             progress_avg_ms: AtomicU64::new(1000f64.to_bits()),
             last_progress_emit: Mutex::new(Instant::now()),
             last_activity_emit: Mutex::new(Instant::now()),
+            eta: Mutex::new(EtaState::default()),
         }
     }
 
-    /// Estimated milliseconds until `remaining` photos are done, using the
-    /// measured EWMA. A missing measurement yields no estimate rather than a
-    /// fabricated constant.
-    fn eta_ms(&self, remaining: usize) -> f64 {
-        let avg_ms = f64::from_bits(self.progress_avg_ms.load(Ordering::Relaxed));
-        if avg_ms.is_finite() && avg_ms > 0.0 {
-            (remaining as f64) * avg_ms
-        } else {
-            0.0
+    /// Folds a `remaining` observation into the throughput EMA and returns the
+    /// estimated **seconds** left, or `None` while there isn't enough
+    /// measurement to be honest about it.
+    ///
+    /// A rise in `remaining` means a new job started, so the tracker
+    /// re-baselines instead of treating the jump as negative progress.
+    fn observe_eta(&self, remaining: usize) -> Option<f64> {
+        let now = Instant::now();
+        let mut state = self.eta.lock().unwrap_or_else(|e| e.into_inner());
+
+        if remaining == 0 {
+            *state = EtaState::default();
+            return Some(0.0);
         }
+
+        if state.last_remaining.is_some_and(|prev| remaining > prev) {
+            *state = EtaState {
+                last_remaining: Some(remaining),
+                last_observed_at: Some(now),
+                rate: 0.0,
+            };
+            return None;
+        }
+
+        match (state.last_remaining, state.last_observed_at) {
+            (Some(prev), Some(at)) => {
+                let dt = now.duration_since(at).as_secs_f64();
+                // Ignore sub-quarter-second samples; the next observation folds
+                // their progress into a longer, steadier interval.
+                if dt >= 0.25 {
+                    let done = prev.saturating_sub(remaining);
+                    if done > 0 {
+                        let instant = done as f64 / dt;
+                        state.rate = if state.rate > 0.0 {
+                            state.rate * 0.75 + instant * 0.25
+                        } else {
+                            instant
+                        };
+                    } else if dt >= 2.0 && state.rate > 0.0 {
+                        // Stalled: decay so a wedged run stops promising speed
+                        // it isn't delivering.
+                        state.rate *= 0.5;
+                    }
+                    state.last_remaining = Some(remaining);
+                    state.last_observed_at = Some(now);
+                }
+            }
+            _ => {
+                state.last_remaining = Some(remaining);
+                state.last_observed_at = Some(now);
+            }
+        }
+
+        (state.rate > 0.0).then(|| remaining as f64 / state.rate)
     }
 
     fn emit_progress(&self, remaining: usize) {
@@ -98,10 +158,10 @@ impl MlEventBridge {
             "indexing-progress",
             serde_json::json!({ "remaining": remaining }),
         );
-        self.sink.emit(
-            "indexing-eta",
-            serde_json::json!({ "eta": self.eta_ms(remaining) }),
-        );
+        if let Some(eta_seconds) = self.observe_eta(remaining) {
+            self.sink
+                .emit("indexing-eta", serde_json::json!({ "eta": eta_seconds }));
+        }
     }
 
     fn emit_model_status(
@@ -254,10 +314,12 @@ impl AnalysisCallbacks for MlEventBridge {
         );
         let remaining = total.saturating_sub(completed);
         if remaining > 0 {
-            self.sink.emit(
-                "indexing-eta",
-                serde_json::json!({ "eta": self.eta_ms(remaining) }),
-            );
+            if let Some(eta_seconds) = self.observe_eta(remaining) {
+                self.sink
+                    .emit("indexing-eta", serde_json::json!({ "eta": eta_seconds }));
+            }
+        } else {
+            self.observe_eta(0);
         }
     }
 
@@ -443,18 +505,32 @@ mod tests {
     }
 
     #[test]
-    fn eta_uses_the_measured_average_not_a_constant() {
+    fn eta_uses_measured_throughput_not_a_constant() {
         let sink = Arc::new(RecordingSink::default());
         let bridge = MlEventBridge::new(sink.clone(), MlBridgeHooks::default());
 
-        bridge.on_progress(1, 11, 250.0);
-        assert_eq!(
-            payload(&sink, "indexing-eta"),
-            serde_json::json!({"eta": 2500.0})
-        );
+        // First observation just baselines: no rate yet, so no ETA is emitted.
+        bridge.on_progress(0, 10, 250.0);
+        assert!(payload(&sink, "indexing-eta").is_null());
         assert_eq!(
             payload(&sink, "indexing-job"),
-            serde_json::json!({"status": "running", "completed": 1, "total": 11})
+            serde_json::json!({"status": "running", "completed": 0, "total": 10})
+        );
+
+        // After one photo completes in a measurable time, the ETA reflects the
+        // measured throughput in seconds — not remaining * a fixed average.
+        std::thread::sleep(Duration::from_millis(500));
+        bridge.on_progress(1, 10, 250.0);
+        // ~1 photo per 0.5s = 2 photos/sec → ~4.5s for 9 remaining
+        let eta_s = payload(&sink, "indexing-eta")
+            .get("eta")
+            .and_then(|v| v.as_f64())
+            .unwrap();
+        assert!(eta_s > 0.5, "eta should be positive, got {eta_s}");
+        assert!(eta_s < 30.0, "eta should be sane, got {eta_s}s");
+        assert_eq!(
+            payload(&sink, "indexing-job"),
+            serde_json::json!({"status": "running", "completed": 1, "total": 10})
         );
     }
 

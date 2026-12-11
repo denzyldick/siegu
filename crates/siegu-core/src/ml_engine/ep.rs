@@ -10,17 +10,16 @@ use ort::session::Session;
 
 /// Builds an ORT session from an ONNX model file.
 ///
-/// Graph optimization is disabled (`Disable`) to avoid issues with certain
-/// model architectures (e.g., Whisper decoder with dynamic KV cache shapes).
-/// Execution providers are tried in priority order; the first successful one wins.
-///
-/// `ml_threads` is the user-configured intra-op thread count from the
-/// `ml_threads` config key. Priority: `SIEGU_ORT_THREADS` env > config > default.
+/// Graph optimizations enabled by default (`Level1`). `Disable` was used
+/// historically to work around the Whisper decoder's dynamic KV-cache shapes,
+/// but it penalises every model's CPU inference (often 1.5–3×). Level 1 keeps
+/// the cheap, safe shape-inference passes while still skipping the aggressive
+/// fusions most likely to surprise dynamic-shape models.
 #[allow(clippy::vec_init_then_push)]
 pub fn build_session(path: &std::path::Path, ml_threads: Option<usize>) -> Result<Session, String> {
     let mut builder = Session::builder()
         .map_err(|e| format!("Session builder error: {e}"))?
-        .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Disable)
+        .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level1)
         .map_err(|e| format!("Optimization level error: {e}"))?
         .with_intra_threads(intra_threads(ml_threads))
         .map_err(|e| format!("Intra-op thread count error: {e}"))?;

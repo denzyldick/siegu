@@ -632,7 +632,9 @@ pub fn load_models(
     } else {
         None
     };
-    let midas = if should_load(config, &dropped, "midas") {
+    let midas = if config.get("midas_enabled").is_some_and(|v| v == "true")
+        && should_load(config, &dropped, "midas")
+    {
         log("Loading MiDaS depth model...");
         let m = load_model(&models_dir, "midas.onnx", ml_threads);
         log("MiDaS ready.");

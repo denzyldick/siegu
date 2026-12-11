@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::database::Database;
 use crate::memory_pressure::Governor;
-use crate::ml_worker::{self, decrement_pending_count, increment_pending_count, Job, MlContext};
+use crate::ml_worker::{self, decrement_pending_count, Job, MlContext};
 
 use super::models::LoadedModels;
 use super::pipeline::{self, PhotoResult};
@@ -16,6 +16,12 @@ type ScanPool = Arc<Mutex<Option<(usize, Arc<rayon::ThreadPool>)>>>;
 /// Number of analysis results accumulated before DB writes are flushed in a
 /// single transaction (see [`pipeline::flush_results_batch_to_db`]).
 const FLUSH_BATCH_SIZE: usize = 32;
+
+/// Upper bound on the number of photos selected for one bulk analysis job.
+/// Large enough to drain a whole library in a single job (so the queue cannot
+/// leave a small remainder stranded until the next scan), while still bounding
+/// the memory used to hold the id list.
+const MAX_JOB_PHOTOS: usize = 200_000;
 
 /// Cosine-similarity gate for re-merging oversplit anonymous people after a
 /// bulk analysis job. Averaged group centroids are reliable enough that 0.5
@@ -385,7 +391,7 @@ pub fn start_worker<C: AnalysisCallbacks + 'static>(
                         0
                     };
                     (
-                        lock.get_unindexed_photo_ids_after(cutoff, 10000),
+                        lock.get_unindexed_photo_ids_images_first_after(cutoff, MAX_JOB_PHOTOS),
                         None,
                         None,
                     )
@@ -436,10 +442,15 @@ pub fn start_worker<C: AnalysisCallbacks + 'static>(
                 continue;
             }
 
-            let total_pending = increment_pending_count(&pending_count_clone, photo_ids.len());
-            let processed = total_processed.load(Ordering::Relaxed);
+            // Bulk jobs are serialized by `pool.install` below, so the pending
+            // count is exactly this job's remaining work — never a sum across
+            // overlapping jobs (which used to balloon to hundreds of thousands
+            // and wreck the UI's "jobs left" and ETA).
+            let total_pending = photo_ids.len();
+            pending_count_clone.store(total_pending, Ordering::SeqCst);
+            total_processed.store(0, Ordering::Relaxed);
             let avg_ms = f64::from_bits(avg_photo_time_us.load(Ordering::Relaxed)) / 1000.0;
-            callbacks.on_progress(processed, processed + total_pending, avg_ms);
+            callbacks.on_progress(0, total_pending, avg_ms);
 
             let is_bulk = !job.is_single();
             let batch_delay_ms = batch_delay_ms_from_config(&config);
@@ -486,7 +497,12 @@ pub fn start_worker<C: AnalysisCallbacks + 'static>(
                 }
             };
 
-            pool.spawn(move || {
+            // Run the whole job on the pool and *wait* for it. Keeping this a
+            // blocking install (instead of fire-and-forget `spawn`) means the
+            // worker cannot start the next job until this one drains, so
+            // duplicate `ProcessAll` requests can no longer run concurrently
+            // and re-analyse the same photos.
+            pool.install(move || {
                 let callbacks = callbacks_ref;
                 let photo_ids_batches: Vec<Vec<String>> =
                     photo_ids.chunks(batch_size).map(|c| c.to_vec()).collect();
@@ -586,7 +602,6 @@ pub fn start_worker<C: AnalysisCallbacks + 'static>(
                                 models.clone()
                             };
 
-                            let photo_start = Instant::now();
                             // Videos decode in an ffmpeg child process, so a
                             // burst of concurrent decoders can climb the host's
                             // RSS graph fast. Serialize decode+analysis to one
@@ -596,6 +611,11 @@ pub fn start_worker<C: AnalysisCallbacks + 'static>(
                             } else {
                                 None
                             };
+                            // Time the analysis only. Starting the clock before
+                            // the gate above would record one video's decode as
+                            // every other waiting worker's photo time and blow the
+                            // ETA average up by an order of magnitude.
+                            let photo_start = Instant::now();
                             let mut result = if is_video {
                                 pipeline::analyze_video(
                                     &photo_entry.id,
@@ -729,6 +749,12 @@ pub fn start_worker<C: AnalysisCallbacks + 'static>(
 
                 callbacks.on_scan_complete();
             });
+
+            // The job is fully drained (or aborted). Clear the counters so a
+            // later job starts from zero and an aborted job cannot leave stale
+            // work counted forever.
+            pending_count_clone.store(0, Ordering::SeqCst);
+            total_processed.store(0, Ordering::Relaxed);
         }
     });
 
