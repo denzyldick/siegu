@@ -391,9 +391,7 @@ onUnmounted(() => {
 // Hover previews stream the original file. In the desktop webview an H.264 MP4
 // cannot decode, and requesting it would start a pointless transcode just for
 // a tooltip-sized preview, so keep the poster there.
-const canHoverPreview = computed(
-  () => !isTauri || canPlayVideoFile(props.path?.location),
-);
+const canHoverPreview = computed(() => !isTauri || canPlayVideoFile(props.path?.location));
 const showHoverPreview = computed(
   () => isVideo.value && hovering.value && !!computedVideoUrl.value && canHoverPreview.value,
 );
