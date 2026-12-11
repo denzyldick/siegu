@@ -25,7 +25,7 @@ const LOCALES = ['en', 'nl', 'fr', 'es', 'pap', 'de', 'it', 'pt'];
 const OG_LOCALES = { en: 'en_US', nl: 'nl_NL', fr: 'fr_FR', es: 'es_ES', pap: 'pap_AW', de: 'de_DE', it: 'it_IT', pt: 'pt_PT' };
 /* Articles with a translated variant per locale. English stays at the root
    URL (indexed and shared); every other locale lives in /{locale}/<file>. */
-const ARTICLE_FILES = ['blog.html', 'compare.html', 'compare-immich.html', 'guide-google-photos.html', 'guide-apple-photos.html'];
+const ARTICLE_FILES = ['blog.html', 'compare.html', 'compare-immich.html', 'guide-google-photos.html', 'guide-apple-photos.html', 'family.html', 'photographers.html'];
 
 const SITE_SCHEMA_ORG = `{
     "@type": "Organization",
@@ -214,6 +214,8 @@ const TAIL = `  </main>
           <a href="guide-google-photos.html" data-i18n="footer.resources_links.guide_google_photos">Import from Google Photos</a>
           <a href="compare-immich.html" data-i18n="footer.resources_links.compare_immich">vs Immich</a>
           <a href="guide-apple-photos.html" data-i18n="footer.resources_links.guide_apple_photos">Import from Apple Photos</a>
+          <a href="family.html" data-i18n="footer.resources_links.family">Siegu for families</a>
+          <a href="photographers.html" data-i18n="footer.resources_links.photographers">Siegu for photographers</a>
           <a href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="footer.resources_links.demo">Live demo</a>
           <a href="video.html" data-track="video_viewed" data-i18n="footer.resources_links.video">Watch the trailer</a>
         </div>
@@ -584,6 +586,10 @@ function guideMain(a, i18nPrefix) {
               <h3>${s.h}</h3>
 ${s.paras.map((p) => `              <p>${p}</p>`).join('\n')}
             </li>`).join('\n');
+  const takeoutNote = a.takeoutNote ? `
+          <div class="guide-note">
+            <p><strong>${a.takeoutNote.strong}</strong> ${a.takeoutNote.text}</p>
+          </div>` : '';
   return `
     <section class="page-hero">
 ${articleHero(a, i18nPrefix)}
@@ -597,8 +603,44 @@ ${steps}
           </ol>
           <div class="guide-note">
             <p><strong>${a.note.strong}</strong> ${a.note.text}</p>
-          </div>
+          </div>${takeoutNote}
           <p class="sub" style="margin-top:24px">${a.closing}</p>
+        </div>
+      </div>
+    </section>`;
+}
+
+/* Audience pages (Family, Photographers): intro, benefits, FAQ, and a
+   waitlist CTA. No pay button: Family is waitlist-only, the photographer
+   page is a demand test. The CTA opens the existing waitlist modal with
+   the page's source value so Formspree captures where the signup came from. */
+function audienceMain(a, i18nPrefix) {
+  const intro = a.introParas.map((p) => `          <p>${p}</p>`).join('\n');
+  const benefits = a.benefits.map((b) => `            <li><strong>${b.strong}</strong> ${b.text}</li>`).join('\n');
+  const faqs = a.faqs.map((f) => `          <h3>${f.q}</h3>
+          <p>${f.a}</p>`).join('\n\n');
+  return `
+    <section class="page-hero">
+${articleHero(a, i18nPrefix)}
+    </section>
+
+    <section class="section page-body">
+      <div class="container">
+        <div class="narrow">
+          <h2>${a.introTitle}</h2>
+${intro}
+
+          <h2>${a.benefitsTitle}</h2>
+          <ul>
+${benefits}
+          </ul>
+
+          <h2>${a.faqTitle}</h2>
+${faqs}
+
+          <p style="margin-top:32px"><button type="button" class="btn btn-ink btn-lg" data-action="open-waitlist" data-waitlist-source="${a.ctaSource}" data-track="cta_waitlist_${a.ctaSource}">${a.ctaLabel}</button></p>
+
+          <p>${a.closing}</p>
         </div>
       </div>
     </section>`;
@@ -672,12 +714,16 @@ const ARTICLE_RENDER = {
   'compare-immich.html': (a) => compareMain(a, 'compare_immich'),
   'guide-google-photos.html': (a) => guideMain(a, null),
   'guide-apple-photos.html': (a) => guideMain(a, 'guide_apple_photos'),
+  'family.html': (a) => audienceMain(a, 'family'),
+  'photographers.html': (a) => audienceMain(a, 'photographer'),
 };
 
 const COMPARE_MAIN = compareMain(ARTICLES['compare.html'].en);
 const GUIDE_GOOGLE_PHOTOS_MAIN = guideMain(ARTICLES['guide-google-photos.html'].en);
 const COMPARE_IMMICH_MAIN = compareMain(ARTICLES['compare-immich.html'].en, 'compare_immich');
 const GUIDE_APPLE_PHOTOS_MAIN = guideMain(ARTICLES['guide-apple-photos.html'].en, 'guide_apple_photos');
+const FAMILY_MAIN = audienceMain(ARTICLES['family.html'].en, 'family');
+const PHOTOGRAPHERS_MAIN = audienceMain(ARTICLES['photographers.html'].en, 'photographer');
 const BLOG_MAIN = blogMain(ARTICLES['blog.html'].en);
 
 const ABOUT_MAIN = `
@@ -1150,6 +1196,26 @@ const PAGES = [
       },
       ${SITE_SCHEMA_ORG}`,
     main: GUIDE_APPLE_PHOTOS_MAIN,
+  },
+  {
+    file: 'family.html',
+    active: 'family.html',
+    title: ARTICLES['family.html'].en.title,
+    description: ARTICLES['family.html'].en.description,
+    keywords: 'siegu family, family photo sharing, private family photos, share photos with family, no cloud family plan, family photo library',
+    url: `${BASE}/family.html`,
+    schema: articleSchemaFor({ url: `${BASE}/family.html`, lang: 'en', data: ARTICLES['family.html'].en }),
+    main: FAMILY_MAIN,
+  },
+  {
+    file: 'photographers.html',
+    active: 'photographers.html',
+    title: ARTICLES['photographers.html'].en.title,
+    description: ARTICLES['photographers.html'].en.description,
+    keywords: 'siegu for photographers, photographer photo library, private photo manager photographer, share photos with clients, photo library no cloud, photographer client sharing',
+    url: `${BASE}/photographers.html`,
+    schema: articleSchemaFor({ url: `${BASE}/photographers.html`, lang: 'en', data: ARTICLES['photographers.html'].en }),
+    main: PHOTOGRAPHERS_MAIN,
   },
   {
     file: 'about.html',

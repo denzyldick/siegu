@@ -222,7 +222,9 @@
       "compare_immich": "vs Immich",
       "guide_apple_photos": "Importá for di Apple Photos",
       "compare": "vs Google Photos",
-      "guide_google_photos": "Importá for di Google Photos"
+      "guide_google_photos": "Importá for di Google Photos",
+      "family": "Siegu pa famia",
+      "photographers": "Siegu pa fotógrafo"
     },
     "company": "Kompania",
     "company_links": {
@@ -252,7 +254,9 @@
     "title_macos": "macOS ta bin pronto.",
     "desc_macos": "Siegu pa Mac ta na kaminda. Laga bo email i nos ta avisa bo ora e vershon di Apple Silicon ta kla pa download.",
     "title_ios": "iOS ta bin pronto.",
-    "desc_ios": "Siegu pa iPhone i iPad ta na kaminda. Laga bo email i nos ta avisa bo ora e ta kla pa download."
+    "desc_ios": "Siegu pa iPhone i iPad ta na kaminda. Laga bo email i nos ta avisa bo ora e ta kla pa download.",
+    "title_photographer": "E plan pa fotógrafo ta biniendo pronto.",
+    "desc_photographer": "Nos ta trahando riba un plan pa fotógrafo profeshonal. Laga bo email y nos lo laga bo sa ora e ta kla, y kiko e ta inkluí."
   },
   "download": {
     "title": "Deskarga Siegu gratis",
@@ -297,5 +301,15 @@
   "pricing.anchor_title": "Google Photos charges by the gigabyte, and it sees whatever you upload.",
   "pricing.anchor_body": "Siegu ta un tarifa mensual fiho pa un biblioteka privá i infinito ku ta biba riba bo aparato. Un suskripshon — kanselá ora bo ke, ku aktualisashon inkluí mientras bo ta suskribí. Bo rekuerdonan no ta data di treinen.",
   "pricing.anchor_cta": "See the comparison",
-  "pricing.sticky": "Save 20% with the annual plan."
+  "pricing.sticky": "Save 20% with the annual plan.",
+  "family": {
+    "eyebrow": "Pa famia",
+    "title": "Un plan. Henter famia. Sin cloud.",
+    "subtitle": "Kompartí un biblioteka huntu, yu, welo, tur hende, sin kuenta di Google, sin upload, y sin un server straño ku ta warda bo potrètnan di famia. Bo potrètnan ta keda riba bo mes aparatonan."
+  },
+  "photographer": {
+    "eyebrow": "Pa fotógrafo",
+    "title": "Bo biblioteka. Bo klientenan. Sin cloud meimei.",
+    "subtitle": "Un biblioteka privá pa fotógrafo profeshonal. Haña kualke potrèt den algun sekonde ku AI riba bo aparato, y kompartí un set ku un kliente sin upload'é na un terser partido."
+  }
 }

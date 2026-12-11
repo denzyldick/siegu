@@ -222,7 +222,9 @@
       "compare_immich": "vs Immich",
       "guide_apple_photos": "Importeren van Apple Photos",
       "compare": "vs Google Photos",
-      "guide_google_photos": "Importeren van Google Photos"
+      "guide_google_photos": "Importeren van Google Photos",
+      "family": "Siegu voor gezinnen",
+      "photographers": "Siegu voor fotografen"
     },
     "company": "Bedrijf",
     "company_links": {
@@ -252,7 +254,9 @@
     "title_macos": "macOS komt binnenkort.",
     "desc_macos": "Siegu voor Mac is onderweg. Laat je e-mail achter en we laten je weten zodra de Apple Silicon-versie klaar is om te downloaden.",
     "title_ios": "iOS komt binnenkort.",
-    "desc_ios": "Siegu voor iPhone en iPad is onderweg. Laat je e-mail achter en we laten je weten zodra hij klaar is om te downloaden."
+    "desc_ios": "Siegu voor iPhone en iPad is onderweg. Laat je e-mail achter en we laten je weten zodra hij klaar is om te downloaden.",
+    "title_photographer": "Het fotografenplan komt eraan.",
+    "desc_photographer": "We werken aan een plan voor werkende fotografen. Laat je e-mail achter en we laten je weten zodra het er is, en wat het inhoudt."
   },
   "download": {
     "title": "Download Siegu gratis",
@@ -297,5 +301,15 @@
   "pricing.anchor_title": "Google Photos charges by the gigabyte, and it sees whatever you upload.",
   "pricing.anchor_body": "Siegu is een vast maandbedrag voor een private, oneindige bibliotheek op je eigen apparaat. Een abonnement — opzegbaar wanneer je wilt, upgrades inbegrepen zolang je geabonneerd bent. Je herinneringen zijn geen trainingsdata.",
   "pricing.anchor_cta": "See the comparison",
-  "pricing.sticky": "Save 20% with the annual plan."
+  "pricing.sticky": "Save 20% with the annual plan.",
+  "family": {
+    "eyebrow": "Voor gezinnen",
+    "title": "Eén plan. Het hele gezin. Geen cloud.",
+    "subtitle": "Deel samen één bibliotheek, kinderen, grootouders, iedereen, zonder Google-account, zonder uploads en zonder server van een vreemde die je familiefoto's bewaart. Je foto's blijven op je eigen apparaten."
+  },
+  "photographer": {
+    "eyebrow": "Voor fotografen",
+    "title": "Je bibliotheek. Je klanten. Geen cloud ertussen.",
+    "subtitle": "Een private fotobibliotheek voor werkende fotografen. Vind elke foto in seconden met AI op je apparaat en deel een set met een klant zonder hem naar een derde partij te uploaden."
+  }
 }

@@ -222,7 +222,9 @@
       "compare_immich": "vs Immich",
       "guide_apple_photos": "Importar do Apple Photos",
       "compare": "vs Google Photos",
-      "guide_google_photos": "Importar do Google Photos"
+      "guide_google_photos": "Importar do Google Photos",
+      "family": "Siegu para famílias",
+      "photographers": "Siegu para fotógrafos"
     },
     "company": "Empresa",
     "company_links": {
@@ -252,7 +254,9 @@
     "title_macos": "O macOS chega em breve.",
     "desc_macos": "O Siegu para Mac está a caminho. Deixa o teu email e avisamos-te assim que a versão Apple Silicon estiver pronta para descarregar.",
     "title_ios": "O iOS chega em breve.",
-    "desc_ios": "O Siegu para iPhone e iPad está a caminho. Deixa o teu email e avisamos-te assim que estiver pronto para descarregar."
+    "desc_ios": "O Siegu para iPhone e iPad está a caminho. Deixa o teu email e avisamos-te assim que estiver pronto para descarregar.",
+    "title_photographer": "O plano para fotógrafos chega em breve.",
+    "desc_photographer": "Estamos a preparar um plano para fotógrafos profissionais. Deixa o teu email e avisamos-te assim que estiver pronto, e o que inclui."
   },
   "download": {
     "title": "Baixe Siegu grátis",
@@ -297,5 +301,15 @@
   "pricing.anchor_title": "Google Photos charges by the gigabyte, and it sees whatever you upload.",
   "pricing.anchor_body": "O Siegu é uma tarifa mensal fixa para uma biblioteca privada e infinita que vive no seu dispositivo. Uma assinatura — cancele quando quiser, com atualizações incluídas enquanto estiver assinado. As suas memórias não são dados de treino.",
   "pricing.anchor_cta": "See the comparison",
-  "pricing.sticky": "Save 20% with the annual plan."
+  "pricing.sticky": "Save 20% with the annual plan.",
+  "family": {
+    "eyebrow": "Para famílias",
+    "title": "Um só plano. Toda a família. Sem nuvem.",
+    "subtitle": "Partilhem uma só biblioteca, filhos, avós, todos, sem conta Google, sem carregamentos e sem um servidor estranho a guardar as fotos da vossa família. As vossas fotos ficam nos vossos dispositivos."
+  },
+  "photographer": {
+    "eyebrow": "Para fotógrafos",
+    "title": "A tua biblioteca. Os teus clientes. Sem nuvem pelo meio.",
+    "subtitle": "Uma biblioteca privada para fotógrafos profissionais. Encontra qualquer foto em segundos com IA no teu dispositivo e partilha uma seleção com um cliente sem a carregar para terceiros."
+  }
 }

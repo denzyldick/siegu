@@ -222,7 +222,9 @@
       "compare_immich": "vs Immich",
       "guide_apple_photos": "Importare da Apple Photos",
       "compare": "vs Google Photos",
-      "guide_google_photos": "Importare da Google Photos"
+      "guide_google_photos": "Importare da Google Photos",
+      "family": "Siegu per le famiglie",
+      "photographers": "Siegu per i fotografi"
     },
     "company": "Azienda",
     "company_links": {
@@ -252,7 +254,9 @@
     "title_macos": "macOS in arrivo.",
     "desc_macos": "Siegu per Mac è in arrivo. Lascia la tua email e ti avviseremo appena la versione Apple Silicon sarà pronta da scaricare.",
     "title_ios": "iOS in arrivo.",
-    "desc_ios": "Siegu per iPhone e iPad è in arrivo. Lascia la tua email e ti avviseremo appena sarà pronto da scaricare."
+    "desc_ios": "Siegu per iPhone e iPad è in arrivo. Lascia la tua email e ti avviseremo appena sarà pronto da scaricare.",
+    "title_photographer": "Il piano per fotografi arriva presto.",
+    "desc_photographer": "Stiamo preparando un piano per fotografi professionisti. Lascia la tua email e ti faremo sapere appena sarà pronto, e cosa include."
   },
   "download": {
     "title": "Scarica Siegu gratis",
@@ -297,5 +301,15 @@
   "pricing.anchor_title": "Google Photos charges by the gigabyte, and it sees whatever you upload.",
   "pricing.anchor_body": "Siegu è una tariffa mensile fissa per una libreria privata e infinita che vive sul tuo dispositivo. Un abbonamento — disdici quando vuoi, aggiornamenti inclusi finché sei abbonato. I tuoi ricordi non sono dati di addestramento.",
   "pricing.anchor_cta": "See the comparison",
-  "pricing.sticky": "Save 20% with the annual plan."
+  "pricing.sticky": "Save 20% with the annual plan.",
+  "family": {
+    "eyebrow": "Per le famiglie",
+    "title": "Un solo piano. Tutta la famiglia. Nessun cloud.",
+    "subtitle": "Condividete un'unica libreria insieme, figli, nonni, tutti, senza account Google, senza caricamenti e senza un server estraneo che conserva le foto della vostra famiglia. Le vostre foto restano sui vostri dispositivi."
+  },
+  "photographer": {
+    "eyebrow": "Per i fotografi",
+    "title": "La tua libreria. I tuoi clienti. Nessun cloud in mezzo.",
+    "subtitle": "Una libreria fotografica privata per fotografi professionisti. Trova qualsiasi scatto in secondi con l'IA sul tuo dispositivo e condividi una selezione con un cliente senza caricarla da terzi."
+  }
 }
