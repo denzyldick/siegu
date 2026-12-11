@@ -286,36 +286,50 @@
             v-if="currentSectionItem?.kind === 'person'"
             class="person-filter-bar d-flex align-center flex-wrap ga-2 mt-2"
           >
-            <v-chip
+            <v-tooltip
               v-for="pid in personFilterInclude"
-              :key="pid"
-              variant="tonal"
-              color="primary"
-              size="small"
-              class="person-chip face-chip"
-              @click.self="togglePersonInclude(pid)"
+              :key="'inc-' + pid"
+              :text="personName(pid) || ''"
+              :disabled="!personName(pid)"
+              location="top"
             >
-              <img :src="personFaceSrc(pid)" class="face-chip-img" alt="" />
-              <span v-if="personName(pid)" class="face-chip-name">{{ personName(pid) }}</span>
-              <v-icon size="14" class="ml-1" @click.stop="togglePersonInclude(pid)">
-                mdi-close
-              </v-icon>
-            </v-chip>
-            <v-chip
+              <template #activator="{ props }">
+                <button
+                  v-bind="props"
+                  type="button"
+                  class="person-face-btn is-include"
+                  :aria-label="personName(pid) || 'Remove filter'"
+                  @click="togglePersonInclude(pid)"
+                >
+                  <img :src="personFaceSrc(pid)" class="person-face-img" alt="" />
+                  <span class="person-face-badge">
+                    <v-icon size="13">mdi-close</v-icon>
+                  </span>
+                </button>
+              </template>
+            </v-tooltip>
+            <v-tooltip
               v-for="pid in personFilterExclude"
-              :key="pid"
-              variant="tonal"
-              color="error"
-              size="small"
-              class="person-chip face-chip"
-              @click.self="togglePersonExclude(pid)"
+              :key="'exc-' + pid"
+              :text="personName(pid) || ''"
+              :disabled="!personName(pid)"
+              location="top"
             >
-              <img :src="personFaceSrc(pid)" class="face-chip-img" alt="" />
-              <span v-if="personName(pid)" class="face-chip-name">{{ personName(pid) }}</span>
-              <v-icon size="14" class="ml-1" @click.stop="togglePersonExclude(pid)">
-                mdi-close
-              </v-icon>
-            </v-chip>
+              <template #activator="{ props }">
+                <button
+                  v-bind="props"
+                  type="button"
+                  class="person-face-btn is-exclude"
+                  :aria-label="personName(pid) || 'Remove filter'"
+                  @click="togglePersonExclude(pid)"
+                >
+                  <img :src="personFaceSrc(pid)" class="person-face-img" alt="" />
+                  <span class="person-face-badge">
+                    <v-icon size="13">mdi-close</v-icon>
+                  </span>
+                </button>
+              </template>
+            </v-tooltip>
             <v-btn-toggle
               v-if="personCooccurrences.length > 0"
               :model-value="personFilterMatch"
@@ -360,22 +374,29 @@
             <span class="text-caption text-disabled">
               {{ $t('albums.also_with') }}
             </span>
-            <v-chip
+            <v-tooltip
               v-for="co in personCooccurrences.slice(0, 8)"
               :key="co.person_id"
-              variant="flat"
-              color="surface"
-              size="small"
-              class="person-chip face-chip"
-              @click="togglePersonInclude(co.person_id)"
+              :text="co.person_name || ''"
+              :disabled="!co.person_name"
+              location="top"
             >
-              <img
-                :src="getFaceImageSrc(co.representative_crop, co.representative_encoded)"
-                class="face-chip-img"
-                alt=""
-              />
-              <span v-if="co.person_name" class="face-chip-name">{{ co.person_name }}</span>
-            </v-chip>
+              <template #activator="{ props }">
+                <button
+                  v-bind="props"
+                  type="button"
+                  class="person-face-btn"
+                  :aria-label="co.person_name || 'Add person filter'"
+                  @click="togglePersonInclude(co.person_id)"
+                >
+                  <img
+                    :src="getFaceImageSrc(co.representative_crop, co.representative_encoded)"
+                    class="person-face-img"
+                    alt=""
+                  />
+                </button>
+              </template>
+            </v-tooltip>
           </div>
         </div>
         <v-spacer></v-spacer>
@@ -570,16 +591,6 @@
               width="3"
             ></v-progress-circular>
           </div>
-          <v-btn
-            v-else-if="!searching && !allLoaded && items.length > 0"
-            @click="loadMore"
-            variant="tonal"
-            color="primary"
-            size="large"
-            class="load-more-btn mx-auto"
-          >
-            {{ $t('albums.load_more') }} ({{ items.length }} photos so far)
-          </v-btn>
         </v-fade-transition>
       </div>
 
@@ -1058,6 +1069,7 @@ const personFilterMatch = ref<'and' | 'or'>('and');
 const personCooccurrences = ref<PersonCooccurrence[]>([]);
 const personFilterLoading = ref(false);
 const prefetchSentinel = ref<HTMLDivElement | null>(null);
+let prefetchObserver: IntersectionObserver | null = null;
 const showPeopleManageFallback = computed(
   () => namedPeopleCount.value === 0 && (unnamedFaces.value.length > 0 || indexingCount.value > 0),
 );
@@ -1152,7 +1164,9 @@ function sectionSubtitle(section: AlbumSection): string {
   const count = section.items.length;
   switch (section.id) {
     case 'favorites':
-      return countLabel('count_photos', count);
+      // The favorites section carries one pseudo-item per cover but every item
+      // stores the true favorite total in `count`; don't report the cover cap.
+      return countLabel('count_photos', section.items[0]?.count ?? count);
     case 'people': {
       const base = countLabel('count_people', count);
       const unnamed = unnamedFaces.value.length;
@@ -1273,6 +1287,14 @@ function kindLabel(kind: string): string {
       return t('albums.kind_trip');
     case 'smart':
       return t('albums.kind_smart');
+    case 'favorites':
+      return t('albums.kind_favorites');
+    case 'trash':
+      return t('albums.kind_trash');
+    case 'location':
+      return t('albums.kind_location');
+    case 'document':
+      return t('albums.kind_document');
     default:
       return t('albums.kind_album');
   }
@@ -1835,30 +1857,40 @@ onMounted(async () => {
 
   // Load more items and prefetch their thumbnail URLs as the user scrolls
   // near the bottom of the grid, so the next page is ready before it comes
-  // into view.
-  if (prefetchSentinel.value) {
-    const prefetchObserver = new IntersectionObserver(
-      async (entries) => {
-        const entry = entries[0];
-        if (!entry || !entry.isIntersecting) return;
-        if (loadingContents.value || allLoaded.value) return;
-        void loadMore();
-        const start = displayItems.value.length;
-        const batch = displayItems.value.slice(Math.max(0, start - 10), start);
-        if (batch.length > 0) {
-          void prefetchUrls(batch, 'thumb');
-        }
-      },
-      { threshold: 0, rootMargin: '1500px' },
-    );
-    prefetchObserver.observe(prefetchSentinel.value);
-  }
+  // into view. The sentinel only exists while a section/album is open, so the
+  // observer is (re)attached whenever the template ref appears.
+  watch(
+    prefetchSentinel,
+    (el) => {
+      prefetchObserver?.disconnect();
+      prefetchObserver = null;
+      if (!el) return;
+      prefetchObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry || !entry.isIntersecting) return;
+          if (loadingContents.value || allLoaded.value) return;
+          void loadMore();
+          const start = displayItems.value.length;
+          const batch = displayItems.value.slice(Math.max(0, start - 10), start);
+          if (batch.length > 0) {
+            void prefetchUrls(batch, 'thumb');
+          }
+        },
+        { threshold: 0, rootMargin: '1500px' },
+      );
+      prefetchObserver.observe(el);
+    },
+    { flush: 'post' },
+  );
 });
 
 onUnmounted(() => {
   if (resizeTimer) clearTimeout(resizeTimer);
   if (resizeListener) window.removeEventListener('resize', resizeListener);
   if (searchTimer) clearTimeout(searchTimer);
+  prefetchObserver?.disconnect();
+  prefetchObserver = null;
   unlistenRefreshed?.();
   unlistenShareOneTime?.();
 });
@@ -2281,51 +2313,65 @@ onUnmounted(() => {
   transform: translateY(-6px);
 }
 
-/* Person multi-filter chips */
+/* Person multi-filter face buttons */
 .person-filter-bar {
   gap: 8px;
 }
 .person-cooccur-bar {
   gap: 8px;
 }
-.person-chip {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 160px;
-}
-.person-chip prepend-icon {
-  /* keep icon small inside chip */
-}
 
-/* Face thumbnail chips for co-occurring people */
-.face-chip-img {
-  width: 32px;
-  height: 32px;
-  border-radius: 16px;
-  object-fit: cover;
-  margin-right: 6px;
+.person-face-btn {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
   background: rgb(var(--v-theme-surface-variant));
+  box-shadow: 0 0 0 2px rgba(var(--v-theme-on-surface), 0.1);
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
 }
-
-.face-chip-name {
-  font-size: 0.75rem;
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100px;
+.person-face-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0 0 2px rgba(var(--v-theme-on-surface), 0.3);
 }
-.face-chip-count {
-  font-size: 0.65rem;
+.person-face-btn.is-include {
+  box-shadow: 0 0 0 2px rgb(var(--v-theme-primary));
 }
-.face-chip {
-  gap: 4px;
-  max-width: 170px;
+.person-face-btn.is-exclude {
+  box-shadow: 0 0 0 2px rgb(var(--v-theme-error));
 }
-
-/* Load more button - make it more visible */
-.load-more-btn {
-  max-width: 400px;
+.person-face-btn.is-exclude .person-face-img {
+  filter: grayscale(0.7);
+  opacity: 0.75;
+}
+.person-face-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.person-face-badge {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-on-surface));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.person-face-btn.is-exclude .person-face-badge {
+  background: rgb(var(--v-theme-error));
+  color: rgb(var(--v-theme-on-error));
 }
 </style>

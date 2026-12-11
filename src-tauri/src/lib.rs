@@ -127,14 +127,25 @@ pub fn run() {
 
     // Desktop ships Chromium (CEF); mobile keeps the system webview (wry).
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    let builder = builder.runtime(
-        tauri_runtime_cef::Cef::default()
+    let builder = builder.runtime({
+        let cef = tauri_runtime_cef::Cef::default()
             // A photo manager has no use for spellcheck squiggles in search fields.
             .profile_preference("spellcheck.enabled", false)
             // Disable CEF sandbox: required in containerized/dev environments
             // where unprivileged user namespaces or setuid sandbox are unavailable.
-            .command_line_arg("no-sandbox", None::<String>),
-    );
+            .command_line_arg("no-sandbox", None::<String>);
+        // TEMP(verification): opt-in CDP endpoint for driving the native window.
+        match std::env::var("SIEGU_CEF_DEBUG_PORT")
+            .ok()
+            .and_then(|port| port.parse::<u16>().ok())
+        {
+            Some(port) => cef.remote_debugging(tauri_runtime_cef::RemoteDebugging::Port {
+                port,
+                allowed_origins: Vec::new(),
+            }),
+            None => cef,
+        }
+    });
     #[cfg(any(target_os = "android", target_os = "ios"))]
     let builder = builder.runtime(tauri_runtime_wry::Wry::default());
     #[cfg(not(any(target_os = "android", target_os = "ios")))]

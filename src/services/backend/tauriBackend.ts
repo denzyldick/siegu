@@ -18,11 +18,12 @@ import {
 } from '@/services/tauri';
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { useMediaUrl } from '@/composables/useMediaUrl';
+import { isVideoFile } from '@/types/media';
 import type { Backend, MediaKind } from './interface';
 import { mediaCacheKey } from './interface';
 
 export function tauriBackend(): Backend {
-  const { ensurePort, thumbUrl, imageUrl } = useMediaUrl();
+  const { ensurePort, thumbUrl, imageUrl, videoUrl } = useMediaUrl();
   const mediaCache = new Map<string, string>();
 
   return {
@@ -52,7 +53,12 @@ export function tauriBackend(): Backend {
       await ensurePort();
       const photo = await getPhotoById(Number(id));
       if (!photo) return null;
-      const url = kind === 'thumb' ? thumbUrl(photo.location) : imageUrl(photo.location);
+      const url =
+        kind === 'thumb'
+          ? thumbUrl(photo.location)
+          : isVideoFile(photo.location)
+            ? videoUrl(photo.location)
+            : imageUrl(photo.location);
       if (url) mediaCache.set(key, url);
       return url;
     },

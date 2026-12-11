@@ -85,6 +85,7 @@ if (typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAUR
 }
 
 import { getThemePreference, initSystemTheme, resolveTheme, syncTheme } from './services/theme';
+import { videoCodecSupport } from './utils/mediaCapabilities';
 
 const savedLang: string = localStorage.getItem('siegu_language') || 'en';
 
@@ -237,6 +238,11 @@ void initSystemTheme((resolved) => {
 
 const pinia = createPinia();
 pinia.use(piniaPluginPersistedstate);
+
+// Chromium builds without proprietary codecs (the CEF runtime shipped with the
+// desktop app) reject H.264/AAC outright. Log the probe so a "video failed"
+// report can be distinguished from a broken file at a glance.
+console.info('[media] codec support:', JSON.stringify(videoCodecSupport()));
 
 createApp(App).use(pinia).use(vuetify).use(i18n).mount('#app');
 

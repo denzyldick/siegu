@@ -25,6 +25,13 @@ type DirCache = Arc<std::sync::Mutex<(std::time::Instant, Vec<String>)>>;
 
 const ROOT_CACHE_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(5);
 const THUMB_CONCURRENCY: usize = 4;
+/// How many distinct videos may transcode at once. Transcodes are CPU/GPU
+/// heavy; the server stays responsive for thumbnails and images while one or
+/// two run in the background.
+const VIDEO_TRANSCODE_CONCURRENCY: usize = 2;
+/// VP9 in WebM is decodable by the CEF runtime shipped with the desktop app,
+/// unlike the H.264/AAC files most cameras produce.
+const TRANSCODE_MAX_WIDTH: u32 = 1920;
 
 /// Refresh the allowlist from the library. Received sync files land under the
 /// resolved sync target dir, which is not always one of the monitored photo
@@ -182,7 +189,7 @@ pub async fn serve_media_file(
     path: &Path,
     range: Option<String>,
     is_head: bool,
-) -> Result<impl warp::Reply, warp::Rejection> {
+) -> Result<warp::http::Response<bytes::Bytes>, warp::Rejection> {
     use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
     let meta = match tokio::fs::metadata(path).await {
@@ -247,6 +254,207 @@ pub async fn serve_media_file(
         bytes.unwrap_or_default()
     };
     builder.body(body).map_err(|_| warp::reject::not_found())
+}
+
+/// Content-addressable key for a transcoded video. The source size and mtime
+/// are part of the key so editing or replacing a file invalidates its cache.
+pub fn transcode_cache_key(path: &Path, len: u64, modified: u64) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(path.as_os_str().to_string_lossy().as_bytes());
+    hasher.update(b"\0");
+    hasher.update(len.to_le_bytes());
+    hasher.update(modified.to_le_bytes());
+    hasher.finalize().encode_hex()
+}
+
+fn transcode_output_ok(path: &Path) -> bool {
+    std::fs::metadata(path)
+        .map(|meta| meta.is_file() && meta.len() > 1024)
+        .unwrap_or(false)
+}
+
+fn ffmpeg_succeeded(mut command: std::process::Command) -> bool {
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+/// Hardware-accelerated VP9 transcode through VAAPI. Used first because it is
+/// several times faster than software encoding on machines with an Intel/AMD
+/// iGPU. Returns `false` on any failure so the caller can fall back.
+fn transcode_video_vaapi(input: &Path, output: &Path) -> bool {
+    let filter = format!("scale='min({TRANSCODE_MAX_WIDTH},iw)':-2,format=nv12,hwupload");
+    let mut command = std::process::Command::new("ffmpeg");
+    command
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-vaapi_device",
+            "/dev/dri/renderD128",
+            "-i",
+        ])
+        .arg(input)
+        .args([
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a:0?",
+            "-sn",
+            "-dn",
+            "-vf",
+            &filter,
+            "-c:v",
+            "vp9_vaapi",
+            "-b:v",
+            "2200k",
+            "-c:a",
+            "libopus",
+            "-b:a",
+            "96k",
+            "-f",
+            "webm",
+        ])
+        .arg(output);
+    ffmpeg_succeeded(command)
+}
+
+/// Portable software fallback (VP8 in WebM). `deadline=realtime` keeps encoding
+/// near real time, which matters because the viewer waits for the response.
+fn transcode_video_software(input: &Path, output: &Path) -> bool {
+    let filter = format!("scale='min({TRANSCODE_MAX_WIDTH},iw)':-2");
+    let mut command = std::process::Command::new("ffmpeg");
+    command
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(input)
+        .args([
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a:0?",
+            "-sn",
+            "-dn",
+            "-vf",
+            &filter,
+            "-c:v",
+            "libvpx",
+            "-deadline",
+            "realtime",
+            "-cpu-used",
+            "8",
+            "-b:v",
+            "1400k",
+            "-c:a",
+            "libopus",
+            "-b:a",
+            "96k",
+            "-f",
+            "webm",
+        ])
+        .arg(output);
+    ffmpeg_succeeded(command)
+}
+
+/// Unique scratch path per transcode. Two requests for the same video can
+/// arrive together (a second window, a range retry), and they must not write
+/// the same `.tmp` file while ffmpeg runs.
+fn transcode_temp_path(output: &Path) -> std::path::PathBuf {
+    static NEXT_TMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let nonce = NEXT_TMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    output.with_extension(format!("webm.{}-{nonce}.tmp", std::process::id()))
+}
+
+/// Transcode `input` to a cache file at `output`, preferring VAAPI and falling
+/// back to software VP8. Writes to a temp file first so a cancelled or failed
+/// run can never leave a half-written WebM that later looks cacheable.
+fn transcode_to_webm(input: &Path, output: &Path) -> bool {
+    let Some(parent) = output.parent() else {
+        return false;
+    };
+    if std::fs::create_dir_all(parent).is_err() {
+        return false;
+    }
+    let tmp = transcode_temp_path(output);
+    let _ = std::fs::remove_file(&tmp);
+
+    let mut ok = transcode_video_vaapi(input, &tmp) && transcode_output_ok(&tmp);
+    if !ok {
+        let _ = std::fs::remove_file(&tmp);
+        ok = transcode_video_software(input, &tmp) && transcode_output_ok(&tmp);
+    }
+    if !ok {
+        let _ = std::fs::remove_file(&tmp);
+        return false;
+    }
+    // Another request may have finished the same transcode while this one ran.
+    if output.exists() {
+        let _ = std::fs::remove_file(&tmp);
+        return true;
+    }
+    if std::fs::rename(&tmp, output).is_ok() {
+        return true;
+    }
+    let _ = std::fs::remove_file(&tmp);
+    output.exists()
+}
+
+/// Serve a video as WebM, transcoding and caching it on first request. The
+/// webview's Chromium build has no proprietary codecs, so H.264/AAC originals
+/// play only after this conversion.
+pub async fn serve_transcoded_video(
+    path: &Path,
+    range: Option<String>,
+    is_head: bool,
+    cache_dir: PathBuf,
+    semaphore: Arc<tokio::sync::Semaphore>,
+) -> Result<warp::http::Response<bytes::Bytes>, warp::Rejection> {
+    let meta = match tokio::fs::metadata(path).await {
+        Ok(meta) if meta.is_file() => meta,
+        _ => return Err(warp::reject::not_found()),
+    };
+    let len = meta.len();
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let key = transcode_cache_key(path, len, modified);
+    let cached = cache_dir.join(format!("{key}.webm"));
+
+    let cache_hit = |path: &Path| {
+        std::fs::metadata(path)
+            .map(|meta| meta.is_file())
+            .unwrap_or(false)
+    };
+
+    if !cache_hit(&cached) {
+        // Serialise duplicate requests for the same/different videos so a page
+        // full of thumbnails cannot spawn an unbounded number of ffmpeg jobs.
+        let _permit = semaphore
+            .acquire_owned()
+            .await
+            .map_err(|_| warp::reject::not_found())?;
+        if !cache_hit(&cached) {
+            let input = path.to_path_buf();
+            let output = cached.clone();
+            let transcoded =
+                tokio::task::spawn_blocking(move || transcode_to_webm(&input, &output))
+                    .await
+                    .unwrap_or(false);
+            if !transcoded {
+                tracing::warn!("media server: could not transcode video {}", path.display());
+                return Err(warp::reject::not_found());
+            }
+        }
+    }
+
+    serve_media_file(&cached, range, is_head).await
 }
 
 /// Serve an in-memory media item fetched over the view-only data channel.
@@ -450,6 +658,43 @@ async fn serve_forever(
         })
         .boxed();
 
+    // `/video` mirrors `/media` but returns a WebM the embedded CEF build can
+    // actually decode (no proprietary H.264/AAC support there). Transcodes are
+    // cached by source path + size + mtime under `<config>/video_cache`.
+    let video_config = config_path.clone();
+    let video_roots = Arc::clone(&cache);
+    let video_cache_dir = Path::new(&config_path).join("video_cache");
+    let video_semaphore: Arc<tokio::sync::Semaphore> =
+        Arc::new(tokio::sync::Semaphore::new(VIDEO_TRANSCODE_CONCURRENCY));
+    let video = warp::get()
+        .or(warp::head())
+        .unify()
+        .and(warp::path("video"))
+        .and(warp::path::tail())
+        .and(warp::header::optional::<String>("range"))
+        .and(warp::method())
+        .and_then(
+            move |tail: warp::path::Tail, range: Option<String>, method| {
+                let cache = Arc::clone(&video_roots);
+                let config = video_config.clone();
+                let cache_dir = video_cache_dir.clone();
+                let semaphore = Arc::clone(&video_semaphore);
+                async move {
+                    let decoded = percent_encoding::percent_decode_str(tail.as_str())
+                        .decode_utf8_lossy()
+                        .into_owned();
+                    let roots = load_allowed_roots(&config, &cache);
+                    let path = PathBuf::from(decoded);
+                    if !path_within_roots(&roots, &path) {
+                        return Err(warp::reject::not_found());
+                    }
+                    let is_head = method == warp::http::Method::HEAD;
+                    serve_transcoded_video(&path, range, is_head, cache_dir, semaphore).await
+                }
+            },
+        )
+        .boxed();
+
     let addr: std::net::SocketAddr = ([127, 0, 0, 1], 0).into();
     let listener = tokio::net::TcpListener::bind(addr)
         .await
@@ -461,7 +706,7 @@ async fn serve_forever(
     // socket is live. The caller holds the same runtime we block on and can
     // stop the server with `MediaServer::shutdown`.
     let _ = ready.send(addr.port());
-    warp::serve(media.or(thumb).or(remote))
+    warp::serve(media.or(thumb).or(remote).or(video))
         .incoming(listener)
         .graceful(async {
             let _ = shutdown.await;
@@ -512,6 +757,23 @@ mod tests {
         std::os::unix::fs::symlink(&secret, &link).unwrap();
 
         assert!(!path_within_roots(&[photo_dir], &link));
+    }
+
+    #[test]
+    fn transcode_cache_key_tracks_source_metadata() {
+        let path = Path::new("/photos/a.mp4");
+        assert_eq!(
+            transcode_cache_key(path, 100, 200),
+            transcode_cache_key(path, 100, 200)
+        );
+        assert_ne!(
+            transcode_cache_key(path, 100, 200),
+            transcode_cache_key(path, 101, 200)
+        );
+        assert_ne!(
+            transcode_cache_key(path, 100, 200),
+            transcode_cache_key(path, 100, 201)
+        );
     }
 
     #[test]

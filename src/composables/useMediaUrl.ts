@@ -70,10 +70,12 @@ export function useMediaUrl() {
   //    below, which delegate to the active Backend (`/media|/thumb` on webHost,
   //    WebRTC blob on guest).
 
+  // Native CEF ships without proprietary codecs, so videos are served through
+  // `/video` (transcoded to WebM on demand). Images still use `/media`.
   function videoUrl(location: string): string | null {
     if (!sharedPort.value || !location) return null;
     const encoded = encodeURIComponent(location);
-    return `http://127.0.0.1:${sharedPort.value}/media/${encoded}`;
+    return `http://127.0.0.1:${sharedPort.value}/video/${encoded}`;
   }
 
   function imageUrl(location: string): string | null {
@@ -139,7 +141,12 @@ export function useMediaUrl() {
         return item.encoded || null;
       }
     }
-    const url = (kind === 'thumb' ? thumbUrl(location) : imageUrl(location)) ?? null;
+    const url =
+      (kind === 'thumb'
+        ? thumbUrl(location)
+        : isVideoFile(location)
+          ? videoUrl(location)
+          : imageUrl(location)) ?? null;
     if (url) {
       cacheSet(item, kind, url);
       return url;

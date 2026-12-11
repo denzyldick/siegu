@@ -129,6 +129,8 @@ import { useI18n } from 'vue-i18n';
 import { useMediaUrl } from '@/composables/useMediaUrl';
 import { isVideo as checkIsVideo } from '@/composables/useMediaUtils';
 import { acquireDecodeSlot, releaseDecodeSlot } from '@/composables/useDecodeQueue';
+import { isTauri } from '@/services/tauri';
+import { canPlayVideoFile } from '@/utils/mediaCapabilities';
 import type { MediaItem } from '@/types/media';
 
 const props = withDefaults(
@@ -386,8 +388,14 @@ onUnmounted(() => {
 
 // Hover-preview takes precedence over the poster; without hover support
 // (touch devices) or with reduced motion the poster stays put.
+// Hover previews stream the original file. In the desktop webview an H.264 MP4
+// cannot decode, and requesting it would start a pointless transcode just for
+// a tooltip-sized preview, so keep the poster there.
+const canHoverPreview = computed(
+  () => !isTauri || canPlayVideoFile(props.path?.location),
+);
 const showHoverPreview = computed(
-  () => isVideo.value && hovering.value && !!computedVideoUrl.value,
+  () => isVideo.value && hovering.value && !!computedVideoUrl.value && canHoverPreview.value,
 );
 
 const imageSrc = computed(() => {
@@ -506,11 +514,12 @@ function handleClick(): void {
 
 function onVideoError(event: Event): void {
   const target = event.target as HTMLMediaElement | null;
-  console.error('[MediaCard] Failed to load video:', {
-    src: target?.currentSrc || target?.src || null,
-    code: target?.error?.code ?? null,
-    location: props.path?.location,
-  });
+  const code = target?.error?.code ?? null;
+  const detail = target?.error?.message ?? '';
+  console.error(
+    `[MediaCard] Failed to load video (code=${code}${detail ? `, ${detail}` : ''}): ` +
+      `${target?.currentSrc || target?.src || ''} — ${props.path?.location ?? ''}`,
+  );
 }
 
 onUnmounted(() => {

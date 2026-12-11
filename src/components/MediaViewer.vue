@@ -150,6 +150,18 @@
                           @ready="videoReady = true"
                         />
                       </div>
+                      <div
+                        v-if="computedVideoUrl && !videoReady && !videoFailed"
+                        class="video-preparing"
+                        aria-hidden="true"
+                      >
+                        <v-progress-circular
+                          indeterminate
+                          size="34"
+                          width="3"
+                          color="white"
+                        ></v-progress-circular>
+                      </div>
                     </template>
                   </div>
                 </div>
@@ -871,12 +883,14 @@ const currentOriginal = mediaSrcRef(currentPhotoRef, 'original');
 
 const fullPhotoLoaded = ref(false);
 const videoReady = ref(false);
+const videoFailed = ref(false);
 
 watch(
   () => currentPhoto.value?.id ?? '',
   () => {
     fullPhotoLoaded.value = false;
     videoReady.value = false;
+    videoFailed.value = false;
   },
 );
 
@@ -1048,11 +1062,13 @@ function clearAnalysisListener(): void {
 
 function onVideoError(event: Event): void {
   const target = event.target as HTMLMediaElement | null;
-  console.error('[MediaViewer] Failed to load video:', {
-    src: target?.currentSrc || target?.src || null,
-    code: target?.error?.code ?? null,
-    location: currentPhoto.value?.location,
-  });
+  const code = target?.error?.code ?? null;
+  const detail = target?.error?.message ?? '';
+  videoFailed.value = true;
+  console.error(
+    `[MediaViewer] Failed to load video (code=${code}${detail ? `, ${detail}` : ''}): ` +
+      `${target?.currentSrc || target?.src || ''} — ${currentPhoto.value?.location ?? ''}`,
+  );
   snackbar.value = { show: true, text: 'Failed to load video', error: true };
 }
 
@@ -1716,6 +1732,18 @@ onUnmounted(() => {
 .video-reveal.is-ready {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* Shown over the poster while a video is fetched/transcoded. */
+.video-preparing {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.55));
 }
 
 .viewer-nav-btn {

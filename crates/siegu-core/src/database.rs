@@ -6995,7 +6995,7 @@ impl Database {
                 .map(|p| AlbumSectionItem {
                     id: p.id.clone(),
                     name: "Favorites".to_string(),
-                    count: 0,
+                    count: fav_count,
                     cover_encoded: if p.encoded.is_empty() {
                         None
                     } else {
@@ -7141,8 +7141,10 @@ impl Database {
             });
         }
 
-        // Places
-        let places = self.get_location_groups_light(8);
+        // Places — no practical cap: show every place that has photos, matching
+        // what the map shows. (The light query omits base64 covers, so a few
+        // hundred rows are cheap.)
+        let places = self.get_location_groups_light(1000);
         tracing::info!("[perf] places: {:?}", t0.elapsed());
         if !places.is_empty() {
             let items: Vec<AlbumSectionItem> = places
