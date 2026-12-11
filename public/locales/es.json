@@ -323,5 +323,12 @@
     "eyebrow": "Alternativa a Google Photos",
     "title": "Una alternativa a Google Photos sin nube",
     "subtitle": "Tus fotos, en tu máquina. Sin límite de 15 GB, sin factura de almacenamiento, sin subidas, y la IA que las organiza funciona en tu dispositivo."
+  },
+  "demo": {
+    "eyebrow": "Pruébalo ahora",
+    "title": "Prueba Siegu",
+    "desc": "Sin descarga, sin cuenta. Abre la demo en vivo en tu navegador y explora una biblioteca real de Siegu con 46 fotos y videos. Busca, abre un álbum, ponle nombre a una cara. Nada de lo que hagas en la demo se guarda.",
+    "cta": "Abrir la demo en vivo",
+    "note": "La demo usa una biblioteca de ejemplo. Tus fotos se quedan en tu propia máquina."
   }
 }

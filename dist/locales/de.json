@@ -323,5 +323,12 @@
     "eyebrow": "Google Photos Alternative",
     "title": "Eine Google Photos Alternative ohne Cloud",
     "subtitle": "Deine Fotos, auf deiner Maschine. Kein 15-GB-Limit, keine Speicherrechnung, keine Uploads, und die KI, die sie organisiert, läuft auf deinem Gerät."
+  },
+  "demo": {
+    "eyebrow": "Jetzt ausprobieren",
+    "title": "Siegu ausprobieren",
+    "desc": "Kein Download, kein Konto. Öffne die Live-Demo in deinem Browser und schau dich in einer echten Siegu-Bibliothek mit 46 Fotos und Videos um. Suche, öffne ein Album, gib einem Gesicht einen Namen. Nichts, was du in der Demo tust, wird gespeichert.",
+    "cta": "Live-Demo öffnen",
+    "note": "Die Demo läuft mit einer Beispielbibliothek. Deine eigenen Fotos bleiben auf deinem eigenen Rechner."
   }
 }
