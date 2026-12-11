@@ -1592,6 +1592,17 @@ pub struct FaceNameSuggestion {
     pub face_count: i32,
     pub representative_crop: Option<String>,
     pub representative_encoded: Option<String>,
+    /// A real face id belonging to the unnamed group. Needed to apply the
+    /// suggested name through `assign_name_to_face`, which is keyed by face id.
+    pub representative_face_id: Option<String>,
+}
+
+/// Result of auto-applying high-confidence suggestions: how many groups were
+/// named automatically, plus the lower-confidence ones left for review.
+#[derive(Debug, Clone, Serialize)]
+pub struct NameSuggestionReview {
+    pub applied: usize,
+    pub suggestions: Vec<FaceNameSuggestion>,
 }
 
 /// Decode a stored little-endian f32 embedding blob into a Vec<f32>.
@@ -4292,9 +4303,10 @@ impl Database {
         }
 
         // Load unnamed person groups with representative info and face count.
-        let mut unnamed: Vec<(String, Option<String>, Option<String>, i32)> = Vec::new();
+        let mut unnamed: Vec<(String, Option<String>, Option<String>, i32, Option<String>)> =
+            Vec::new();
         if let Ok(mut stmt) = self.connection.prepare(
-            "SELECT p.id, MIN(f.crop_path), MIN(f.encoded), COUNT(*)
+            "SELECT p.id, MIN(f.crop_path), MIN(f.encoded), COUNT(*), MIN(f.face_id)
              FROM people p
              JOIN faces f ON p.id = f.person_id
              WHERE (p.name IS NULL OR p.name = '')
@@ -4307,7 +4319,8 @@ impl Database {
                 let crop: Option<String> = row.get(1).ok();
                 let encoded: Option<String> = row.get(2).ok();
                 let count: i32 = row.get(3)?;
-                Ok((id, crop, encoded, count))
+                let face_id: Option<String> = row.get(4).ok();
+                Ok((id, crop, encoded, count, face_id))
             }) {
                 for r in iter.flatten() {
                     unnamed.push(r);
@@ -4316,7 +4329,7 @@ impl Database {
         }
 
         let mut suggestions: Vec<FaceNameSuggestion> = Vec::new();
-        for (uid, crop, encoded, count) in unnamed {
+        for (uid, crop, encoded, count, face_id) in unnamed {
             // Load all face embeddings for this unnamed person.
             let mut embeddings = Vec::new();
             if let Ok(mut stmt) = self.connection.prepare(
@@ -4366,6 +4379,7 @@ impl Database {
                     face_count: count,
                     representative_crop: crop,
                     representative_encoded: encoded,
+                    representative_face_id: face_id,
                 });
             }
         }
@@ -4376,6 +4390,38 @@ impl Database {
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
         suggestions
+    }
+
+    /// Apply the name for every suggestion at or above `auto_threshold`, then
+    /// return the lower-confidence matches that still need a human decision.
+    ///
+    /// The clustering pipeline itself merges faces at cosine similarity `0.5`,
+    /// so a cross-cluster match in the 0.8+ range is almost always the same
+    /// person. Merging those automatically keeps the review queue focused on
+    /// genuinely ambiguous faces instead of forcing confirmation of obvious
+    /// ones.
+    pub fn auto_apply_name_suggestions(
+        &self,
+        review_threshold: f32,
+        auto_threshold: f32,
+    ) -> NameSuggestionReview {
+        let suggestions = self.suggest_names_for_unnamed_faces(review_threshold);
+        let mut review = Vec::new();
+        let mut applied = 0usize;
+        for suggestion in suggestions {
+            if suggestion.similarity >= auto_threshold {
+                if let Some(face_id) = suggestion.representative_face_id.as_deref() {
+                    self.assign_name_to_face(face_id, &suggestion.suggested_person_name);
+                    applied += 1;
+                }
+            } else {
+                review.push(suggestion);
+            }
+        }
+        NameSuggestionReview {
+            applied,
+            suggestions: review,
+        }
     }
 
     /// List all unnamed people grouped by face similarity, ordered by face count.
@@ -11213,5 +11259,121 @@ mod tests {
         db.set_clip_embedding("x1", 1, Some(&emb_bytes(0.0)));
         assert_eq!(db.count_photos_missing_clip_embedding(false), 0);
         assert_eq!(db.count_photos_missing_clip_embedding(true), 1);
+    }
+
+    #[test]
+    fn suggest_names_apply_via_representative_face_renames_group() {
+        let db = test_db();
+
+        let mut emb = vec![0.0f32; 512];
+        emb[0] = 1.0;
+        let emb_bytes: Vec<u8> = emb.iter().flat_map(|f| f.to_le_bytes()).collect();
+        db.connection
+            .execute(
+                "INSERT INTO people (id, name, embedding) VALUES ('person-named', 'Luis', ?1)",
+                rusqlite::params![emb_bytes],
+            )
+            .unwrap();
+        let anon_id = db.create_anonymous_person(&emb);
+
+        db.connection
+            .execute(
+                "INSERT INTO photo (id, location, created, encoded) \
+                 VALUES ('p1', '/p1.jpg', '2026-01-01', '')",
+                (),
+            )
+            .unwrap();
+        let face_emb: Vec<u8> = emb.iter().flat_map(|f| f.to_le_bytes()).collect();
+        db.connection
+            .execute(
+                "INSERT INTO faces (photo_id, face_id, crop_path, encoded, embedding, person_id) \
+                 VALUES ('p1', 'face-1', '/crop.jpg', 'enc', ?1, ?2)",
+                rusqlite::params![face_emb, anon_id],
+            )
+            .unwrap();
+
+        let suggestions = db.suggest_names_for_unnamed_faces(0.5);
+        assert_eq!(suggestions.len(), 1);
+        assert_eq!(suggestions[0].suggested_person_name, "Luis");
+        assert_eq!(
+            suggestions[0].representative_face_id.as_deref(),
+            Some("face-1")
+        );
+
+        // Applying the suggestion through its representative face id must name
+        // the whole group, so it no longer appears as an unnamed suggestion.
+        db.assign_name_to_face("face-1", "Luis");
+
+        assert!(
+            db.suggest_names_for_unnamed_faces(0.5).is_empty(),
+            "a named group must not keep being suggested"
+        );
+        let person_id: String = db
+            .connection
+            .query_row(
+                "SELECT person_id FROM faces WHERE face_id = 'face-1'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(person_id, "person-named");
+    }
+
+    #[test]
+    fn auto_apply_name_suggestions_merges_only_high_confidence() {
+        let db = test_db();
+
+        let mut high = vec![0.0f32; 512];
+        high[0] = 1.0;
+        let high_bytes: Vec<u8> = high.iter().flat_map(|f| f.to_le_bytes()).collect();
+        db.connection
+            .execute(
+                "INSERT INTO people (id, name, embedding) VALUES ('person-named', 'Luis', ?1)",
+                rusqlite::params![high_bytes],
+            )
+            .unwrap();
+
+        // Cosine 0.7 against the named centroid: below the 0.8 auto cutoff.
+        let mut mid = vec![0.0f32; 512];
+        mid[0] = 0.7;
+        mid[1] = (1.0f32 - 0.49).sqrt();
+
+        let high_id = db.create_anonymous_person(&high);
+        let mid_id = db.create_anonymous_person(&mid);
+
+        db.connection
+            .execute(
+                "INSERT INTO photo (id, location, created, encoded) \
+                 VALUES ('p1', '/p1.jpg', '2026-01-01', '')",
+                (),
+            )
+            .unwrap();
+        for (face_id, emb, person_id) in
+            [("face-high", &high, &high_id), ("face-mid", &mid, &mid_id)]
+        {
+            let bytes: Vec<u8> = emb.iter().flat_map(|f| f.to_le_bytes()).collect();
+            db.connection
+                .execute(
+                    "INSERT INTO faces (photo_id, face_id, crop_path, encoded, embedding, person_id) \
+                     VALUES ('p1', ?1, '/crop.jpg', 'enc', ?2, ?3)",
+                    rusqlite::params![face_id, bytes, person_id],
+                )
+                .unwrap();
+        }
+
+        let review = db.auto_apply_name_suggestions(0.5, 0.8);
+        assert_eq!(review.applied, 1, "only the >= 0.8 match auto-applies");
+        assert_eq!(review.suggestions.len(), 1, "0.7 match stays for review");
+        assert_eq!(review.suggestions[0].unnamed_person_id, mid_id);
+
+        let named_faces: i64 = db
+            .connection
+            .query_row(
+                "SELECT COUNT(*) FROM faces WHERE person_id = 'person-named'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(named_faces, 1);
     }
 }

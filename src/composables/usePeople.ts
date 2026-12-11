@@ -1,7 +1,7 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import { listen } from '@/services/invoke';
-import type { Person, FaceNameSuggestion } from '@/types/person';
+import type { Person, NameSuggestionReview } from '@/types/person';
 import {
   getPeople,
   getUnnamedFaces,
@@ -12,7 +12,7 @@ import {
   renamePerson,
   mergePeople,
   deleteFace,
-  suggestNamesForUnnamedFaces,
+  applyNameSuggestions,
 } from '@/services/tauri';
 import { getFaceImageSrc, normalizeIndexingCount } from '@/composables/useMediaUtils';
 
@@ -87,15 +87,15 @@ export function usePeople() {
     }
   }
 
-  async function suggestNames(threshold = 0.6): Promise<FaceNameSuggestion[]> {
-    console.log('[suggestNames] calling with threshold:', threshold);
+  async function suggestNames(
+    threshold = 0.6,
+    autoThreshold = 0.82,
+  ): Promise<NameSuggestionReview> {
     try {
-      const result = await suggestNamesForUnnamedFaces(threshold);
-      console.log('[suggestNames] got result count:', result.length);
-      return result;
+      return await applyNameSuggestions(threshold, autoThreshold);
     } catch (e) {
       console.error('Failed to suggest names:', e);
-      return [];
+      return { applied: 0, suggestions: [] };
     }
   }
 

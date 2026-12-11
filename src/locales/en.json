@@ -165,6 +165,7 @@
     "reset": "Reset Filters"
   },
   "people": {
+    "auto_named": "Auto-named high-confidence matches: {count}",
     "title": "People",
     "desc": "People detected in your photos are grouped here.",
     "index_faces": "Index Faces",

@@ -204,6 +204,12 @@ pub const CATALOG: &[CommandSpec] = &[
     ),
     // ── people (read-write) ───────────────────────────────────────────────
     spec(
+        "apply_name_suggestions",
+        Tier::ReadWrite,
+        true,
+        &["threshold", "auto_threshold"],
+    ),
+    spec(
         "assign_name_to_face",
         Tier::ReadWrite,
         false,

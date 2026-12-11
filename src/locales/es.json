@@ -243,6 +243,7 @@
     "trips_view_all": "Ver todo"
   },
   "people": {
+    "auto_named": "Coincidencias de alta confianza nombradas automáticamente: {count}",
     "title": "Personas y rostros",
     "desc": "Siegu encuentra rostros automáticamente y los agrupa por persona.",
     "no_faces": "Aún no se encontraron rostros",

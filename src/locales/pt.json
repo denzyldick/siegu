@@ -243,6 +243,7 @@
     "trips_view_all": "Ver tudo"
   },
   "people": {
+    "auto_named": "Correspondências de alta confiança nomeadas automaticamente: {count}",
     "title": "Pessoas & Rostos",
     "desc": "O Siegu encontra automaticamente rostos e os agrupa por pessoa.",
     "no_faces": "Nenhum rosto encontrado ainda",

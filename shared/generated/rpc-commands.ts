@@ -72,6 +72,7 @@ export const RPC_COMMANDS: RpcCommandSpec[] = [
   { name: "add_album_items", tier: "write", stringify: false, args: ["album_id", "photo_ids"] },
   { name: "remove_album_items", tier: "write", stringify: false, args: ["album_id", "photo_ids"] },
   { name: "reorder_album", tier: "write", stringify: false, args: ["album_id", "ordered_ids"] },
+  { name: "apply_name_suggestions", tier: "write", stringify: true, args: ["threshold", "auto_threshold"] },
   { name: "assign_name_to_face", tier: "write", stringify: false, args: ["face_id", "name"] },
   { name: "delete_face", tier: "write", stringify: false, args: ["face_id"] },
   { name: "merge_people", tier: "write", stringify: false, args: ["from_id", "to_id"] },

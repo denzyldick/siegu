@@ -255,7 +255,7 @@
           @start-indexing="startPeopleIndexing"
           @view-cluster="handleViewCluster"
           @prompt-name="promptName"
-          @suggest-names="() => { console.log('[CollectionsView] suggest-names event received'); fetchSuggestions(); }"
+          @suggest-names="fetchSuggestions"
         />
       </div>
     </template>
@@ -1502,8 +1502,11 @@ function openSharePerson(): void {
 function promptName(group: Person): void {
   activeFace.value = group;
   // Look up a suggestion for this group if we have any loaded.
-  const sug = suggestions.value.find((s) => s.unnamed_person_id === String(group.id));
-  activeSuggestion.value = sug ?? null;
+  const index = suggestions.value.findIndex(
+    (s) => s.unnamed_person_id === String(group.id),
+  );
+  suggestionIndex.value = index >= 0 ? index : 0;
+  activeSuggestion.value = index >= 0 ? suggestions.value[index] : null;
   nameDialog.value = true;
 }
 
@@ -1518,32 +1521,59 @@ async function handleViewCluster(group: Person): Promise<void> {
 }
 
 async function handleSaveName(faceId: number | string, name: string): Promise<void> {
+  // True when the dialog was opened via "Suggest names" (no specific face card
+  // was clicked). In that case keep walking the suggestion queue after saving.
+  const fromSuggestionQueue = activeFace.value === null && activeSuggestion.value !== null;
   const ok = await savePeopleName(faceId, name);
-  if (ok) {
+  if (!ok) return;
+  clusterDialog.value = false;
+  await albumsStore.loadSections();
+  if (fromSuggestionQueue) {
+    advanceSuggestion();
+  } else {
     nameDialog.value = false;
-    clusterDialog.value = false;
-    await albumsStore.loadSections();
+    activeFace.value = null;
   }
 }
 
 async function fetchSuggestions(): Promise<void> {
-  suggestions.value = await suggestNames(0.6);
+  const review = await suggestNames();
+  suggestions.value = review.suggestions;
   suggestionIndex.value = 0;
+  activeFace.value = null;
+  activeSuggestion.value = null;
+  if (review.applied > 0) {
+    // High-confidence groups were merged silently; refresh the people/unnamed
+    // counts and tell the user why those suggestions disappeared.
+    showMessage(t('people.auto_named', { count: review.applied }));
+    await fetchPeopleData();
+    await albumsStore.loadSections();
+  }
   if (suggestions.value.length > 0) {
     activeSuggestion.value = suggestions.value[0];
     nameDialog.value = true;
+  } else {
+    nameDialog.value = false;
+  }
+}
+
+function advanceSuggestion(): void {
+  suggestionIndex.value += 1;
+  if (suggestionIndex.value < suggestions.value.length) {
+    activeSuggestion.value = suggestions.value[suggestionIndex.value];
+    activeFace.value = null;
+    nameDialog.value = true;
+  } else {
+    nameDialog.value = false;
+    activeSuggestion.value = null;
+    activeFace.value = null;
+    suggestions.value = [];
+    suggestionIndex.value = 0;
   }
 }
 
 function handleSkipSuggestion(): void {
-  suggestionIndex.value += 1;
-  if (suggestionIndex.value < suggestions.value.length) {
-    activeSuggestion.value = suggestions.value[suggestionIndex.value];
-  } else {
-    nameDialog.value = false;
-    activeSuggestion.value = null;
-    suggestions.value = [];
-  }
+  advanceSuggestion();
 }
 
 async function handleRenamePerson(id: number, newName: string): Promise<void> {

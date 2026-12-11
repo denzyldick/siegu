@@ -360,6 +360,14 @@ pub fn dispatch(ctx: &RpcContext, name: &str, payload: &Value) -> Result<Value, 
                 json!([]),
             ))
         }
+        "apply_name_suggestions" => {
+            let threshold = payload.opt_f64("threshold")?.unwrap_or(0.6) as f32;
+            let auto_threshold = payload.opt_f64("auto_threshold")?.unwrap_or(0.82) as f32;
+            Ok(to_json(
+                &db.auto_apply_name_suggestions(threshold, auto_threshold),
+                json!({}),
+            ))
+        }
         "get_top_tags" => Ok(to_json(&library::do_get_top_tags(&db), json!([]))),
 
         // ── search / geo / extraction extras (read) ──────────────────────

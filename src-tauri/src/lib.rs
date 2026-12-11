@@ -333,6 +333,7 @@ pub fn run() {
             commands::people::get_person_cooccurrences,
             commands::people::get_faces_for_photo,
             commands::people::suggest_names_for_unnamed_faces,
+            commands::people::apply_name_suggestions,
             commands::people::delete_face,
             commands::people::get_top_tags,
             commands::people::merge_people,

@@ -243,6 +243,7 @@
     "trips_view_all": "Mostra tutto"
   },
   "people": {
+    "auto_named": "Corrispondenze ad alta affidabilità nominate automaticamente: {count}",
     "title": "Persone & Volti",
     "desc": "Siegu trova automaticamente i volti e li raggruppa per persona.",
     "no_faces": "Nessun volto trovato ancora",

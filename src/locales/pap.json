@@ -243,6 +243,7 @@
     "trips_view_all": "Mira tur"
   },
   "people": {
+    "auto_named": "Taponan ku konfiansa haltu yamá nòmbrá outomátikamente: {count}",
     "title": "Hende & Karnan",
     "desc": "Siegu outomátikamente ta haña karnan i ta grupá nan pa persona.",
     "no_faces": "No a haña ningun kara ainda",

@@ -53,10 +53,10 @@ watch(
 function handleSave(): void {
   const name = newName.value || suggestedName.value;
   if (!name) return;
-  // Use the face card's representative_face_id when available; otherwise fall
-  // back to the suggestion's unnamed_person_id (opened from "Suggest names").
+  // `assign_name_to_face` is keyed by a real face id, so never pass the
+  // unnamed person group id here — it would match no face and silently no-op.
   const faceId =
-    props.activeFace?.representative_face_id ?? props.suggestion?.unnamed_person_id;
+    props.activeFace?.representative_face_id ?? props.suggestion?.representative_face_id;
   if (faceId === null || faceId === undefined) return;
   emit('save', faceId, name);
 }
@@ -89,7 +89,7 @@ function handleSkip(): void {
           ></v-btn>
         </div>
 
-        <div class="text-body-2 text-disabled mb-4 text-center">
+        <div class="text-body-2 text-medium-emphasis mb-4 text-center">
           {{ suggestion ? $t('people.suggestion_hint') : $t('people.name_dialog_hint') }}
         </div>
 
@@ -105,36 +105,27 @@ function handleSkip(): void {
 
         <!-- Suggestion confirmation: Yes / No only -->
         <div v-if="suggestion" class="mb-6">
-          <div class="text-subtitle-1 font-weight-bold text-high-emphasis mb-2 text-center">
+          <div class="text-h6 font-weight-bold text-high-emphasis mb-2 text-center">
             {{ $t('people.is_this_person', { name: suggestedName }) }}
           </div>
-          <div
-            class="text-caption text-medium-emphasis text-center mb-5"
-            :class="{
-              'text-success': similarityPercent >= 80,
-              'text-warning': similarityPercent < 80,
-            }"
-          >
+          <div class="text-caption text-medium-emphasis text-center mb-6">
             {{ $t('people.similarity', { pct: similarityPercent }) }}
           </div>
 
-          <div class="d-flex justify-center ga-3">
+          <div class="d-flex ga-3">
             <v-btn
-              block
               variant="flat"
               size="large"
-              class="rounded-xl text-none font-weight-bold elevation-2 py-7"
+              class="rounded-xl text-none font-weight-bold elevation-2 py-6 flex-grow-1"
               color="primary"
               @click="handleSave"
             >
               {{ $t('people.yes') }}
             </v-btn>
             <v-btn
-              block
-              variant="flat"
+              variant="tonal"
               size="large"
-              class="rounded-xl text-none font-weight-bold elevation-2 py-7"
-              color="secondary"
+              class="rounded-xl text-none font-weight-bold py-6 flex-grow-1"
               @click="handleSkip"
             >
               {{ $t('people.no') }}
@@ -153,7 +144,7 @@ function handleSkip(): void {
             :placeholder="$t('people.name_placeholder')"
             variant="outlined"
             density="comfortable"
-            class="mb-5"
+            class="mb-8"
             persistent-placeholder
             autofocus
             hide-details
@@ -163,7 +154,7 @@ function handleSkip(): void {
           <v-btn
             block
             variant="flat"
-            size="large"
+            size="x-large"
             class="rounded-xl text-none font-weight-bold elevation-2 py-7"
             color="primary"
             :disabled="!newName"

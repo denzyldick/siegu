@@ -73,4 +73,13 @@ export interface FaceNameSuggestion {
   face_count: number;
   representative_crop: string | null;
   representative_encoded: string | null;
+  /** A real face id from the unnamed group, used to apply the suggested name. */
+  representative_face_id: string | null;
+}
+
+/** High-confidence suggestions already applied, plus the lower-confidence ones
+ *  still worth asking the user about. */
+export interface NameSuggestionReview {
+  applied: number;
+  suggestions: FaceNameSuggestion[];
 }

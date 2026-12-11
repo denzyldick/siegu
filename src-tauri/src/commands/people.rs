@@ -255,6 +255,37 @@ pub async fn suggest_names_for_unnamed_faces(
 }
 
 #[tauri::command]
+pub async fn apply_name_suggestions(
+    app: tauri::AppHandle,
+    threshold: Option<f64>,
+    auto_threshold: Option<f64>,
+) -> Result<String, String> {
+    let path = get_config_path(&app);
+    if path.is_empty() {
+        return Ok(r#"{"applied":0,"suggestions":[]}"#.to_string());
+    }
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let ctx = siegu_core::rpc::RpcContext {
+            config_path: &path,
+            mode: siegu_core::rpc::ShareMode::ReadWrite,
+            ml: None,
+        };
+        let payload = serde_json::json!({
+            "threshold": threshold,
+            "auto_threshold": auto_threshold,
+        });
+        match siegu_core::rpc::dispatch(&ctx, "apply_name_suggestions", &payload) {
+            Ok(value) => Ok(serde_json::to_string(&value)
+                .unwrap_or_else(|_| r#"{"applied":0,"suggestions":[]}"#.to_string())),
+            Err(e) => Err(e),
+        }
+    })
+    .await
+    .map_err(|e| format!("task error: {e}"))??;
+    Ok(result)
+}
+
+#[tauri::command]
 pub async fn delete_face(app: tauri::AppHandle, face_id: String) {
     let path = get_config_path(&app);
     if path.is_empty() {

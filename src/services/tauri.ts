@@ -7,6 +7,7 @@ import type {
   PersonShare,
   UnnamedFace,
   FaceNameSuggestion,
+  NameSuggestionReview,
 } from '@/types/person';
 import type { PairingCodes, DiscoveredHost } from '@/types/sync';
 import type { SearchFacetsData, DayCount } from '@/types/search';
@@ -220,6 +221,17 @@ export async function suggestNamesForUnnamedFaces(
     threshold,
   });
   return parseJsonArray<FaceNameSuggestion>(raw);
+}
+
+export async function applyNameSuggestions(
+  threshold?: number,
+  autoThreshold?: number,
+): Promise<NameSuggestionReview> {
+  const raw = await call<string>('apply_name_suggestions', {
+    threshold,
+    autoThreshold,
+  });
+  return parseJsonObject<NameSuggestionReview>(raw);
 }
 
 export async function getPersonPhotos(personId: string): Promise<MediaItem[]> {

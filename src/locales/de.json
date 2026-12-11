@@ -243,6 +243,7 @@
     "trips_view_all": "Alle anzeigen"
   },
   "people": {
+    "auto_named": "Übereinstimmungen mit hoher Sicherheit automatisch benannt: {count}",
     "title": "Personen & Gesichter",
     "desc": "Siegu erkennt automatisch Gesichter und gruppiert sie nach Personen.",
     "no_faces": "Noch keine Gesichter gefunden",

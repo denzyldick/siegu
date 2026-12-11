@@ -243,6 +243,7 @@
     "trips_view_all": "Alles bekijken"
   },
   "people": {
+    "auto_named": "Overeenkomsten met hoge betrouwbaarheid automatisch benoemd: {count}",
     "title": "Personen & Gezichten",
     "desc": "Siegu vindt automatisch gezichten en groepeert ze per persoon.",
     "no_faces": "Nog geen gezichten gevonden",
