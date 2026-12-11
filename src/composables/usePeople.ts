@@ -88,8 +88,11 @@ export function usePeople() {
   }
 
   async function suggestNames(threshold = 0.6): Promise<FaceNameSuggestion[]> {
+    console.log('[suggestNames] calling with threshold:', threshold);
     try {
-      return await suggestNamesForUnnamedFaces(threshold);
+      const result = await suggestNamesForUnnamedFaces(threshold);
+      console.log('[suggestNames] got result count:', result.length);
+      return result;
     } catch (e) {
       console.error('Failed to suggest names:', e);
       return [];

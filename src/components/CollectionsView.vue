@@ -255,6 +255,7 @@
           @start-indexing="startPeopleIndexing"
           @view-cluster="handleViewCluster"
           @prompt-name="promptName"
+          @suggest-names="() => { console.log('[CollectionsView] suggest-names event received'); fetchSuggestions(); }"
         />
       </div>
     </template>
