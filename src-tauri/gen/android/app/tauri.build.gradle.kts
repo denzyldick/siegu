@@ -3,8 +3,14 @@ val implementation = configurations.getByName("implementation")
 dependencies {
   implementation("androidx.lifecycle:lifecycle-process:2.10.0")
   implementation(project(":tauri-android"))
-  implementation(project(":tauri-plugin-dialog"))
   implementation(project(":tauri-plugin-fs"))
   implementation(project(":tauri-plugin-notification"))
   implementation(project(":tauri-plugin-opener"))
 }
+// NOTE: tauri-plugin-dialog was deliberately removed here (2026-12-11).
+// It was dropped from src-tauri/Cargo.toml in 311685f (Tauri 3 / CEF
+// migration) and is not in Cargo.lock, so including it breaks the
+// universalRelease classpath with "No variants exist". If the dialog
+// plugin is ever re-added as a Rust dependency, restore the
+// implementation(project(":tauri-plugin-dialog")) line above AND the
+// matching include in release.yml's generated tauri.settings.gradle.
