@@ -450,10 +450,6 @@ impl MeshTransport {
             })
         }));
 
-        let dc_msg = Arc::clone(&dc);
-        let event_msg = Arc::clone(&self.event);
-        let config_msg = self.config_path.clone();
-        let share_mode_msg = self.share_mode;
         let session_scope: std::sync::Arc<
             tokio::sync::Mutex<Option<crate::view_only::AlbumScope>>,
         > = std::sync::Arc::new(tokio::sync::Mutex::new(None));
@@ -463,48 +459,58 @@ impl MeshTransport {
         // enough — it never carries another device's photos.
         let peer_device_id: std::sync::Arc<tokio::sync::Mutex<Option<String>>> =
             std::sync::Arc::new(tokio::sync::Mutex::new(None));
+        // Inbound dispatcher (see SyncSession::spawn_dispatcher): one FIFO
+        // worker owns the session state, so heavy arms no longer block the
+        // data-channel read loop, and Ping/Pong are answered inline in the
+        // closure below.
+        let session = Arc::new(crate::mesh::SyncSession {
+            dc: Arc::clone(&dc),
+            incoming_files: Arc::clone(&incoming_files),
+            pending_manifest: Arc::clone(&pending_manifest),
+            transfer_semaphore: Arc::clone(&transfer_semaphore),
+            config_path: self.config_path.clone(),
+            event: Arc::clone(&self.event),
+            items_completed: Arc::clone(&items_completed),
+            items_total: Arc::clone(&items_total),
+            mirror_completed: Arc::clone(&mirror_completed),
+            mirror_total: Arc::clone(&mirror_total),
+            pending_view_manifest: Arc::clone(&pending_view_manifest),
+            share_mode: self.share_mode,
+            session_scope: Arc::clone(&session_scope),
+            items_failed: Arc::clone(&items_failed),
+            retries: Arc::clone(&retries),
+            peer_device_id: Arc::clone(&peer_device_id),
+            storage_cache: Arc::new(tokio::sync::Mutex::new(
+                crate::mesh::StorageQuotaCache::new(),
+            )),
+        });
+        let sync_tx = session.spawn_dispatcher();
+        let dc_msg = Arc::clone(&dc);
         let last_seen_dc = Arc::clone(&last_seen);
         dc.on_message(Box::new(move |msg: DataChannelMessage| {
             let dc = Arc::clone(&dc_msg);
-            let incoming = Arc::clone(&incoming_files);
-            let pending = Arc::clone(&pending_manifest);
-            let pending_view = Arc::clone(&pending_view_manifest);
-            let transfer = Arc::clone(&transfer_semaphore);
-            let config = config_msg.clone();
-            let event = Arc::clone(&event_msg);
-            let completed = Arc::clone(&items_completed);
-            let total = Arc::clone(&items_total);
-            let mirror_completed = Arc::clone(&mirror_completed);
-            let mirror_total = Arc::clone(&mirror_total);
-            let failed_msg = Arc::clone(&items_failed);
-            let retries_msg = Arc::clone(&retries);
             let last_seen_msg = Arc::clone(&last_seen_dc);
-            let session_scope = std::sync::Arc::clone(&session_scope);
-            let peer_device_id = std::sync::Arc::clone(&peer_device_id);
+            let sync_tx = sync_tx.clone();
             Box::pin(async move {
                 let text = String::from_utf8_lossy(&msg.data);
                 if let Ok(sync_msg) = serde_json::from_str::<SyncMessage>(&text) {
                     last_seen_msg.store(now_millis(), Ordering::Relaxed);
-                    MeshManager::handle_sync_message(
-                        sync_msg,
-                        &dc,
-                        &incoming,
-                        &pending,
-                        &transfer,
-                        &config,
-                        event,
-                        &completed,
-                        &total,
-                        &mirror_completed,
-                        &mirror_total,
-                        &pending_view,
-                        share_mode_msg,
-                        &session_scope,
-                        &failed_msg,
-                        &retries_msg,
-                        &peer_device_id,
-                    )
-                    .await;
+                    match sync_msg {
+                        // Liveness probes bypass the dispatcher queue: the
+                        // worker may be busy with a big transfer, and a
+                        // Ping must still be answered promptly or the link
+                        // looks dead.
+                        SyncMessage::Ping => {
+                            let _ = MeshManager::send_sync_message(&dc, &SyncMessage::Pong).await;
+                        }
+                        SyncMessage::Pong => {}
+                        // Everything else goes through the FIFO worker in
+                        // arrival order; send() backpressures when the
+                        // queue is full instead of growing memory.
+                        msg => {
+                            let _ = sync_tx.send(msg).await;
+                        }
+                    }
                 }
             })
         }));
@@ -1172,47 +1178,58 @@ impl MeshTransport {
             let peer_device_id: std::sync::Arc<tokio::sync::Mutex<Option<String>>> =
                 std::sync::Arc::new(tokio::sync::Mutex::new(None));
 
+            // Inbound dispatcher (see SyncSession::spawn_dispatcher): one
+            // FIFO worker owns the session state, so heavy arms no longer
+            // block the data-channel read loop, and Ping/Pong are answered
+            // inline in the closure below.
+            let session = Arc::new(crate::mesh::SyncSession {
+                dc: Arc::clone(&d),
+                incoming_files: Arc::clone(&incoming_msg),
+                pending_manifest: Arc::clone(&pending_msg),
+                transfer_semaphore: Arc::clone(&transfer_msg),
+                config_path: config_msg.clone(),
+                event: Arc::clone(&event_msg),
+                items_completed: Arc::clone(&completed_msg),
+                items_total: Arc::clone(&total_msg),
+                mirror_completed: Arc::clone(&mirror_completed_msg),
+                mirror_total: Arc::clone(&mirror_total_msg),
+                pending_view_manifest: Arc::clone(&pending_view_msg),
+                share_mode: share_mode_msg,
+                session_scope: Arc::clone(&session_scope),
+                items_failed: Arc::clone(&failed_rcv_inner),
+                retries: Arc::clone(&retries_rcv_inner),
+                peer_device_id: Arc::clone(&peer_device_id),
+                storage_cache: Arc::new(tokio::sync::Mutex::new(
+                    crate::mesh::StorageQuotaCache::new(),
+                )),
+            });
+            let sync_tx = session.spawn_dispatcher();
+
             d.on_message(Box::new(move |msg: DataChannelMessage| {
                 let dc = Arc::clone(&dc_outer);
-                let incoming = Arc::clone(&incoming_msg);
-                let pending = Arc::clone(&pending_msg);
-                let pending_view = Arc::clone(&pending_view_msg);
-                let transfer = Arc::clone(&transfer_msg);
-                let config = config_msg.clone();
-                let event = Arc::clone(&event_msg);
-                let completed = Arc::clone(&completed_msg);
-                let total = Arc::clone(&total_msg);
-                let mirror_completed = Arc::clone(&mirror_completed_msg);
-                let mirror_total = Arc::clone(&mirror_total_msg);
-                let failed_msg = Arc::clone(&failed_rcv_inner);
-                let retries_msg = Arc::clone(&retries_rcv_inner);
-                let session_scope = std::sync::Arc::clone(&session_scope);
                 let last_seen_msg = Arc::clone(&last_seen_on_msg);
-                let peer_device_id = std::sync::Arc::clone(&peer_device_id);
+                let sync_tx = sync_tx.clone();
                 Box::pin(async move {
                     let text = String::from_utf8_lossy(&msg.data);
                     if let Ok(sync_msg) = serde_json::from_str::<SyncMessage>(&text) {
                         last_seen_msg.store(now_millis(), Ordering::Relaxed);
-                        MeshManager::handle_sync_message(
-                            sync_msg,
-                            &dc,
-                            &incoming,
-                            &pending,
-                            &transfer,
-                            &config,
-                            event,
-                            &completed,
-                            &total,
-                            &mirror_completed,
-                            &mirror_total,
-                            &pending_view,
-                            share_mode_msg,
-                            &session_scope,
-                            &failed_msg,
-                            &retries_msg,
-                            &peer_device_id,
-                        )
-                        .await;
+                        match sync_msg {
+                            // Liveness probes bypass the dispatcher queue: the
+                            // worker may be busy with a big transfer, and a
+                            // Ping must still be answered promptly or the link
+                            // looks dead.
+                            SyncMessage::Ping => {
+                                let _ =
+                                    MeshManager::send_sync_message(&dc, &SyncMessage::Pong).await;
+                            }
+                            SyncMessage::Pong => {}
+                            // Everything else goes through the FIFO worker in
+                            // arrival order; send() backpressures when the
+                            // queue is full instead of growing memory.
+                            msg => {
+                                let _ = sync_tx.send(msg).await;
+                            }
+                        }
                     }
                 })
             }));

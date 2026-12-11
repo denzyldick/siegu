@@ -67,6 +67,11 @@
           :license-url="proLicenseUrl"
           :pro-url="APP_PRO_URL"
           :is-pro="isPro"
+          :trial-active="trialActive"
+          :trial-days-left="trialDaysLeft"
+          :trial-ended="trialEnded"
+          :trial-available="trialAvailable"
+          :trial-reminder-due="trialReminderDue"
           :signalling-url="signalingUrl"
           :signalling-token="signalingToken"
           :signalling-testing="signalingTesting"
@@ -84,6 +89,7 @@
           @update:turn-port="onTurnPort"
           @update:turn-public-host="onTurnPublicHost"
           @verify="startProVerification"
+          @start-trial="startTrial"
           @close-verify-dialog="closeProDialog"
           :verify-dialog="proDialogOpen"
           :verify-dialog-sending="proDialogSending"
@@ -303,6 +309,12 @@ const {
   proStatus,
   proLicenseUrl,
   isPro,
+  trialActive,
+  trialDaysLeft,
+  trialEnded,
+  trialAvailable,
+  trialReminderDue,
+  startTrial,
   APP_PRO_URL,
   startProVerification,
   closeProDialog,

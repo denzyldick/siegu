@@ -72,7 +72,7 @@ const batchProgress = computed(() =>
     <div v-else class="d-flex flex-column align-center w-100 ga-2">
       <v-progress-linear indeterminate color="success" height="4" class="w-100" />
       <div
-        v-if="!settingsStore.isPro"
+        v-if="!settingsStore.hasProAccess"
         class="text-caption text-medium-emphasis text-center"
         data-test="sync-waiting-upsell"
       >

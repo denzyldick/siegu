@@ -1087,6 +1087,16 @@
     "active_title": "Du bist Pro",
     "active_desc": "Synchronisiere und teile von überall — dein gehostetes Relay ist freigeschaltet.",
     "price": "$9.99/month, or $7.99/month billed yearly",
-    "cta": "Pro holen"
+    "cta": "Pro holen",
+    "trial_cta": "14-tägige kostenlose Pro-Testphase starten",
+    "trial_started": "Pro-Testphase gestartet. Du hast 14 Tage Pro.",
+    "trial_start_failed": "Testphase konnte nicht gestartet werden: {error}",
+    "trial_banner": "Pro-Testphase, noch {days} Tage",
+    "trial_banner_one": "Pro-Testphase, noch 1 Tag",
+    "trial_banner_desc": "Alle Pro-Funktionen sind bis zum Ende deiner Testphase freigeschaltet. Kaufe Pro, um sie zu behalten.",
+    "trial_reminder": "Deine Pro-Testphase endet in {days} Tagen. Synchronisiere und teile weiterhin überall für $7.99/month billed yearly.",
+    "trial_reminder_one": "Deine Pro-Testphase endet morgen. Synchronisiere und teile weiterhin überall für $7.99/month billed yearly.",
+    "trial_ended_title": "Deine Testphase ist abgelaufen",
+    "trial_ended_desc": "Deine 14-tägige Pro-Testphase ist vorbei. Kaufe Pro, um weiterhin überall zu synchronisieren und zu teilen."
   }
 }

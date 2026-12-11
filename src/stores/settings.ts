@@ -131,6 +131,41 @@ export const useSettingsStore = defineStore('settings', () => {
     }, 1000);
   }
 
+  // 14-day Pro trial (monetization playbook §1.4). Trial state lives in the
+  // same config store as the tier, so the Rust side (MeshManager::is_pro)
+  // enforces it and the UI only mirrors it. One trial per device/install:
+  // the start timestamp is written once and never cleared by the app; after
+  // the window closes the user is back on Free until they buy Pro.
+  const TRIAL_DAYS = 14;
+  const TRIAL_WINDOW_MS = TRIAL_DAYS * 24 * 60 * 60 * 1000;
+  const TRIAL_REMINDER_KEY = 'siegu_trial_reminder_shown';
+  const trialStartedAt = ref<number | null>(null);
+  const trialActive = computed(() => {
+    if (trialStartedAt.value == null) return false;
+    // The start timestamp is written with Date.now() while uiNow snapshots
+    // it up to a second earlier, so a trial started "now" can read a few
+    // milliseconds in the future. A 1s grace covers that; anything further
+    // ahead (tampered clock, bad data) fails closed, like the Rust side.
+    const elapsed = uiNow.value - trialStartedAt.value;
+    return elapsed >= -1000 && elapsed < TRIAL_WINDOW_MS;
+  });
+  const trialDaysLeft = computed(() => {
+    if (trialStartedAt.value == null) return 0;
+    const elapsed = uiNow.value - trialStartedAt.value;
+    if (elapsed < -1000 || elapsed >= TRIAL_WINDOW_MS) return 0;
+    const remaining = TRIAL_WINDOW_MS - Math.max(0, elapsed);
+    return Math.max(0, Math.ceil(remaining / (24 * 60 * 60 * 1000)));
+  });
+  const trialEnded = computed(() => trialStartedAt.value != null && !trialActive.value);
+  const trialAvailable = computed(() => trialStartedAt.value == null);
+  // Full Pro access: a paid tier or a running trial. Every upsell gate keys
+  // off this, not off isPro alone, so a trial user is never upsold a feature
+  // they already have.
+  const hasProAccess = computed(() => isPro.value || trialActive.value);
+  // Day-10 reminder: set once per install when the trial has 4 or fewer
+  // days left, so Settings → Pro shows the reminder a single time.
+  const trialReminderDue = ref(false);
+
   async function setupEventListeners(): Promise<void> {
     if (listenersSetUp) return;
     listenersSetUp = true;
@@ -163,6 +198,17 @@ export const useSettingsStore = defineStore('settings', () => {
           }
         },
       ),
+    );
+
+    // The startup integrity check runs in the background (see
+    // spawn_startup_integrity_check in the Tauri shell); a failure arrives
+    // here instead of blocking the first open. Surface it: the library may
+    // be corrupt and the user should restore a backup rather than keep
+    // using the file.
+    cleanupFns.push(
+      await listen<string>('database-integrity-failed', (event) => {
+        showSnackbar(event.payload, true);
+      }),
     );
 
     cleanupFns.push(
@@ -565,11 +611,43 @@ export const useSettingsStore = defineStore('settings', () => {
       proTier.value = config.tier || '';
       proLicenseUrl.value = config.pro_license_url || PRO_LICENSE_URL;
       proLoadError.value = '';
+      const started = Number.parseInt(config.trial_started_at || '', 10);
+      trialStartedAt.value = Number.isSafeInteger(started) && started > 0 ? started : null;
+      if (trialStartedAt.value != null) {
+        const daysLeft = Math.max(
+          0,
+          Math.ceil((TRIAL_WINDOW_MS - (Date.now() - trialStartedAt.value)) / 86400000),
+        );
+        if (daysLeft > 0 && daysLeft <= 4 && localStorage.getItem(TRIAL_REMINDER_KEY) == null) {
+          localStorage.setItem(TRIAL_REMINDER_KEY, 'true');
+          trialReminderDue.value = true;
+        }
+      }
     } catch (e) {
       proEmail.value = '';
       proLicenseUrl.value = PRO_LICENSE_URL;
       proLoadError.value = String(e);
     }
+  }
+
+  /**
+   * Start the one 14-day Pro trial. No card, no email, no account: the
+   * start timestamp is written to the config once and the Rust side unlocks
+   * every Pro feature until the window closes. Returns false when a trial
+   * was already started on this install (or the write failed).
+   */
+  async function startTrial(): Promise<boolean> {
+    if (trialStartedAt.value != null) return false;
+    const now = Date.now();
+    try {
+      await invoke('save_config', { key: 'trial_started_at', value: String(now) });
+    } catch (e) {
+      showSnackbar(t('pro.trial_start_failed', { error: e }), true);
+      return false;
+    }
+    trialStartedAt.value = now;
+    showSnackbar(t('pro.trial_started'));
+    return true;
   }
 
   async function saveLicenseConfig(): Promise<void> {
@@ -1095,6 +1173,14 @@ export const useSettingsStore = defineStore('settings', () => {
     proVerifying,
     proStatus,
     isPro,
+    trialStartedAt,
+    trialActive,
+    trialDaysLeft,
+    trialEnded,
+    trialAvailable,
+    hasProAccess,
+    trialReminderDue,
+    startTrial,
     proLicenseUrl,
     proLicenseToken,
     proDialogOpen,

@@ -176,7 +176,7 @@
 
             <!-- Free users only see LAN sync here: name the limit and the fix. -->
             <div
-              v-if="!device.host && !settingsStore.isPro"
+              v-if="!device.host && !settingsStore.hasProAccess"
               class="d-flex align-center flex-wrap ga-1 mt-1"
               data-test="device-sync-upsell"
             >
@@ -448,7 +448,7 @@ interface DeviceWithSync {
   video_count: number;
   remote_photo_count: number;
   remote_video_count: number;
-  host: string;
+  host: boolean;
   subtitle: string;
   syncing: boolean;
   progress: number;

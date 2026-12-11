@@ -118,7 +118,14 @@
           <div class="text-caption text-medium-emphasis mb-3" style="line-height: 1.5">
             {{ $t('connect.same_network_note') }}
           </div>
-          <ProUpsell v-if="!settingsStore.isPro" compact class="mb-4" />
+          <ProUpsell
+            v-if="!settingsStore.hasProAccess"
+            compact
+            class="mb-4"
+            :trial-available="settingsStore.trialAvailable"
+            :trial-ended="settingsStore.trialEnded"
+            @start-trial="settingsStore.startTrial"
+          />
           <v-checkbox
             v-model="dontShowAgain"
             :label="$t('connect.network_confirm_dont_show')"

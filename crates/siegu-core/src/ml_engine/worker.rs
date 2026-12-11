@@ -3,6 +3,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use rayon::prelude::*;
+
 use crate::database::Database;
 use crate::memory_pressure::Governor;
 use crate::ml_worker::{self, decrement_pending_count, increment_pending_count, Job, MlContext};
@@ -237,6 +239,9 @@ pub fn start_worker<C: AnalysisCallbacks + 'static>(
     batch_size: usize,
 ) -> MlContext {
     let (tx, mut rx) = tokio::sync::mpsc::channel::<Job>(ml_worker::JOB_CHANNEL_CAPACITY);
+    // A ProcessAll job that drains its 10k fetch re-queues itself through
+    // this clone (see the backlog re-queue at the end of the pool task).
+    let job_tx_for_requeue = tx.clone();
     let pending_count = Arc::new(AtomicUsize::new(0));
     let pending_count_clone = Arc::clone(&pending_count);
     let abort = Arc::new(AtomicBool::new(false));
@@ -346,6 +351,7 @@ pub fn start_worker<C: AnalysisCallbacks + 'static>(
                 }
             }
 
+            let mut process_all_cutoff: Option<i64> = None;
             let (photo_ids, target_model, progress_model) = match &job {
                 Job::ReloadModels => (Vec::new(), None, None),
                 Job::AnalyzeSingle(id) => (vec![id.clone()], None, None),
@@ -384,6 +390,10 @@ pub fn start_worker<C: AnalysisCallbacks + 'static>(
                     } else {
                         0
                     };
+                    // Saved for the backlog re-queue: a ProcessAll fetch
+                    // caps at 10k ids, so the pool task re-queues while
+                    // unindexed photos remain past this cutoff.
+                    process_all_cutoff = Some(cutoff);
                     (
                         lock.get_unindexed_photo_ids_after(cutoff, 10000),
                         None,
@@ -403,6 +413,18 @@ pub fn start_worker<C: AnalysisCallbacks + 'static>(
                 }
                 continue;
             }
+
+            // Unindexed count before this job: the backlog re-queue only
+            // fires when a round strictly reduced it, so photos that can
+            // never index (missing files) stop the chain instead of
+            // spinning it forever.
+            let unindexed_before = match process_all_cutoff {
+                Some(cutoff) => {
+                    let lock = db.lock().unwrap_or_else(|e| e.into_inner());
+                    lock.count_unindexed_after(cutoff)
+                }
+                None => 0,
+            };
 
             if let Some(ref model) = progress_model {
                 callbacks.on_log(&format!("Running {model} on {} photos.", photo_ids.len()));
@@ -486,6 +508,11 @@ pub fn start_worker<C: AnalysisCallbacks + 'static>(
                 }
             };
 
+            let pool_ref = Arc::clone(&pool);
+            let job_tx_ref = job_tx_for_requeue.clone();
+            let process_all_cutoff_ref = process_all_cutoff;
+            let unindexed_before_ref = unindexed_before;
+
             pool.spawn(move || {
                 let callbacks = callbacks_ref;
                 let photo_ids_batches: Vec<Vec<String>> =
@@ -531,160 +558,188 @@ pub fn start_worker<C: AnalysisCallbacks + 'static>(
                     let mut pending_flush: Vec<(String, PhotoResult)> = Vec::new();
                     let mut pending_people: Vec<(String, Vec<f32>)> = Vec::new();
 
-                    for photo_id in &batch {
-                        if abort_flag.load(Ordering::SeqCst) {
-                            break;
-                        }
-                        while paused_flag.load(Ordering::SeqCst)
-                            && !abort_flag.load(Ordering::SeqCst)
-                        {
-                            std::thread::sleep(Duration::from_millis(500));
-                        }
-                        if abort_flag.load(Ordering::SeqCst) {
-                            break;
-                        }
+                    // Phase 1 — analysis runs in parallel across the scan
+                    // pool. Only the compute moves: fetching, inference and
+                    // the EWMA update are per-photo and thread-safe (model
+                    // sessions come from a pool built for concurrent
+                    // checkout, videos still serialize on
+                    // VIDEO_DECODE_GATE, the memory governor paces per
+                    // photo). Everything that mutates shared job state
+                    // stays in the serial phase below, in batch order, so
+                    // flush order, callbacks and the known-people list
+                    // behave exactly as before. `install` runs the parallel
+                    // iterator on this same pool (not the global one), so
+                    // `scan_threads` still controls the thread count.
+                    let analyzed: Vec<_> = pool_ref.install(|| {
+                        batch
+                            .par_iter()
+                            .map(|photo_id| {
+                                if abort_flag.load(Ordering::SeqCst) {
+                                    return None;
+                                }
+                                while paused_flag.load(Ordering::SeqCst)
+                                    && !abort_flag.load(Ordering::SeqCst)
+                                {
+                                    std::thread::sleep(Duration::from_millis(500));
+                                }
+                                if abort_flag.load(Ordering::SeqCst) {
+                                    return None;
+                                }
 
-                        // Backpressure before touching the photo. Under system
-                        // memory pressure this paces (Elevated) or serializes
-                        // one photo at a time (Critical), holding the gate for
-                        // the whole run below so peak RSS stays bounded.
-                        let _mem_guard = if is_bulk {
-                            memory_governor_ref.acquire(&|msg| callbacks.on_log(msg))
-                        } else {
-                            crate::memory_pressure::PhotoGuard::idle()
-                        };
-
-                        let photo_entry = {
-                            let lock = db_ref.lock().unwrap_or_else(|e| e.into_inner());
-                            lock.get_photo_for_indexing(photo_id)
-                        };
-
-                        if let Some(photo_entry) = photo_entry {
-                            let short_name = std::path::Path::new(&photo_entry.location)
-                                .file_name()
-                                .map(|n| n.to_string_lossy().to_string())
-                                .unwrap_or_else(|| photo_entry.id.clone());
-                            // Per-photo "Analyzing..." is only surfaced in
-                            // single-photo mode; during bulk indexing the scan
-                            // feed would be flooded with one line per photo.
-                            if !is_bulk {
-                                callbacks.on_log(&format!("Analyzing {short_name}..."));
-                            }
-
-                            let is_video = pipeline::is_video_file(&photo_entry.location);
-
-                            let model_snapshot = {
-                                let m = models_ref.lock().unwrap_or_else(|e| e.into_inner());
-                                let Some(models) = m.as_ref() else {
-                                    tracing::error!(
-                                        "AI models not loaded; skipping analysis for {}",
-                                        photo_entry.id
-                                    );
-                                    decrement_pending_count(&pending_count_ref);
-                                    continue;
+                                // Backpressure before touching the photo. Under system
+                                // memory pressure this paces (Elevated) or serializes
+                                // one photo at a time (Critical), holding the gate for
+                                // the whole run below so peak RSS stays bounded.
+                                let _mem_guard = if is_bulk {
+                                    memory_governor_ref.acquire(&|msg| callbacks.on_log(msg))
+                                } else {
+                                    crate::memory_pressure::PhotoGuard::idle()
                                 };
-                                models.clone()
-                            };
 
-                            let photo_start = Instant::now();
-                            // Videos decode in an ffmpeg child process, so a
-                            // burst of concurrent decoders can climb the host's
-                            // RSS graph fast. Serialize decode+analysis to one
-                            // video at a time.
-                            let _video_gate = if is_video {
-                                Some(VIDEO_DECODE_GATE.lock().unwrap_or_else(|e| e.into_inner()))
-                            } else {
-                                None
-                            };
-                            let mut result = if is_video {
-                                pipeline::analyze_video(
-                                    &photo_entry.id,
-                                    &photo_entry.location,
-                                    &photo_entry.ai_status,
-                                    &model_snapshot,
-                                    &config_ref,
-                                    target_model_ref.as_deref(),
-                                    &faces_dir_ref,
-                                )
-                            } else {
-                                pipeline::analyze_photo(
-                                    &photo_entry.id,
-                                    &photo_entry.location,
-                                    &photo_entry.ai_status,
-                                    &model_snapshot,
-                                    &config_ref,
-                                    target_model_ref.as_deref(),
-                                    &faces_dir_ref,
-                                )
-                            };
+                                let photo_entry = {
+                                    let lock = db_ref.lock().unwrap_or_else(|e| e.into_inner());
+                                    lock.get_photo_for_indexing(photo_id)
+                                };
+                                let Some(photo_entry) = photo_entry else {
+                                    return None;
+                                };
 
-                            // Update the running EWMA of per-photo wall time.
-                            let elapsed_us = photo_start.elapsed().as_micros() as u64;
-                            update_avg_photo_time(&avg_photo_time_us_ref, elapsed_us);
+                                let short_name = std::path::Path::new(&photo_entry.location)
+                                    .file_name()
+                                    .map(|n| n.to_string_lossy().to_string())
+                                    .unwrap_or_else(|| photo_entry.id.clone());
+                                // Per-photo "Analyzing..." is only surfaced in
+                                // single-photo mode; during bulk indexing the scan
+                                // feed would be flooded with one line per photo.
+                                if !is_bulk {
+                                    callbacks.on_log(&format!("Analyzing {short_name}..."));
+                                }
 
-                            let new_people: Vec<(String, Vec<f32>)> = {
-                                let mut new_people = Vec::new();
-                                for face in &mut result.faces {
-                                    if face.person_id.is_none() {
-                                        let new_id = uuid::Uuid::new_v4().to_string();
-                                        if !face.embedding.is_empty() {
-                                            new_people
-                                                .push((new_id.clone(), face.embedding.clone()));
-                                        } else {
-                                            new_people.push((new_id.clone(), Vec::new()));
-                                        }
-                                        face.person_id = Some(new_id);
+                                let is_video = pipeline::is_video_file(&photo_entry.location);
+
+                                let model_snapshot = {
+                                    let m = models_ref.lock().unwrap_or_else(|e| e.into_inner());
+                                    let Some(models) = m.as_ref() else {
+                                        tracing::error!(
+                                            "AI models not loaded; skipping analysis for {}",
+                                            photo_entry.id
+                                        );
+                                        return None;
+                                    };
+                                    models.clone()
+                                };
+
+                                let photo_start = Instant::now();
+                                // Videos decode in an ffmpeg child process, so a
+                                // burst of concurrent decoders can climb the host's
+                                // RSS graph fast. Serialize decode+analysis to one
+                                // video at a time.
+                                let _video_gate = if is_video {
+                                    Some(VIDEO_DECODE_GATE.lock().unwrap_or_else(|e| e.into_inner()))
+                                } else {
+                                    None
+                                };
+                                let result = if is_video {
+                                    pipeline::analyze_video(
+                                        &photo_entry.id,
+                                        &photo_entry.location,
+                                        &photo_entry.ai_status,
+                                        &model_snapshot,
+                                        &config_ref,
+                                        target_model_ref.as_deref(),
+                                        &faces_dir_ref,
+                                    )
+                                } else {
+                                    pipeline::analyze_photo(
+                                        &photo_entry.id,
+                                        &photo_entry.location,
+                                        &photo_entry.ai_status,
+                                        &model_snapshot,
+                                        &config_ref,
+                                        target_model_ref.as_deref(),
+                                        &faces_dir_ref,
+                                    )
+                                };
+
+                                // Update the running EWMA of per-photo wall time.
+                                let elapsed_us = photo_start.elapsed().as_micros() as u64;
+                                update_avg_photo_time(&avg_photo_time_us_ref, elapsed_us);
+
+                                Some((photo_entry, result))
+                            })
+                            .collect()
+                    });
+
+                    // Phase 2 — serial bookkeeping, in batch order. A
+                    // skipped photo (missing entry, models not loaded, or
+                    // aborted mid-batch) only decrements the pending count.
+                    for analyzed_photo in analyzed {
+                        let Some((photo_entry, mut result)) = analyzed_photo else {
+                            decrement_pending_count(&pending_count_ref);
+                            continue;
+                        };
+
+                        let new_people: Vec<(String, Vec<f32>)> = {
+                            let mut new_people = Vec::new();
+                            for face in &mut result.faces {
+                                if face.person_id.is_none() {
+                                    let new_id = uuid::Uuid::new_v4().to_string();
+                                    if !face.embedding.is_empty() {
+                                        new_people
+                                            .push((new_id.clone(), face.embedding.clone()));
+                                    } else {
+                                        new_people.push((new_id.clone(), Vec::new()));
                                     }
+                                    face.person_id = Some(new_id);
                                 }
-                                new_people
-                            };
-                            for (id, _) in &new_people {
-                                session_people_ids.push(id.clone());
                             }
-                            if !new_people.is_empty() {
-                                let mut m = models_ref.lock().unwrap_or_else(|e| e.into_inner());
-                                if let Some(models) = m.as_mut() {
-                                    models.known_people.extend(new_people.iter().cloned());
-                                    let recent_max: usize = config_ref
-                                        .get("ml_known_people_max")
-                                        .and_then(|s| s.parse().ok())
-                                        .unwrap_or(64);
-                                    super::models::LoadedModels::trim_known_people_recent(
-                                        &mut models.known_people,
-                                        models.known_people_named,
-                                        recent_max,
-                                    );
-                                }
-                                pending_people.extend(new_people);
-                            }
-
-                            if result.caption.is_some() || result.aesthetics.is_some() {
-                                callbacks.on_metadata_updated(
-                                    &photo_entry.id,
-                                    result.caption.as_deref(),
-                                    result.aesthetics,
+                            new_people
+                        };
+                        for (id, _) in &new_people {
+                            session_people_ids.push(id.clone());
+                        }
+                        if !new_people.is_empty() {
+                            let mut m = models_ref.lock().unwrap_or_else(|e| e.into_inner());
+                            if let Some(models) = m.as_mut() {
+                                models.known_people.extend(new_people.iter().cloned());
+                                let recent_max: usize = config_ref
+                                    .get("ml_known_people_max")
+                                    .and_then(|s| s.parse().ok())
+                                    .unwrap_or(64);
+                                super::models::LoadedModels::trim_known_people_recent(
+                                    &mut models.known_people,
+                                    models.known_people_named,
+                                    recent_max,
                                 );
                             }
+                            pending_people.extend(new_people);
+                        }
 
-                            let remaining = decrement_pending_count(&pending_count_ref);
-                            callbacks.on_photo_complete(
+                        if result.caption.is_some() || result.aesthetics.is_some() {
+                            callbacks.on_metadata_updated(
                                 &photo_entry.id,
-                                &photo_entry.location,
-                                &result,
-                                remaining,
-                                progress_model_ref.as_deref(),
-                                is_bulk,
+                                result.caption.as_deref(),
+                                result.aesthetics,
                             );
+                        }
 
-                            pending_flush.push((photo_entry.id.clone(), result));
-                            total_processed_ref.fetch_add(1, Ordering::Relaxed);
-                            if pending_flush.len() >= FLUSH_BATCH_SIZE {
-                                flush_pending(&mut pending_flush, &mut pending_people);
-                            }
-                        } else {
-                            decrement_pending_count(&pending_count_ref);
+                        let remaining = decrement_pending_count(&pending_count_ref);
+                        callbacks.on_photo_complete(
+                            &photo_entry.id,
+                            &photo_entry.location,
+                            &result,
+                            remaining,
+                            progress_model_ref.as_deref(),
+                            is_bulk,
+                        );
+
+                        pending_flush.push((photo_entry.id.clone(), result));
+                        total_processed_ref.fetch_add(1, Ordering::Relaxed);
+                        if pending_flush.len() >= FLUSH_BATCH_SIZE {
+                            flush_pending(&mut pending_flush, &mut pending_people);
                         }
                     }
+
 
                     flush_pending(&mut pending_flush, &mut pending_people);
 
@@ -728,6 +783,32 @@ pub fn start_worker<C: AnalysisCallbacks + 'static>(
                 }
 
                 callbacks.on_scan_complete();
+
+                // ProcessAll past 10,000: the fetch above caps at 10k ids,
+                // so a big library used to stop after the first 10k until
+                // something else triggered another ProcessAll. Re-queue
+                // while the unindexed count strictly fell and is still
+                // non-zero; a round with no progress (missing files that
+                // never index) stops the chain instead of spinning forever.
+                // The re-queued job goes through the normal loop, so mode
+                // checks, idle pacing and the abort flag all still apply.
+                if let Some(cutoff) = process_all_cutoff_ref {
+                    let remaining = {
+                        let lock = db_ref.lock().unwrap_or_else(|e| e.into_inner());
+                        lock.count_unindexed_after(cutoff)
+                    };
+                    if remaining > 0 && remaining < unindexed_before_ref {
+                        if job_tx_ref.blocking_send(Job::ProcessAll).is_err() {
+                            callbacks.on_log(
+                                "ML worker: could not re-queue ProcessAll for the remaining backlog",
+                            );
+                        }
+                    } else if remaining > 0 {
+                        callbacks.on_log(&format!(
+                            "ML worker: {remaining} photos still unindexed after this pass with no progress; not re-queueing"
+                        ));
+                    }
+                }
             });
         }
     });

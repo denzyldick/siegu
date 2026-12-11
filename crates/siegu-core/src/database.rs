@@ -1797,6 +1797,13 @@ impl Database {
     /// Fallible counterpart to [`Self::new`]. Filesystem failures, a corrupt
     /// SQLite file and failed migrations are returned instead of aborting the
     /// process, so UI adapters can report the error and offer recovery.
+    ///
+    /// `open` guarantees a migrated schema and nothing more: it runs the
+    /// pending migrations (and a pre-migration backup when one is pending),
+    /// then returns. The full `PRAGMA integrity_check` scan deliberately
+    /// does NOT run here — it scans the whole library on every launch and
+    /// gated first paint behind it. It runs once per process in the
+    /// background instead; see [`Self::run_startup_integrity_check`].
     pub fn open(config_path: &str) -> crate::Result<Self> {
         let path = format!("{config_path}/siegu.db");
         fs::create_dir_all(config_path)?;
@@ -1859,19 +1866,24 @@ impl Database {
             let conn = Self::configure_connection(conn);
             let mut db = Self { connection: conn };
             ensure_schema_version(&mut db.connection)?;
-            // Startup integrity check (once per process; see
-            // `verify_startup_integrity`). A corrupt replacement must not
-            // be handed to callers as a healthy library.
-            db.verify_startup_integrity(&path)?;
             return Ok(db);
         }
 
         ensure_schema_version(&mut db.connection)?;
-        // Startup integrity check (once per process). Do not delete or
-        // replace the database on failure: the error is returned to the
-        // caller, which reports it and can offer a restore from a backup.
-        db.verify_startup_integrity(&path)?;
         Ok(db)
+    }
+
+    /// Run the once-per-process startup integrity check. This is the
+    /// background counterpart to the check `open` used to run inline: the
+    /// app spawns it at startup (see `spawn_startup_integrity_check` in the
+    /// Tauri shell) so first paint is never gated on a full-library scan.
+    /// The check is read-only; a failure is returned (and logged/emitted by
+    /// the caller) but never deletes or replaces the database — restore a
+    /// backup with [`Self::restore_from_backup`] instead.
+    pub fn run_startup_integrity_check(config_path: &str) -> crate::Result<()> {
+        let db = Self::open(config_path)?;
+        let path = format!("{config_path}/siegu.db");
+        db.verify_startup_integrity(&path)
     }
 
     /// Shared per-connection tuning: WAL, busy timeout, write/read parameters
@@ -1926,14 +1938,15 @@ impl Database {
         }
     }
 
-    /// The once-per-process startup integrity check used by [`Self::open`].
-    /// The first opener in the process runs the check; later openers skip
-    /// it (a full check scans the whole library, and `open` is called on
-    /// every RPC command). The flag is only set after a passing check, so a
-    /// failed check is retried by the next opener instead of being skipped.
-    /// Two threads can both run it once at startup; the check is read-only,
-    /// so that is harmless. Callers that need a fresh check can call
-    /// [`Self::verify_integrity`] directly.
+    /// The once-per-process startup integrity check, run in the background
+    /// by [`Self::run_startup_integrity_check`]. The first call in the
+    /// process runs the check; later calls skip it (a full check scans the
+    /// whole library, and `open` is called on every RPC command). The flag
+    /// is only set after a passing check, so a failed check is retried on
+    /// the next launch instead of being skipped. Two threads can both run
+    /// it once at startup; the check is read-only, so that is harmless.
+    /// Callers that need a fresh check can call [`Self::verify_integrity`]
+    /// directly.
     fn verify_startup_integrity(&self, db_path: &str) -> crate::Result<()> {
         if STARTUP_INTEGRITY_CHECK_DONE.load(Ordering::SeqCst) {
             return Ok(());
@@ -8539,6 +8552,25 @@ mod tests {
         let db = test_db();
         db.verify_integrity("test siegu.db")
             .expect("a healthy database passes the integrity check");
+    }
+
+    #[test]
+    fn run_startup_integrity_check_passes_on_a_healthy_database() {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir =
+            std::env::temp_dir().join(format!("siegu_startup_check_{}_{}", std::process::id(), id));
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::create_dir_all(&dir);
+        let config = dir.display().to_string();
+        // Opening creates the schema; the background check then passes, and
+        // a second call passes too (the once-per-process flag skips the
+        // rescan). This pins the background path `open` no longer runs.
+        let _db = Database::new(&config);
+        Database::run_startup_integrity_check(&config)
+            .expect("healthy database passes the startup check");
+        Database::run_startup_integrity_check(&config)
+            .expect("second startup check passes (flag set)");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

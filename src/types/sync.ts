@@ -29,7 +29,8 @@ export interface Device {
   remote_video_count: number;
   os: string;
   icon: string;
-  host: string;
+  /** True for this device (the synthetic host card), false for peers. */
+  host: boolean;
   last_seen: string;
   /** Storage used/cap in bytes; 0 until reported/backfilled (#storage). */
   storage_used: number;

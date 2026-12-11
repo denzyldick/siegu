@@ -60,6 +60,7 @@ pub const ALLOWED_CONFIG_KEYS: &[&str] = &[
     "signaling_url",
     "signaling_token",
     "paid_email",
+    "trial_started_at",
     "pro_license_url",
     "pro_license_token",
     "turn_enabled",
@@ -162,6 +163,16 @@ pub fn validate_config_value(key: &str, value: &str) -> Result<(), ConfigError> 
                 expected: "free|paid".to_string(),
                 got: value.to_string(),
             });
+        }
+        // Pro trial start, stored as epoch milliseconds by the trial flow.
+        // Validated as a plain u64 so a garbage value can never turn into a
+        // trial; the window check itself lives in MeshManager::trial_active.
+        "trial_started_at" => {
+            value.parse::<u64>().map_err(|_| ConfigError::InvalidType {
+                key: key.to_string(),
+                expected: "u64 epoch millis".to_string(),
+                got: value.to_string(),
+            })?;
         }
         "max_storage_mb" => {
             let n: u64 = value.parse().map_err(|_| ConfigError::InvalidType {
@@ -383,6 +394,21 @@ mod tests {
     fn test_validate_config_tier_invalid() {
         assert!(matches!(
             validate_config_value("tier", "premium"),
+            Err(ConfigError::InvalidType { .. })
+        ));
+    }
+
+    #[test]
+    fn test_validate_config_trial_started_at() {
+        assert!(is_valid_config_key("trial_started_at"));
+        assert!(validate_config_value("trial_started_at", "1796940000000").is_ok());
+        assert!(validate_config_value("trial_started_at", "0").is_ok());
+        assert!(matches!(
+            validate_config_value("trial_started_at", "yesterday"),
+            Err(ConfigError::InvalidType { .. })
+        ));
+        assert!(matches!(
+            validate_config_value("trial_started_at", "-5"),
             Err(ConfigError::InvalidType { .. })
         ));
     }

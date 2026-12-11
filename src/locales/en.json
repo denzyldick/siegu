@@ -1087,6 +1087,16 @@
     "active_title": "You're Pro",
     "active_desc": "Sync and share from anywhere — your hosted relay is unlocked.",
     "price": "$9.99/month, or $7.99/month billed yearly",
-    "cta": "Get Pro"
+    "cta": "Get Pro",
+    "trial_cta": "Start 14-day free trial",
+    "trial_started": "Pro trial started. You have 14 days of Pro.",
+    "trial_start_failed": "Could not start the trial: {error}",
+    "trial_banner": "Pro trial, {days} days left",
+    "trial_banner_one": "Pro trial, 1 day left",
+    "trial_banner_desc": "All Pro features are unlocked until your trial ends. Buy Pro to keep them.",
+    "trial_reminder": "Your Pro trial ends in {days} days. Keep sync and sharing everywhere for $7.99/month billed yearly.",
+    "trial_reminder_one": "Your Pro trial ends tomorrow. Keep sync and sharing everywhere for $7.99/month billed yearly.",
+    "trial_ended_title": "Your trial ended",
+    "trial_ended_desc": "Your 14-day Pro trial is over. Get Pro to keep syncing and sharing everywhere."
   }
 }

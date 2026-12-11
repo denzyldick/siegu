@@ -1087,6 +1087,16 @@
     "active_title": "Bo ta Pro",
     "active_desc": "Sincronisá i kompartí for di kualke kaminda — bo relay hospedá ta desbloqueá.",
     "price": "$9.99/month, or $7.99/month billed yearly",
-    "cta": "Obtené Pro"
+    "cta": "Obtené Pro",
+    "trial_cta": "Kuminsá e prueba gratis di 14 dia",
+    "trial_started": "Prueba Pro a kuminsá. Bo tin 14 dia di Pro.",
+    "trial_start_failed": "No por a kuminsá e prueba: {error}",
+    "trial_banner": "Prueba Pro, {days} dia ta keda",
+    "trial_banner_one": "Prueba Pro, 1 dia ta keda",
+    "trial_banner_desc": "Tur e funkshonnan di Pro ta liber te ora e prueba kaba. Kumpra Pro pa mantené nan.",
+    "trial_reminder": "Bo prueba Pro ta kaba den {days} dia. Sigui sinkronisá i kompartí tur kaminda pa $7.99/month billed yearly.",
+    "trial_reminder_one": "Bo prueba Pro ta kaba mayan. Sigui sinkronisá i kompartí tur kaminda pa $7.99/month billed yearly.",
+    "trial_ended_title": "Bo prueba a kaba",
+    "trial_ended_desc": "Bo prueba Pro di 14 dia a kaba. Kumpra Pro pa sigui sinkronisá i kompartí tur kaminda."
   }
 }

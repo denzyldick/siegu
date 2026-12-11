@@ -6,7 +6,9 @@ import { APP_PRO_URL } from '@/services/appConfig';
 
 const tMock = { $t: (msg: string) => msg };
 
-function mountUpsell(props: { compact?: boolean } = {}) {
+function mountUpsell(
+  props: { compact?: boolean; trialAvailable?: boolean; trialEnded?: boolean } = {},
+) {
   return mount(ProUpsell, {
     props,
     global: {
@@ -21,7 +23,14 @@ function mountUpsell(props: { compact?: boolean } = {}) {
   });
 }
 
-function mountProSection(props: { isPro: boolean }) {
+function mountProSection(props: {
+  isPro: boolean;
+  trialActive?: boolean;
+  trialDaysLeft?: number;
+  trialEnded?: boolean;
+  trialAvailable?: boolean;
+  trialReminderDue?: boolean;
+}) {
   return mount(ProSection, {
     props: {
       email: '',
@@ -43,6 +52,11 @@ function mountProSection(props: { isPro: boolean }) {
       verifyDialog: false,
       verifyDialogSending: false,
       verifyDialogVerifying: false,
+      trialActive: false,
+      trialDaysLeft: 0,
+      trialEnded: false,
+      trialAvailable: true,
+      trialReminderDue: false,
       ...props,
     },
     global: {
@@ -96,6 +110,35 @@ describe('ProUpsell', () => {
     expect(wrapper.text()).not.toContain('pro.benefit_internet');
     expect(wrapper.find('a').attributes('href')).toBe(APP_PRO_URL);
   });
+
+  it('offers the 14-day trial as the primary button while a trial is available', async () => {
+    const wrapper = mountUpsell({ trialAvailable: true });
+
+    const trialButton = wrapper.find('[data-test="pro-trial-start"]');
+    expect(trialButton.exists()).toBe(true);
+    expect(trialButton.text()).toContain('pro.trial_cta');
+    // Get Pro stays as the secondary option; the trial is the primary one.
+    expect(wrapper.text()).toContain('pro.cta');
+
+    await trialButton.trigger('click');
+    expect(wrapper.emitted('start-trial')).toHaveLength(1);
+  });
+
+  it('shows the ended copy and no trial button after a trial has ended', () => {
+    const wrapper = mountUpsell({ trialEnded: true });
+
+    expect(wrapper.text()).toContain('pro.trial_ended_title');
+    expect(wrapper.text()).toContain('pro.trial_ended_desc');
+    expect(wrapper.find('[data-test="pro-trial-start"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('pro.cta');
+  });
+
+  it('shows no trial button when no trial is available and none has ended', () => {
+    const wrapper = mountUpsell();
+
+    expect(wrapper.find('[data-test="pro-trial-start"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('pro.cta');
+  });
 });
 
 describe('ProSection', () => {
@@ -122,5 +165,49 @@ describe('ProSection', () => {
     expect(wrapper.text()).not.toContain('settings.pro_how_title');
     expect(wrapper.text()).not.toContain('settings.pro_verify');
     expect(wrapper.html()).not.toContain('v-text-field');
+  });
+
+  it('shows the trial banner and hides the upsell while a trial runs', () => {
+    const wrapper = mountProSection({ isPro: false, trialActive: true, trialDaysLeft: 3 });
+
+    expect(wrapper.find('[data-test="pro-trial-banner"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain('pro.trial_banner');
+    expect(wrapper.find('.stub-pro-upsell').exists()).toBe(false);
+    // The buy flow stays visible so they can buy during the trial.
+    expect(wrapper.text()).toContain('settings.pro_how_title');
+    expect(wrapper.text()).toContain('settings.pro_verify');
+  });
+
+  it('uses the singular banner copy on the last trial day', () => {
+    const wrapper = mountProSection({ isPro: false, trialActive: true, trialDaysLeft: 1 });
+
+    // The $t mock returns the key itself, so the banner title is exactly
+    // the singular key, not the plural one with {days} filled in.
+    const banner = wrapper.find('[data-test="pro-trial-banner"]');
+    expect(banner.find('.text-body-2').text()).toBe('pro.trial_banner_one');
+  });
+
+  it('shows the one day-10 reminder while a trial runs', () => {
+    const wrapper = mountProSection({
+      isPro: false,
+      trialActive: true,
+      trialDaysLeft: 4,
+      trialReminderDue: true,
+    });
+
+    expect(wrapper.find('[data-test="pro-trial-reminder"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain('pro.trial_reminder');
+  });
+
+  it('shows the upsell again after a trial has ended', () => {
+    const wrapper = mountProSection({
+      isPro: false,
+      trialActive: false,
+      trialEnded: true,
+      trialAvailable: false,
+    });
+
+    expect(wrapper.find('.stub-pro-upsell').exists()).toBe(true);
+    expect(wrapper.find('[data-test="pro-trial-banner"]').exists()).toBe(false);
   });
 });

@@ -1087,6 +1087,16 @@
     "active_title": "Eres Pro",
     "active_desc": "Sincroniza y comparte desde cualquier lugar: tu relé alojado está desbloqueado.",
     "price": "$9.99/month, or $7.99/month billed yearly",
-    "cta": "Obtener Pro"
+    "cta": "Obtener Pro",
+    "trial_cta": "Iniciar la prueba gratis de 14 días",
+    "trial_started": "Prueba Pro iniciada. Tienes 14 días de Pro.",
+    "trial_start_failed": "No se pudo iniciar la prueba: {error}",
+    "trial_banner": "Prueba Pro, quedan {days} días",
+    "trial_banner_one": "Prueba Pro, queda 1 día",
+    "trial_banner_desc": "Todas las funciones Pro están desbloqueadas hasta que termine tu prueba. Compra Pro para conservarlas.",
+    "trial_reminder": "Tu prueba Pro termina en {days} días. Sigue sincronizando y compartiendo en todas partes por $7.99/month billed yearly.",
+    "trial_reminder_one": "Tu prueba Pro termina mañana. Sigue sincronizando y compartiendo en todas partes por $7.99/month billed yearly.",
+    "trial_ended_title": "Tu prueba ha terminado",
+    "trial_ended_desc": "Tu prueba Pro de 14 días ha terminado. Compra Pro para seguir sincronizando y compartiendo en todas partes."
   }
 }

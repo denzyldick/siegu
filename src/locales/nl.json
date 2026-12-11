@@ -1087,6 +1087,16 @@
     "active_title": "Je bent Pro",
     "active_desc": "Synchroniseer en deel vanaf elke plek — je hosted relay is ontgrendeld.",
     "price": "$9.99/month, or $7.99/month billed yearly",
-    "cta": "Pro kopen"
+    "cta": "Pro kopen",
+    "trial_cta": "Start gratis Pro-proefperiode van 14 dagen",
+    "trial_started": "Pro-proefperiode gestart. Je hebt 14 dagen Pro.",
+    "trial_start_failed": "Proefperiode starten is mislukt: {error}",
+    "trial_banner": "Pro-proefperiode, nog {days} dagen",
+    "trial_banner_one": "Pro-proefperiode, nog 1 dag",
+    "trial_banner_desc": "Alle Pro-functies zijn ontgrendeld tot je proefperiode afloopt. Koop Pro om ze te behouden.",
+    "trial_reminder": "Je Pro-proefperiode eindigt over {days} dagen. Blijf overal synchroniseren en delen voor $7.99/month billed yearly.",
+    "trial_reminder_one": "Je Pro-proefperiode eindigt morgen. Blijf overal synchroniseren en delen voor $7.99/month billed yearly.",
+    "trial_ended_title": "Je proefperiode is afgelopen",
+    "trial_ended_desc": "Je Pro-proefperiode van 14 dagen is voorbij. Koop Pro om overal te blijven synchroniseren en delen."
   }
 }

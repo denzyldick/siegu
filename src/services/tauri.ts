@@ -375,6 +375,9 @@ interface DeviceRawRow {
   remote_video_count: number;
   storage_used: number;
   storage_capacity: number;
+  // True for the synthetic host card (this device), false for peers. The
+  // backend marks it; the frontend must not re-derive it.
+  host: boolean;
 }
 
 function deviceIconForType(deviceType: string): string {
@@ -397,7 +400,7 @@ export async function listDevices(): Promise<
     video_count: number;
     remote_photo_count: number;
     remote_video_count: number;
-    host: string;
+    host: boolean;
     subtitle: string;
     storage_used: number;
     storage_capacity: number;
@@ -415,7 +418,10 @@ export async function listDevices(): Promise<
     video_count: d.video_count ?? 0,
     remote_photo_count: d.remote_photo_count ?? 0,
     remote_video_count: d.remote_video_count ?? 0,
-    host: '',
+    // Was hardcoded to '' for every device, so the template treated every
+    // card as a peer and showed the "Syncs on Wi-Fi only" upsell line on
+    // the user's own device too. Pass the backend's flag through.
+    host: d.host === true,
     subtitle: '',
     storage_used: d.storage_used ?? 0,
     storage_capacity: d.storage_capacity ?? 0,

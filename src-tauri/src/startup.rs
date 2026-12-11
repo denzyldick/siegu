@@ -24,6 +24,41 @@ pub fn spawn_startup_temp_cleanup(app: &AppHandle) {
     });
 }
 
+/// Run the once-per-process database integrity check in the background, so
+/// first paint is never gated on a full-library `PRAGMA integrity_check`
+/// scan. Delayed a few seconds so the UI and the initial scan settle first,
+/// and run on a blocking thread because the check is synchronous SQLite
+/// work. A failure is logged and emitted as `database-integrity-failed`
+/// (the frontend shows it); the database is never deleted or replaced —
+/// restore a backup from the backups/ folder instead.
+pub fn spawn_startup_integrity_check(app: &AppHandle) {
+    let cp = get_config_path(app);
+    if cp.is_empty() {
+        return;
+    }
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // Let first paint and the initial scan settle before scanning the
+        // whole library file.
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            siegu_core::database::Database::run_startup_integrity_check(&cp)
+        })
+        .await;
+        match result {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => {
+                let message = format!("database integrity check failed: {e}");
+                crate::common::debug_log(message.clone());
+                let _ = app_handle.emit("database-integrity-failed", message);
+            }
+            Err(e) => {
+                crate::common::debug_log(format!("startup integrity check task failed: {e}"));
+            }
+        }
+    });
+}
+
 /// Generate and store thumbnails for every media file that lacks one, in the
 /// background with bounded concurrency, so syncs and UI loads never block on an
 /// on-the-fly decode. The grid normally renders JPGs/videos directly, so this

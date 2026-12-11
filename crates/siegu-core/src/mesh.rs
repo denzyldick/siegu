@@ -813,31 +813,181 @@ impl MeshManager {
 
         Ok(())
     }
+}
 
-    #[allow(clippy::too_many_arguments)]
-    pub async fn handle_sync_message(
-        msg: SyncMessage,
-        dc: &Arc<webrtc::data_channel::RTCDataChannel>,
-        incoming_files: &Arc<Mutex<std::collections::HashMap<String, IncomingFile>>>,
-        pending_manifest: &Arc<tokio::sync::Mutex<Vec<PhotoSyncInfo>>>,
-        transfer_semaphore: &Arc<tokio::sync::Semaphore>,
-        config_path: &str,
-        event: Arc<dyn SyncEvent>,
-        items_completed: &Arc<std::sync::atomic::AtomicUsize>,
-        items_total: &Arc<std::sync::atomic::AtomicUsize>,
-        mirror_completed: &Arc<std::sync::atomic::AtomicUsize>,
-        mirror_total: &Arc<std::sync::atomic::AtomicUsize>,
-        pending_view_manifest: &Arc<tokio::sync::Mutex<Vec<PhotoSyncInfo>>>,
-        share_mode: Option<crate::rpc::ShareMode>,
-        session_scope: &Arc<tokio::sync::Mutex<Option<crate::view_only::AlbumScope>>>,
-        items_failed: &Arc<std::sync::atomic::AtomicUsize>,
-        retries: &Arc<tokio::sync::Mutex<HashMap<String, u32>>>,
-        // The peer's linked device id, recorded when its `VersionNegotiate`
-        // arrives. Session-scoped (one data channel = one peer) so the
-        // `ManifestRequest` arm below can drain person shares for the same
-        // peer without guessing which device is on the other end.
-        peer_device_id: &Arc<tokio::sync::Mutex<Option<String>>>,
-    ) {
+/// The shared state for one sync session (one data channel = one peer).
+/// Bundling the handles `handle_sync_message` needs lets the inbound
+/// dispatcher own them in a worker task instead of threading seventeen
+/// parameters through every call site.
+pub struct SyncSession {
+    pub dc: Arc<webrtc::data_channel::RTCDataChannel>,
+    pub incoming_files: Arc<Mutex<HashMap<String, IncomingFile>>>,
+    pub pending_manifest: Arc<tokio::sync::Mutex<Vec<PhotoSyncInfo>>>,
+    pub transfer_semaphore: Arc<tokio::sync::Semaphore>,
+    pub config_path: String,
+    pub event: Arc<dyn SyncEvent>,
+    pub items_completed: Arc<std::sync::atomic::AtomicUsize>,
+    pub items_total: Arc<std::sync::atomic::AtomicUsize>,
+    pub mirror_completed: Arc<std::sync::atomic::AtomicUsize>,
+    pub mirror_total: Arc<std::sync::atomic::AtomicUsize>,
+    pub pending_view_manifest: Arc<tokio::sync::Mutex<Vec<PhotoSyncInfo>>>,
+    pub share_mode: Option<crate::rpc::ShareMode>,
+    pub session_scope: Arc<tokio::sync::Mutex<Option<crate::view_only::AlbumScope>>>,
+    pub items_failed: Arc<std::sync::atomic::AtomicUsize>,
+    pub retries: Arc<tokio::sync::Mutex<HashMap<String, u32>>>,
+    pub peer_device_id: Arc<tokio::sync::Mutex<Option<String>>>,
+    pub storage_cache: Arc<tokio::sync::Mutex<StorageQuotaCache>>,
+}
+
+impl SyncSession {
+    /// How many inbound messages may wait for the worker. Past that the
+    /// data-channel read loop backpressures (see `spawn_dispatcher`)
+    /// instead of growing memory without bound.
+    const DISPATCH_QUEUE_LEN: usize = 256;
+
+    /// Spawn the inbound dispatcher worker for this session and return the
+    /// sender the data-channel `on_message` closure enqueues into.
+    ///
+    /// webrtc-rs awaits each `on_message` handler inline in its read loop,
+    /// so a heavy arm (manifest compare, file import) used to block every
+    /// later message on the channel — including Ping/Pong liveness — until
+    /// it returned. The dispatcher keeps the read loop free: the closure
+    /// only parses and enqueues (Ping/Pong are answered inline there), and
+    /// one worker task drains the queue in arrival order. A single FIFO
+    /// worker preserves the ordering the arms rely on (manifest chunks
+    /// accumulate in order, file chunks append in order, FileEnd follows
+    /// its chunks); spawning one task per message would break all three.
+    /// When the data channel is dropped its closure (and this sender with
+    /// it) is dropped, the receiver closes, and the worker exits.
+    pub fn spawn_dispatcher(self: &Arc<Self>) -> tokio::sync::mpsc::Sender<SyncMessage> {
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<SyncMessage>(Self::DISPATCH_QUEUE_LEN);
+        let session = Arc::clone(self);
+        tokio::spawn(async move {
+            while let Some(msg) = rx.recv().await {
+                MeshManager::handle_sync_message(&session, msg).await;
+            }
+        });
+        tx
+    }
+}
+
+/// Per-session cache for the storage quota check.
+///
+/// `check_storage_quota` used to re-open the database, walk the sync and
+/// temp directories, and `canonicalize` + `stat` every photo in the
+/// library — once per incoming file. On a 50k-photo library that is 50k
+/// syscalls per file header. One data channel = one session, so one cache
+/// per session is enough: the first check does the full walk, later checks
+/// reuse it, and received files / evictions adjust the cached total
+/// directly. The cache refreshes from disk at most once every
+/// `REFRESH_INTERVAL`, so outside changes (deletes, other sessions) are
+/// picked up with bounded staleness. Quota enforcement is a soft guard
+/// against filling the disk; a slightly stale total is acceptable, and a
+/// real write still fails loudly if the disk is actually full.
+pub struct StorageQuotaCache {
+    used_bytes: u64,
+    quota_bytes: u64,
+    refreshed_at: Option<std::time::Instant>,
+    refreshes: u64,
+}
+
+impl StorageQuotaCache {
+    /// How often the cached total is re-measured from disk.
+    const REFRESH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+
+    pub fn new() -> Self {
+        Self {
+            used_bytes: 0,
+            quota_bytes: 0,
+            refreshed_at: None,
+            refreshes: 0,
+        }
+    }
+
+    /// Check whether adding `additional_bytes` would exceed the quota,
+    /// refreshing the cached total from disk when it is stale.
+    pub fn check_exceeded(&mut self, config_path: &str, additional_bytes: u64) -> bool {
+        self.refresh_if_stale(config_path);
+        self.used_bytes.saturating_add(additional_bytes) > self.quota_bytes
+    }
+
+    /// Account for a file that just landed on disk, without a disk walk.
+    /// A refresh replaces (never adds to) the cached total, so this can
+    /// only overcount briefly when a refresh lands mid-transfer — the safe
+    /// direction for a quota guard — and the next refresh corrects it.
+    pub fn note_received(&mut self, bytes: u64) {
+        self.used_bytes = self.used_bytes.saturating_add(bytes);
+    }
+
+    /// Account for bytes freed by eviction, without a disk walk.
+    pub fn note_freed(&mut self, bytes: u64) {
+        self.used_bytes = self.used_bytes.saturating_sub(bytes);
+    }
+
+    /// How many disk walks this cache has done (one per refresh). Used by
+    /// tests to prove the per-session walk happens once.
+    pub fn refresh_count(&self) -> u64 {
+        self.refreshes
+    }
+
+    fn refresh_if_stale(&mut self, config_path: &str) {
+        let stale = match self.refreshed_at {
+            None => true,
+            Some(at) => at.elapsed() >= Self::REFRESH_INTERVAL,
+        };
+        if !stale {
+            return;
+        }
+        // Fail closed like check_storage_quota: with no readable database
+        // the usage is unknown, so report the quota as exceeded.
+        match Self::measure(config_path) {
+            Some((used, quota)) => {
+                self.used_bytes = used;
+                self.quota_bytes = quota;
+            }
+            None => {
+                self.used_bytes = u64::MAX;
+                self.quota_bytes = 0;
+            }
+        }
+        self.refreshed_at = Some(std::time::Instant::now());
+        self.refreshes += 1;
+    }
+
+    /// Measure (used, quota) from disk, or `None` when the database cannot
+    /// be opened. The probe open is once per refresh, not once per file;
+    /// the two measurements re-open internally, which is acceptable at
+    /// that rate.
+    fn measure(config_path: &str) -> Option<(u64, u64)> {
+        Database::open(config_path).ok()?;
+        Some((
+            MeshManager::get_total_storage_used(config_path),
+            MeshManager::get_storage_quota(config_path),
+        ))
+    }
+}
+
+impl MeshManager {
+    pub async fn handle_sync_message(session: &SyncSession, msg: SyncMessage) {
+        // Bind the session's shared state to the names the arms use, so the
+        // body below is unchanged from the seventeen-parameter version.
+        let dc = &session.dc;
+        let incoming_files = &session.incoming_files;
+        let pending_manifest = &session.pending_manifest;
+        let transfer_semaphore = &session.transfer_semaphore;
+        let config_path = session.config_path.as_str();
+        let event = Arc::clone(&session.event);
+        let items_completed = &session.items_completed;
+        let items_total = &session.items_total;
+        let mirror_completed = &session.mirror_completed;
+        let mirror_total = &session.mirror_total;
+        let pending_view_manifest = &session.pending_view_manifest;
+        let share_mode = session.share_mode;
+        let session_scope = &session.session_scope;
+        let items_failed = &session.items_failed;
+        let retries = &session.retries;
+        let peer_device_id = &session.peer_device_id;
+        let storage_cache = &session.storage_cache;
         match msg {
             // Liveness probes never enter the sync pipeline: a Ping is
             // answered immediately, a Pong just keeps the link warm.
@@ -1160,18 +1310,29 @@ impl MeshManager {
                 // are discarded, but the DB row + thumbnail land so the
                 // library stays fully browsable and the item is marked
                 // view_only for later on-demand pulls.
+                //
+                // The quota check runs against the per-session cache
+                // (StorageQuotaCache): the direct check re-opened the
+                // database and walked the whole library per file header.
+                // The lock is held across the check and any eviction so the
+                // accounting stays exact; the refresh inside the check
+                // already does its walk under it.
                 let mut metadata_only = false;
-                if !restore && Self::check_storage_quota(config_path, size) {
-                    let freed = Self::evict_originals(config_path, size);
-                    if freed < size {
-                        metadata_only = true;
-                        event.on_log(&format!(
-                            "Storage cap reached: receiving {filename} as view-only metadata"
-                        ));
-                    } else {
-                        event.on_log(&format!(
-                            "Storage cap: evicted {freed} bytes of older files to fit {filename}"
-                        ));
+                if !restore {
+                    let mut cache = storage_cache.lock().await;
+                    if cache.check_exceeded(config_path, size) {
+                        let freed = Self::evict_originals(config_path, size);
+                        if freed < size {
+                            metadata_only = true;
+                            event.on_log(&format!(
+                                "Storage cap reached: receiving {filename} as view-only metadata"
+                            ));
+                        } else {
+                            cache.note_freed(freed);
+                            event.on_log(&format!(
+                                "Storage cap: evicted {freed} bytes of older files to fit {filename}"
+                            ));
+                        }
                     }
                 }
 
@@ -1430,6 +1591,9 @@ impl MeshManager {
                             "Failed to move file to {final_path:?}. Error: {e}"
                         ));
                     } else if file_state.restore {
+                        // The file landed on disk: account for it in the
+                        // per-session quota cache (see StorageQuotaCache).
+                        storage_cache.lock().await.note_received(file_state.size);
                         // On-demand restore of an evicted item: persist
                         // silently — no batch counters, and clear the
                         // view_only flag so the UI stops showing the pull
@@ -1481,6 +1645,9 @@ impl MeshManager {
                         });
                         event.on_photo_received(id_for_event, path_for_event);
                     } else {
+                        // The file landed on disk: account for it in the
+                        // per-session quota cache (see StorageQuotaCache).
+                        storage_cache.lock().await.note_received(file_state.size);
                         // Count into the LOCAL pair: this side pulled the
                         // file. Display the combined k/N so concurrent
                         // opposite-direction transfers stay coherent.
@@ -2269,7 +2436,11 @@ impl MeshManager {
 
     /// Whether this device is a verified Pro subscriber. Read from the `tier`
     /// config, which is set to `paid` only after the email-link verification
-    /// flow completes (see ProSection + license worker).
+    /// flow completes (see ProSection + license worker). An active 14-day
+    /// trial (see [`Self::trial_active`]) also counts as Pro, so the trial
+    /// unlocks every Pro feature and the fallback to Free on expiry is
+    /// automatic: the same check that gates a share or a hosted syncer
+    /// starts returning false the moment the window closes.
     pub fn is_pro(config_path: &str) -> bool {
         // Fail closed to the free tier when the database cannot be opened.
         let db = match Database::open(config_path) {
@@ -2279,10 +2450,47 @@ impl MeshManager {
                 return false;
             }
         };
-        db.get_state()
-            .get("tier")
-            .map(|v| v == "paid")
-            .unwrap_or(false)
+        let state = db.get_state();
+        state.get("tier").is_some_and(|v| v == "paid") || Self::trial_active_in(&state)
+    }
+
+    /// Length of the free Pro trial: 14 days from the moment it is started.
+    pub const TRIAL_DAYS: u64 = 14;
+
+    /// Trial window in milliseconds (14 days).
+    pub const TRIAL_WINDOW_MS: u64 = Self::TRIAL_DAYS * 24 * 60 * 60 * 1000;
+
+    /// Whether a 14-day Pro trial is currently running on this device. The
+    /// trial starts when `trial_started_at` (epoch millis) is first written
+    /// to the config and ends exactly 14 days later; there is no second
+    /// trial, no card and no account involved, so the start timestamp is
+    /// write-once by the UI and never cleared by the app. Fail closed on a
+    /// missing, unparsable or future timestamp, and when the database cannot
+    /// be opened.
+    pub fn trial_active(config_path: &str) -> bool {
+        let db = match Database::open(config_path) {
+            Ok(db) => db,
+            Err(_) => return false,
+        };
+        Self::trial_active_in(&db.get_state())
+    }
+
+    /// Trial-window check against an already-loaded config state map, so
+    /// [`Self::is_pro`] pays for one database open instead of two.
+    fn trial_active_in(state: &std::collections::HashMap<String, String>) -> bool {
+        let Some(started) = state.get("trial_started_at") else {
+            return false;
+        };
+        let Ok(started_ms) = started.parse::<u64>() else {
+            return false;
+        };
+        let Ok(now_ms) = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+        else {
+            return false;
+        };
+        now_ms >= started_ms && now_ms - started_ms < Self::TRIAL_WINDOW_MS
     }
 
     /// A signalling URL is "hosted/remote" (requiring Pro) when it points at a
@@ -2573,6 +2781,78 @@ mod tests {
     }
 
     #[test]
+    fn test_storage_quota_cache_walks_once_per_session() {
+        let dir = std::env::temp_dir().join(format!(
+            "siegu_quota_cache_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .subsec_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config_path = dir.display().to_string();
+        let db = Database::new(&config_path);
+
+        // Two own photos on disk, 100 + 250 bytes.
+        for (name, size) in [("own_a.jpg", 100usize), ("own_b.jpg", 250usize)] {
+            let path = dir.join(name);
+            std::fs::write(&path, vec![0u8; size]).unwrap();
+            db.connection
+                .execute(
+                    "INSERT INTO photo (id, location, created, encoded, received) VALUES (?1, ?2, '2024-01-01', '', 0)",
+                    (name.trim_end_matches(".jpg"), path.to_string_lossy().to_string()),
+                )
+                .unwrap();
+        }
+
+        let mut cache = StorageQuotaCache::new();
+        // First check does the one disk walk; a 1-byte file fits the 10 GiB
+        // default quota.
+        assert!(!cache.check_exceeded(&config_path, 1));
+        assert_eq!(cache.refresh_count(), 1);
+        assert_eq!(cache.used_bytes, 350);
+        // Second check reuses the cache: no second walk.
+        assert!(!cache.check_exceeded(&config_path, 1));
+        assert_eq!(cache.refresh_count(), 1);
+        // A received file and an eviction are accounted for without a walk.
+        cache.note_received(100);
+        assert_eq!(cache.used_bytes, 450);
+        cache.note_freed(50);
+        assert_eq!(cache.used_bytes, 400);
+        assert_eq!(cache.refresh_count(), 1);
+        // A file bigger than the remaining quota is refused.
+        assert!(cache.check_exceeded(&config_path, 10240 * 1024 * 1024));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_storage_quota_cache_fails_closed_on_corrupt_database() {
+        let dir = std::env::temp_dir().join(format!(
+            "siegu_quota_cache_corrupt_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .subsec_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("siegu.db"), b"this is not a sqlite database").unwrap();
+        let config_path = dir.display().to_string();
+
+        // Unknown usage means the quota is treated as exceeded, like the
+        // direct check.
+        let mut cache = StorageQuotaCache::new();
+        assert!(cache.check_exceeded(&config_path, 1));
+        assert_eq!(cache.refresh_count(), 1);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn test_signalling_requires_pro() {
         // Same-network / loopback / private-LAN signalers are free.
         assert!(!MeshManager::signalling_requires_pro(""));
@@ -2628,6 +2908,72 @@ mod tests {
             "paid".into(),
         )]));
         assert!(MeshManager::is_pro(&config_path));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_trial_unlocks_pro_for_14_days_then_lapses() {
+        let dir = std::env::temp_dir().join(format!(
+            "siegu_trial_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .subsec_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config_path = dir.display().to_string();
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
+
+        // Free tier, no trial -> not Pro.
+        let db = Database::new(&config_path);
+        assert!(!MeshManager::is_pro(&config_path));
+        assert!(!MeshManager::trial_active(&config_path));
+
+        // Trial started just now -> Pro, without any paid tier.
+        db.set_state(std::collections::HashMap::from([(
+            "trial_started_at".into(),
+            now_ms.to_string(),
+        )]));
+        assert!(MeshManager::trial_active(&config_path));
+        assert!(MeshManager::is_pro(&config_path));
+
+        // Trial started 13 days ago -> still active.
+        db.set_state(std::collections::HashMap::from([(
+            "trial_started_at".into(),
+            (now_ms - 13 * 24 * 60 * 60 * 1000).to_string(),
+        )]));
+        assert!(MeshManager::trial_active(&config_path));
+        assert!(MeshManager::is_pro(&config_path));
+
+        // Trial started 14 days ago -> lapsed, back to Free.
+        db.set_state(std::collections::HashMap::from([(
+            "trial_started_at".into(),
+            (now_ms - 14 * 24 * 60 * 60 * 1000).to_string(),
+        )]));
+        assert!(!MeshManager::trial_active(&config_path));
+        assert!(!MeshManager::is_pro(&config_path));
+
+        // Garbage timestamp -> fail closed, never Pro.
+        db.set_state(std::collections::HashMap::from([(
+            "trial_started_at".into(),
+            "not-a-timestamp".into(),
+        )]));
+        assert!(!MeshManager::trial_active(&config_path));
+        assert!(!MeshManager::is_pro(&config_path));
+
+        // Future timestamp -> fail closed.
+        db.set_state(std::collections::HashMap::from([(
+            "trial_started_at".into(),
+            (now_ms + 60_000).to_string(),
+        )]));
+        assert!(!MeshManager::trial_active(&config_path));
+        assert!(!MeshManager::is_pro(&config_path));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -173,6 +173,7 @@ pub fn run() {
             }
             startup::spawn_background_notification(app.handle());
             startup::spawn_startup_temp_cleanup(app.handle());
+            startup::spawn_startup_integrity_check(app.handle());
 
             let config_path = get_config_path(app.handle());
 

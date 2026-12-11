@@ -438,7 +438,7 @@ function handlePauseResume(): void {
           <!-- The import just landed: this is the backup moment. The photos
                live on this device only until a second copy exists somewhere,
                so name that plainly and offer Pro as the live copy. -->
-          <div v-if="!settingsStore.isPro" class="mb-6" data-test="scan-complete-upsell">
+          <div v-if="!settingsStore.hasProAccess" class="mb-6" data-test="scan-complete-upsell">
             <p class="text-body-2 text-medium-emphasis mb-3">
               {{ t('scan.pro_backup_note') }}
             </p>

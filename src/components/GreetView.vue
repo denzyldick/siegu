@@ -88,7 +88,7 @@ const logoUrl = ref(logo);
             <!-- First run: set the expectation that sync is free on Wi-Fi
                  and Pro is what takes it everywhere, before they need it. -->
             <div
-              v-if="!settingsStore.isPro"
+              v-if="!settingsStore.hasProAccess"
               class="text-caption text-medium-emphasis text-center px-4"
               data-test="greet-sync-upsell"
             >

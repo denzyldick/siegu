@@ -1087,6 +1087,16 @@
     "active_title": "Vous êtes Pro",
     "active_desc": "Synchronisez et partagez de n’importe où — votre relais hébergé est débloqué.",
     "price": "$9.99/month, or $7.99/month billed yearly",
-    "cta": "Obtenir Pro"
+    "cta": "Obtenir Pro",
+    "trial_cta": "Démarrer l'essai gratuit de 14 jours",
+    "trial_started": "Essai Pro démarré. Vous avez 14 jours de Pro.",
+    "trial_start_failed": "Impossible de démarrer l'essai : {error}",
+    "trial_banner": "Essai Pro, {days} jours restants",
+    "trial_banner_one": "Essai Pro, 1 jour restant",
+    "trial_banner_desc": "Toutes les fonctions Pro sont débloquées jusqu'à la fin de votre essai. Achetez Pro pour les conserver.",
+    "trial_reminder": "Votre essai Pro se termine dans {days} jours. Continuez à synchroniser et partager partout pour $7.99/month billed yearly.",
+    "trial_reminder_one": "Votre essai Pro se termine demain. Continuez à synchroniser et partager partout pour $7.99/month billed yearly.",
+    "trial_ended_title": "Votre essai est terminé",
+    "trial_ended_desc": "Votre essai Pro de 14 jours est terminé. Achetez Pro pour continuer à synchroniser et partager partout."
   }
 }

@@ -124,8 +124,13 @@ watch(
         </p>
 
         <!-- Free tier: the upsell, not a dead share form. -->
-        <template v-if="!settingsStore.isPro">
-          <ProUpsell class="mb-4" />
+        <template v-if="!settingsStore.hasProAccess">
+          <ProUpsell
+            class="mb-4"
+            :trial-available="settingsStore.trialAvailable"
+            :trial-ended="settingsStore.trialEnded"
+            @start-trial="settingsStore.startTrial"
+          />
         </template>
 
         <template v-else>

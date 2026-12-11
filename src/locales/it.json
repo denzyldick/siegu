@@ -1087,6 +1087,16 @@
     "active_title": "Sei Pro",
     "active_desc": "Sincronizza e condividi da qualsiasi luogo: il tuo relay ospitato è sbloccato.",
     "price": "$9.99/month, or $7.99/month billed yearly",
-    "cta": "Ottieni Pro"
+    "cta": "Ottieni Pro",
+    "trial_cta": "Inizia la prova gratuita di 14 giorni",
+    "trial_started": "Prova Pro avviata. Hai 14 giorni di Pro.",
+    "trial_start_failed": "Impossibile avviare la prova: {error}",
+    "trial_banner": "Prova Pro, {days} giorni rimasti",
+    "trial_banner_one": "Prova Pro, 1 giorno rimasto",
+    "trial_banner_desc": "Tutte le funzioni Pro sono sbloccate fino alla fine della prova. Acquista Pro per mantenerle.",
+    "trial_reminder": "La tua prova Pro termina tra {days} giorni. Continua a sincronizzare e condividere ovunque per $7.99/month billed yearly.",
+    "trial_reminder_one": "La tua prova Pro termina domani. Continua a sincronizzare e condividere ovunque per $7.99/month billed yearly.",
+    "trial_ended_title": "La tua prova è terminata",
+    "trial_ended_desc": "La tua prova Pro di 14 giorni è terminata. Acquista Pro per continuare a sincronizzare e condividere ovunque."
   }
 }

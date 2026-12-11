@@ -31,7 +31,61 @@
       </v-alert>
 
       <template v-else>
-        <ProUpsell class="mb-4" />
+        <v-alert
+          v-if="trialActive"
+          variant="tonal"
+          color="primary"
+          rounded="lg"
+          icon="mdi-timer-outline"
+          class="mb-4"
+          data-test="pro-trial-banner"
+        >
+          <div class="text-body-2 font-weight-bold">
+            {{
+              trialDaysLeft === 1
+                ? $t('pro.trial_banner_one')
+                : $t('pro.trial_banner', { days: trialDaysLeft })
+            }}
+          </div>
+          <div class="text-caption text-medium-emphasis">
+            {{ $t('pro.trial_banner_desc') }}
+          </div>
+        </v-alert>
+
+        <v-alert
+          v-if="trialActive && trialReminderDue"
+          variant="tonal"
+          color="warning"
+          rounded="lg"
+          icon="mdi-bell-outline"
+          class="mb-4"
+          data-test="pro-trial-reminder"
+        >
+          <div class="text-body-2 font-weight-bold">
+            {{
+              trialDaysLeft === 1
+                ? $t('pro.trial_reminder_one')
+                : $t('pro.trial_reminder', { days: trialDaysLeft })
+            }}
+          </div>
+          <div class="text-caption text-medium-emphasis">
+            <a
+              :href="proUrl"
+              target="_blank"
+              rel="noopener"
+              class="font-weight-bold text-primary"
+              >{{ $t('pro.cta') }}</a
+            >
+          </div>
+        </v-alert>
+
+        <ProUpsell
+          v-if="!trialActive"
+          class="mb-4"
+          :trial-available="trialAvailable"
+          :trial-ended="trialEnded"
+          @start-trial="$emit('start-trial')"
+        />
 
         <div class="mb-4">
           <div class="text-subtitle-2 font-weight-bold text-high-emphasis mb-2">
@@ -392,6 +446,11 @@ const props = defineProps<{
   turnPublicHost: string;
   turnSaving: boolean;
   isPro: boolean;
+  trialActive: boolean;
+  trialDaysLeft: number;
+  trialEnded: boolean;
+  trialAvailable: boolean;
+  trialReminderDue: boolean;
   verifyDialog: boolean;
   verifyDialogSending: boolean;
   verifyDialogVerifying: boolean;
@@ -406,6 +465,7 @@ const emit = defineEmits<{
   'update:turnPort': [value: string];
   'update:turnPublicHost': [value: string];
   verify: [];
+  'start-trial': [];
   'close-verify-dialog': [];
   'save-config': [];
   'test-signalling': [];
