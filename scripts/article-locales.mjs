@@ -157,6 +157,42 @@ export const ARTICLES = {
       },
       posts: [
         {
+          id: "download-all-google-photos",
+          date: '2026-12-11',
+          label: "December 2026",
+          title: "How to download all your Google Photos",
+          body: `
+
+            <p>The only official way to get your whole Google Photos library out in one go is Google Takeout. Go to takeout.google.com, sign in to the account that holds the photos, deselect everything except Google Photos, and create the export. Google emails you a download link when it is ready.</p>
+            <p>Pick the options that fit a one-off move: send the download link by email, one-time archive, zip files, and the 50 GB archive size so a big library splits into fewer parts. A large library can take from a few minutes to a few days to prepare, and the link lasts about 7 days, so download every part before it expires.</p>
+            <p>Downloading does not delete anything from Google's servers, so your library stays put until you decide what to do with it. One heads-up: Takeout puts the date Google stored in a separate JSON file next to some photos, so check the dates after you import. <a href="guide-google-photos.html">Our Google Photos import guide</a> walks through the whole move, dates included.</p>
+            <p>Once the files are on your disk, Siegu can index them locally and you can search them without uploading anything again. <a href="download.html">Download Siegu free</a> and try it with the export.</p>`,
+        },
+        {
+          id: "what-happens-if-you-leave-google-photos",
+          date: '2026-12-11',
+          label: "December 2026",
+          title: "What happens to your photos if you leave Google Photos",
+          body: `
+
+            <p>Leaving Google Photos is not one action, it is three, and they do different things. Uninstalling the app only removes the app: your cloud library stays at photos.google.com and you can still open it in a browser. Turning off Backup stops new uploads from that device, but the photos already in the cloud stay there.</p>
+            <p>The mistake most people make is deleting photos in the app while Backup is still on. Google Photos syncs deletions, so deleting a photo in the app can also delete the copy on your phone. If you want the cloud copies gone but the phone copies kept, turn Backup off on every device first, then use Undo backup for this device, or delete the cloud copies from photos.google.com in a browser.</p>
+            <p>Deleted photos sit in Trash for about 60 days before they are gone for good, and emptying Trash frees the storage right away. Shared albums lose your photos when you delete them, and shared links stop working. The only way to remove Google Photos completely is to delete your whole Google account, which also takes Gmail, Drive and YouTube with it.</p>
+            <p>The safe order is: export everything with Takeout, check the export, turn Backup off everywhere, then delete only what you mean to delete. <a href="google-photos-alternative.html">Why people leave Google Photos</a> covers the reasons, and <a href="guide-google-photos.html">the import guide</a> covers the move.</p>`,
+        },
+        {
+          id: "keep-photos-private-without-cloud",
+          date: '2026-12-11',
+          label: "December 2026",
+          title: "How to keep your photos private without a cloud",
+          body: `
+
+            <p>Keeping photos private without a cloud comes down to one rule: the originals live on hardware you own, and nothing is uploaded to be processed. That means a photo app that works on your own disk, and a backup you control, like a second drive kept somewhere else.</p>
+            <p>The part people forget is search. Cloud services find faces and places by uploading your photos to their servers and running the AI there. A local-first app does the same job on your own machine: Siegu runs face grouping and natural-language search on your device, so the smarts never leave your disk.</p>
+            <p>The trade-off is honest: you own the backup job. Keep two copies of your library on two different drives, and check them now and then. What you get back is a library with no storage bill, no account that can be closed, and no company in the middle of your memories.</p>
+            <p><a href="download.html">Download Siegu free</a> and point it at a folder of photos. It indexes them locally, and nothing is uploaded. If you are coming from Google Photos, <a href="guide-google-photos.html">the import guide</a> shows the way in.</p>`,
+        },
+        {
           id: 'private-by-design',
           date: '2026-09-01',
           label: 'September 2026',
@@ -185,6 +221,42 @@ export const ARTICLES = {
         sub: 'Hoe het is om een private, lokale fotobibliotheek te bouwen, door degene die hem bouwt.',
       },
       posts: [
+        {
+          id: "download-all-google-photos",
+          date: '2026-12-11',
+          label: "december 2026",
+          title: "Zo download je al je Google Photos",
+          body: `
+
+            <p>De enige officiële manier om je hele Google Photos-bibliotheek in één keer eruit te krijgen is Google Takeout. Ga naar takeout.google.com, log in op het account met je foto's, vink alles uit behalve Google Photos, en maak de export aan. Google mailt je een downloadlink zodra hij klaar is.</p>
+            <p>Kies de opties die passen bij een eenmalige verhuizing: stuur de downloadlink per e-mail, eenmalig archief, zip-bestanden, en de archiefgrootte van 50 GB zodat een grote bibliotheek in minder delen wordt gesplitst. Een grote bibliotheek kan een paar minuten tot een paar dagen duren om voor te bereiden, en de link blijft ongeveer 7 dagen geldig, dus download elk deel voordat hij verloopt.</p>
+            <p>Downloaden verwijdert niets van de servers van Google, dus je bibliotheek blijft staan tot je beslist wat je ermee doet. Eén waarschuwing: Takeout zet de datum die Google heeft opgeslagen in een apart JSON-bestand naast sommige foto's, dus controleer de datums na het importeren. <a href="guide-google-photos.html">Onze importhandleiding voor Google Photos</a> loopt door de hele verhuizing, datums inbegrepen.</p>
+            <p>Zodra de bestanden op je schijf staan, kan Siegu ze lokaal indexeren en kun je ze doorzoeken zonder iets opnieuw te uploaden. <a href="download.html">Download Siegu gratis</a> en probeer het met de export.</p>`,
+        },
+        {
+          id: "what-happens-if-you-leave-google-photos",
+          date: '2026-12-11',
+          label: "december 2026",
+          title: "Wat gebeurt er met je foto's als je Google Photos verlaat",
+          body: `
+
+            <p>Google Photos verlaten is niet één actie, het zijn er drie, en ze doen verschillende dingen. De app verwijderen haalt alleen de app weg: je cloudbibliotheek blijft op photos.google.com staan en je kunt hem nog steeds in een browser openen. Back-up uitzetten stopt nieuwe uploads van dat apparaat, maar de foto's die al in de cloud staan blijven daar.</p>
+            <p>De fout die de meeste mensen maken is foto's verwijderen in de app terwijl Back-up nog aan staat. Google Photos synchroniseert verwijderingen, dus een foto verwijderen in de app kan ook de kopie op je telefoon verwijderen. Als je de cloudkopieën kwijt wilt maar de telefoonkopieën wilt houden, zet dan eerst op elk apparaat Back-up uit, gebruik dan Back-up van dit apparaat ongedaan maken, of verwijder de cloudkopieën via photos.google.com in een browser.</p>
+            <p>Verwijderde foto's blijven ongeveer 60 dagen in de Prullenbak voordat ze voorgoed weg zijn, en de Prullenbak legen geeft de opslag meteen vrij. Gedeelde albums verliezen je foto's als je ze verwijdert, en gedeelde links stoppen met werken. De enige manier om Google Photos helemaal te verwijderen is je hele Google-account verwijderen, en dan gaan Gmail, Drive en YouTube ook mee.</p>
+            <p>De veilige volgorde is: exporteer alles met Takeout, controleer de export, zet overal Back-up uit, en verwijder dan alleen wat je echt wilt verwijderen. <a href="google-photos-alternative.html">Waarom mensen Google Photos verlaten</a> behandelt de redenen, en <a href="guide-google-photos.html">de importhandleiding</a> behandelt de verhuizing.</p>`,
+        },
+        {
+          id: "keep-photos-private-without-cloud",
+          date: '2026-12-11',
+          label: "december 2026",
+          title: "Hoe je je foto's privé houdt zonder cloud",
+          body: `
+
+            <p>Je foto's privé houden zonder cloud komt neer op één regel: de originelen staan op hardware die van jou is, en er wordt niets geüpload om verwerkt te worden. Dat betekent een foto-app die werkt op je eigen schijf, en een back-up die je zelf beheert, zoals een tweede schijf die je ergens anders bewaart.</p>
+            <p>Het deel dat mensen vergeten is zoeken. Clouddiensten vinden gezichten en plekken door je foto's naar hun servers te uploaden en de AI daar te draaien. Een lokale app doet hetzelfde werk op je eigen machine: Siegu draait gezichtsgroepering en zoeken in gewone taal op je apparaat, dus de slimheid verlaat je schijf nooit.</p>
+            <p>De afweging is eerlijk: jij bent verantwoordelijk voor de back-up. Bewaar twee kopieën van je bibliotheek op twee verschillende schijven, en controleer ze af en toe. Wat je ervoor terugkrijgt is een bibliotheek zonder opslagrekening, zonder account dat gesloten kan worden, en zonder bedrijf tussen jou en je herinneringen.</p>
+            <p><a href="download.html">Download Siegu gratis</a> en wijs hem naar een map met foto's. Hij indexeert ze lokaal, en er wordt niets geüpload. Kom je van Google Photos, dan laat <a href="guide-google-photos.html">de importhandleiding</a> je de weg naar binnen zien.</p>`,
+        },
         {
           id: 'private-by-design',
           date: '2026-09-01',
@@ -215,6 +287,42 @@ export const ARTICLES = {
       },
       posts: [
         {
+          id: "download-all-google-photos",
+          date: '2026-12-11',
+          label: "décembre 2026",
+          title: "Comment télécharger toutes vos photos Google Photos",
+          body: `
+
+            <p>La seule façon officielle de sortir toute votre bibliothèque Google Photos en une fois est Google Takeout. Allez sur takeout.google.com, connectez-vous au compte qui contient les photos, décochez tout sauf Google Photos, et créez l'export. Google vous envoie un lien de téléchargement par e-mail quand il est prêt.</p>
+            <p>Choisissez les options adaptées à un déménagement unique : lien de téléchargement par e-mail, archive unique, fichiers zip, et une taille d'archive de 50 Go pour qu'une grosse bibliothèque soit découpée en moins de parties. Une grosse bibliothèque peut prendre de quelques minutes à quelques jours à préparer, et le lien dure environ 7 jours, alors téléchargez chaque partie avant qu'il expire.</p>
+            <p>Télécharger ne supprime rien des serveurs de Google, donc votre bibliothèque reste en place jusqu'à ce que vous décidiez quoi en faire. Un avertissement : Takeout met la date stockée par Google dans un fichier JSON séparé à côté de certaines photos, alors vérifiez les dates après l'import. <a href="guide-google-photos.html">Notre guide d'import Google Photos</a> vous guide dans tout le déménagement, dates comprises.</p>
+            <p>Une fois les fichiers sur votre disque, Siegu peut les indexer localement et vous pouvez les rechercher sans rien remettre en ligne. <a href="download.html">Téléchargez Siegu gratuitement</a> et essayez avec l'export.</p>`,
+        },
+        {
+          id: "what-happens-if-you-leave-google-photos",
+          date: '2026-12-11',
+          label: "décembre 2026",
+          title: "Que deviennent vos photos si vous quittez Google Photos",
+          body: `
+
+            <p>Quitter Google Photos n'est pas une action, c'en est trois, et elles font des choses différentes. Désinstaller l'application ne retire que l'application : votre bibliothèque cloud reste sur photos.google.com et vous pouvez toujours l'ouvrir dans un navigateur. Couper la sauvegarde arrête les nouvelles mises en ligne depuis cet appareil, mais les photos déjà dans le cloud y restent.</p>
+            <p>L'erreur que la plupart des gens font est de supprimer des photos dans l'application alors que la sauvegarde est encore active. Google Photos synchronise les suppressions, donc supprimer une photo dans l'application peut aussi supprimer la copie sur votre téléphone. Si vous voulez supprimer les copies cloud mais garder les copies du téléphone, coupez d'abord la sauvegarde sur chaque appareil, puis utilisez Annuler la sauvegarde de cet appareil, ou supprimez les copies cloud depuis photos.google.com dans un navigateur.</p>
+            <p>Les photos supprimées restent dans la corbeille environ 60 jours avant de disparaître pour de bon, et vider la corbeille libère le stockage tout de suite. Les albums partagés perdent vos photos quand vous les supprimez, et les liens partagés cessent de fonctionner. La seule façon de supprimer Google Photos complètement est de supprimer tout votre compte Google, ce qui emporte aussi Gmail, Drive et YouTube.</p>
+            <p>L'ordre sûr est : exportez tout avec Takeout, vérifiez l'export, coupez la sauvegarde partout, puis supprimez seulement ce que vous voulez vraiment supprimer. <a href="google-photos-alternative.html">Pourquoi les gens quittent Google Photos</a> traite des raisons, et <a href="guide-google-photos.html">le guide d'import</a> traite du déménagement.</p>`,
+        },
+        {
+          id: "keep-photos-private-without-cloud",
+          date: '2026-12-11',
+          label: "décembre 2026",
+          title: "Comment garder vos photos privées sans cloud",
+          body: `
+
+            <p>Garder vos photos privées sans cloud se résume à une règle : les originaux sont sur du matériel qui vous appartient, et rien n'est mis en ligne pour être traité. Cela veut dire une application photo qui fonctionne sur votre propre disque, et une sauvegarde que vous contrôlez, comme un second disque gardé ailleurs.</p>
+            <p>La partie que les gens oublient est la recherche. Les services cloud trouvent les visages et les lieux en mettant vos photos en ligne sur leurs serveurs et en y faisant tourner l'IA. Une application locale fait le même travail sur votre propre machine : Siegu fait tourner le regroupement par visage et la recherche en langage naturel sur votre appareil, donc l'intelligence ne quitte jamais votre disque.</p>
+            <p>Le compromis est honnête : la sauvegarde est votre travail. Gardez deux copies de votre bibliothèque sur deux disques différents, et vérifiez-les de temps en temps. Ce que vous gagnez en retour est une bibliothèque sans facture de stockage, sans compte qui peut être fermé, et sans entreprise entre vous et vos souvenirs.</p>
+            <p><a href="download.html">Téléchargez Siegu gratuitement</a> et pointez-le vers un dossier de photos. Il les indexe localement, et rien n'est mis en ligne. Si vous venez de Google Photos, <a href="guide-google-photos.html">le guide d'import</a> vous montre le chemin.</p>`,
+        },
+        {
           id: 'private-by-design',
           date: '2026-09-01',
           label: 'septembre 2026',
@@ -243,6 +351,42 @@ export const ARTICLES = {
         sub: 'Cómo es construir una fototeca privada y local, contado por quien la está construyendo.',
       },
       posts: [
+        {
+          id: "download-all-google-photos",
+          date: '2026-12-11',
+          label: "diciembre de 2026",
+          title: "Cómo descargar todas tus fotos de Google Photos",
+          body: `
+
+            <p>La única forma oficial de sacar toda tu biblioteca de Google Photos de una vez es Google Takeout. Ve a takeout.google.com, inicia sesión en la cuenta con tus fotos, desmarca todo excepto Google Photos y crea la exportación. Google te envía un enlace de descarga por correo cuando está lista.</p>
+            <p>Elige las opciones adecuadas para una mudanza única: enlace de descarga por correo, archivo único, archivos zip y un tamaño de archivo de 50 GB para que una biblioteca grande se divida en menos partes. Una biblioteca grande puede tardar de unos minutos a unos días en prepararse, y el enlace dura unos 7 días, así que descarga cada parte antes de que caduque.</p>
+            <p>Descargar no borra nada de los servidores de Google, así que tu biblioteca se queda donde está hasta que decidas qué hacer con ella. Un aviso: Takeout pone la fecha que Google guardó en un archivo JSON aparte junto a algunas fotos, así que revisa las fechas después de importar. <a href="guide-google-photos.html">Nuestra guía de importación de Google Photos</a> te guía en toda la mudanza, fechas incluidas.</p>
+            <p>Una vez que los archivos están en tu disco, Siegu puede indexarlos en local y puedes buscar en ellos sin subir nada de nuevo. <a href="download.html">Descarga Siegu gratis</a> y pruébalo con la exportación.</p>`,
+        },
+        {
+          id: "what-happens-if-you-leave-google-photos",
+          date: '2026-12-11',
+          label: "diciembre de 2026",
+          title: "Qué les pasa a tus fotos si dejas Google Photos",
+          body: `
+
+            <p>Dejar Google Photos no es una acción, son tres, y hacen cosas distintas. Desinstalar la app solo quita la app: tu biblioteca en la nube sigue en photos.google.com y aún puedes abrirla en un navegador. Apagar la copia de seguridad detiene las subidas nuevas desde ese dispositivo, pero las fotos que ya están en la nube se quedan allí.</p>
+            <p>El error que comete la mayoría es borrar fotos en la app mientras la copia de seguridad sigue activa. Google Photos sincroniza las eliminaciones, así que borrar una foto en la app también puede borrar la copia de tu teléfono. Si quieres borrar las copias en la nube pero conservar las del teléfono, apaga primero la copia de seguridad en cada dispositivo, luego usa Deshacer copia de seguridad de este dispositivo, o borra las copias en la nube desde photos.google.com en un navegador.</p>
+            <p>Las fotos borradas quedan en la papelera unos 60 días antes de desaparecer para siempre, y vaciar la papelera libera el almacenamiento de inmediato. Los álbumes compartidos pierden tus fotos cuando las borras, y los enlaces compartidos dejan de funcionar. La única forma de eliminar Google Photos por completo es borrar toda tu cuenta de Google, lo que también se lleva Gmail, Drive y YouTube.</p>
+            <p>El orden seguro es: exporta todo con Takeout, revisa la exportación, apaga la copia de seguridad en todas partes y luego borra solo lo que de verdad quieres borrar. <a href="google-photos-alternative.html">Por qué la gente deja Google Photos</a> trata las razones, y <a href="guide-google-photos.html">la guía de importación</a> trata la mudanza.</p>`,
+        },
+        {
+          id: "keep-photos-private-without-cloud",
+          date: '2026-12-11',
+          label: "diciembre de 2026",
+          title: "Cómo mantener tus fotos privadas sin nube",
+          body: `
+
+            <p>Mantener tus fotos privadas sin nube se resume en una regla: los originales están en hardware que es tuyo, y nada se sube para ser procesado. Eso significa una app de fotos que funciona en tu propio disco, y una copia de seguridad que tú controlas, como un segundo disco guardado en otro lugar.</p>
+            <p>La parte que la gente olvida es la búsqueda. Los servicios en la nube encuentran rostros y lugares subiendo tus fotos a sus servidores y ejecutando la IA allí. Una app local hace el mismo trabajo en tu propia máquina: Siegu ejecuta la agrupación por rostros y la búsqueda en lenguaje natural en tu dispositivo, así que la inteligencia nunca sale de tu disco.</p>
+            <p>El compromiso es honesto: la copia de seguridad es tu trabajo. Guarda dos copias de tu biblioteca en dos discos distintos, y revísalas de vez en cuando. Lo que recibes a cambio es una biblioteca sin factura de almacenamiento, sin cuenta que pueda cerrarse y sin ninguna empresa entre tú y tus recuerdos.</p>
+            <p><a href="download.html">Descarga Siegu gratis</a> y apúntalo a una carpeta de fotos. Las indexa en local, y no se sube nada. Si vienes de Google Photos, <a href="guide-google-photos.html">la guía de importación</a> te muestra el camino.</p>`,
+        },
         {
           id: 'private-by-design',
           date: '2026-09-01',
@@ -273,6 +417,42 @@ export const ARTICLES = {
       },
       posts: [
         {
+          id: "download-all-google-photos",
+          date: '2026-12-11',
+          label: "desèmber 2026",
+          title: "Kon pa download tur bo potrèt di Google Photos",
+          body: `
+
+            <p>E úniko manera ofisial pa saka henter bo biblioteka di Google Photos den un biahe ta Google Takeout. Bai na takeout.google.com, login den e kuenta ku bo potrètnan, kita tur kos selektá menos Google Photos, y krea e eksport. Google ta manda bo un link di download pa email ora e ta kla.</p>
+            <p>Skohe e opshonnan ku ta pas pa un mudansa di un biahe: link di download pa email, un archivo so, file zip, y tamaño di archivo di 50 GB pa un biblioteka grandi wòrdu partí den ménos parti. Un biblioteka grandi por tuma di algun minüt te algun dia pa prepará, y e link ta dura mas o ménos 7 dia, pues download kada parti promé ku e kaduká.</p>
+            <p>Download no ta kita nada for di server di Google, pues bo biblioteka ta keda einan te ora bo disidí kiko pa hasi kuné. Un aviso: Takeout ta pone e fecha ku Google a warda den un file JSON separá banda di algun potrèt, pues kontrolá e fechanan despues di importá. <a href="guide-google-photos.html">Nos guia di importashon di Google Photos</a> ta guia bo den henter e mudansa, fecha inkluí.</p>
+            <p>Ora e filenian ta riba bo disko, Siegu por indeksá nan lokalmente y bo por buska den nan sin upload nada di nobo. <a href="download.html">Download Siegu grátis</a> y purb'é ku e eksport.</p>`,
+        },
+        {
+          id: "what-happens-if-you-leave-google-photos",
+          date: '2026-12-11',
+          label: "desèmber 2026",
+          title: "Kiko ta pasa ku bo potrètnan si bo laga Google Photos",
+          body: `
+
+            <p>Laga Google Photos no ta un akshon, ta tres, y nan ta hasi kos diferente. Kita e app ta kita e app so: bo biblioteka den cloud ta keda riba photos.google.com y bo por habri'é ainda den un browser. Paga Backup ta stop upload nobo for di e aparato ei, pero e potrètnan ku ta den cloud kaba ta keda einan.</p>
+            <p>E fout ku mayoria hende ta hasi ta kita potrèt den e app mientras Backup ta ainda sende. Google Photos ta sinkronisá kitamentu, pues kita un potrèt den e app por kita e kopia riba bo telefòn tambe. Si bo ke kita e kopianan den cloud pero warda e kopianan riba telefòn, paga promé Backup riba kada aparato, despues usa Deshasé backup di e aparato aki, òf kita e kopianan den cloud for di photos.google.com den un browser.</p>
+            <p>Potrèt kitá ta keda den Trash mas o ménos 60 dia promé ku nan disparsé pa semper, y basha Trash ta liberá e storage mesora. Album kompartí ta pèrdè bo potrètnan ora bo kita nan, y link kompartí ta stop di traha. E úniko manera pa kita Google Photos kompletamente ta kita henter bo kuenta di Google, loke ta tuma Gmail, Drive y YouTube tambe.</p>
+            <p>E òrden sigur ta: eksportá tur kos ku Takeout, kontrolá e eksport, paga Backup tur kaminda, despues kita solamente loke bo ke kita di bèrdat. <a href="google-photos-alternative.html">Dikon hende ta laga Google Photos</a> ta trata e motibunan, y <a href="guide-google-photos.html">e guia di importashon</a> ta trata e mudansa.</p>`,
+        },
+        {
+          id: "keep-photos-private-without-cloud",
+          date: '2026-12-11',
+          label: "desèmber 2026",
+          title: "Kon pa warda bo potrètnan privá sin cloud",
+          body: `
+
+            <p>Warda bo potrètnan privá sin cloud ta bini abou na un regla: e originalnan ta riba hardware ku ta di bo, y nada ta wòrdu upload pa wòrdu prosesá. Esaki ta nifiká un app di potrèt ku ta traha riba bo mes disko, y un backup ku bo ta kontrolá, manera un di dos disko wardá na un otro lugá.</p>
+            <p>E parti ku hende ta lubidá ta buska. Servisio di cloud ta haña kara y lugá dor di upload bo potrètnan na nan server y kore e AI einan. Un app lokal ta hasi e mesun trabou riba bo mes mashin: Siegu ta kore agrupashon di kara y buska den lenga natural riba bo aparato, pues e inteligencia nunka ta sali for di bo disko.</p>
+            <p>E kompromiso ta honesto: e backup ta bo trabou. Warda dos kopia di bo biblioteka riba dos disko diferente, y kontrolá nan de bes en kuando. Loke bo ta haña bèk ta un biblioteka sin kuenta di storage, sin kuenta ku por wòrdu será, y sin niun kompania entre bo y bo rekuerdonan.</p>
+            <p><a href="download.html">Download Siegu grátis</a> y puntr'é na un folder ku potrèt. E ta indeksá nan lokalmente, y nada ta wòrdu upload. Si bo ta bini for di Google Photos, <a href="guide-google-photos.html">e guia di importashon</a> ta mustra bo e kaminda.</p>`,
+        },
+        {
           id: 'private-by-design',
           date: '2026-09-01',
           label: 'sèptèmber 2026',
@@ -301,6 +481,42 @@ export const ARTICLES = {
         sub: 'Wie es ist, eine private, lokale Fotobibliothek zu bauen, erzählt von der Person, die sie baut.',
       },
       posts: [
+        {
+          id: "download-all-google-photos",
+          date: '2026-12-11',
+          label: "Dezember 2026",
+          title: "So lädst du alle deine Google Photos herunter",
+          body: `
+
+            <p>Der einzige offizielle Weg, deine gesamte Google Photos Bibliothek auf einmal herauszuholen, ist Google Takeout. Geh zu takeout.google.com, melde dich bei dem Konto an, das deine Fotos enthält, hebe die Auswahl bei allem außer Google Photos auf und erstelle den Export. Google schickt dir einen Download-Link per E-Mail, sobald er fertig ist.</p>
+            <p>Wähle die Optionen, die zu einem einmaligen Umzug passen: Download-Link per E-Mail, einmaliges Archiv, Zip-Dateien und eine Archivgröße von 50 GB, damit eine große Bibliothek in weniger Teile aufgeteilt wird. Eine große Bibliothek kann ein paar Minuten bis ein paar Tage zur Vorbereitung brauchen, und der Link hält etwa 7 Tage, also lade jeden Teil herunter, bevor er abläuft.</p>
+            <p>Herunterladen löscht nichts von Googles Servern, also bleibt deine Bibliothek, bis du entscheidest, was du damit machst. Ein Hinweis: Takeout legt das Datum, das Google gespeichert hat, in eine separate JSON-Datei neben manche Fotos, also prüfe die Daten nach dem Import. <a href="guide-google-photos.html">Unsere Importanleitung für Google Photos</a> führt durch den ganzen Umzug, Daten eingeschlossen.</p>
+            <p>Sobald die Dateien auf deiner Festplatte sind, kann Siegu sie lokal indexieren und du kannst sie durchsuchen, ohne etwas erneut hochzuladen. <a href="download.html">Lade Siegu kostenlos herunter</a> und probiere es mit dem Export.</p>`,
+        },
+        {
+          id: "what-happens-if-you-leave-google-photos",
+          date: '2026-12-11',
+          label: "Dezember 2026",
+          title: "Was mit deinen Fotos passiert, wenn du Google Photos verlässt",
+          body: `
+
+            <p>Google Photos zu verlassen ist nicht eine Aktion, es sind drei, und sie tun verschiedene Dinge. Die App zu deinstallieren entfernt nur die App: deine Cloud-Bibliothek bleibt auf photos.google.com und du kannst sie weiterhin im Browser öffnen. Backup auszuschalten stoppt neue Uploads von diesem Gerät, aber die Fotos, die schon in der Cloud sind, bleiben dort.</p>
+            <p>Der Fehler, den die meisten machen, ist, Fotos in der App zu löschen, während Backup noch an ist. Google Photos synchronisiert Löschungen, also kann das Löschen eines Fotos in der App auch die Kopie auf deinem Telefon löschen. Wenn du die Cloud-Kopien loswerden, aber die Telefonkopien behalten willst, schalte zuerst auf jedem Gerät Backup aus, nutze dann Backup für dieses Gerät rückgängig machen, oder lösche die Cloud-Kopien über photos.google.com im Browser.</p>
+            <p>Gelöschte Fotos bleiben etwa 60 Tage im Papierkorb, bevor sie für immer weg sind, und den Papierkorb zu leeren gibt den Speicher sofort frei. Geteilte Alben verlieren deine Fotos, wenn du sie löschst, und geteilte Links funktionieren nicht mehr. Der einzige Weg, Google Photos vollständig zu entfernen, ist, dein ganzes Google-Konto zu löschen, was auch Gmail, Drive und YouTube mitnimmt.</p>
+            <p>Die sichere Reihenfolge ist: exportiere alles mit Takeout, prüfe den Export, schalte überall Backup aus und lösche dann nur, was du wirklich löschen willst. <a href="google-photos-alternative.html">Warum Menschen Google Photos verlassen</a> behandelt die Gründe, und <a href="guide-google-photos.html">die Importanleitung</a> behandelt den Umzug.</p>`,
+        },
+        {
+          id: "keep-photos-private-without-cloud",
+          date: '2026-12-11',
+          label: "Dezember 2026",
+          title: "Wie du deine Fotos ohne Cloud privat hältst",
+          body: `
+
+            <p>Deine Fotos ohne Cloud privat zu halten, läuft auf eine Regel hinaus: Die Originale liegen auf Hardware, die dir gehört, und nichts wird hochgeladen, um verarbeitet zu werden. Das heißt eine Foto-App, die auf deiner eigenen Festplatte läuft, und ein Backup, das du kontrollierst, wie eine zweite Festplatte, die woanders liegt.</p>
+            <p>Der Teil, den Menschen vergessen, ist die Suche. Cloud-Dienste finden Gesichter und Orte, indem sie deine Fotos auf ihre Server laden und die KI dort laufen lassen. Eine lokale App macht dieselbe Arbeit auf deiner eigenen Maschine: Siegu lässt Gesichtsgruppierung und Suche in natürlicher Sprache auf deinem Gerät laufen, also verlässt die Intelligenz deine Festplatte nie.</p>
+            <p>Der Kompromiss ist ehrlich: Das Backup ist deine Aufgabe. Halte zwei Kopien deiner Bibliothek auf zwei verschiedenen Festplatten, und prüfe sie ab und zu. Was du dafür bekommst, ist eine Bibliothek ohne Speicherrechnung, ohne Konto, das geschlossen werden kann, und ohne Firma zwischen dir und deinen Erinnerungen.</p>
+            <p><a href="download.html">Lade Siegu kostenlos herunter</a> und zeige auf einen Ordner mit Fotos. Sie indexiert sie lokal, und nichts wird hochgeladen. Wenn du von Google Photos kommst, zeigt dir <a href="guide-google-photos.html">die Importanleitung</a> den Weg hinein.</p>`,
+        },
         {
           id: 'private-by-design',
           date: '2026-09-01',
@@ -331,6 +547,42 @@ export const ARTICLES = {
       },
       posts: [
         {
+          id: "download-all-google-photos",
+          date: '2026-12-11',
+          label: "dicembre 2026",
+          title: "Come scaricare tutte le tue foto di Google Photos",
+          body: `
+
+            <p>L'unico modo ufficiale per tirare fuori tutta la tua libreria di Google Photos in una volta è Google Takeout. Vai su takeout.google.com, accedi all'account con le tue foto, deseleziona tutto tranne Google Photos e crea l'esportazione. Google ti manda un link per il download via e-mail quando è pronto.</p>
+            <p>Scegli le opzioni adatte a un trasloco unico: link per il download via e-mail, archivio unico, file zip e una dimensione di archivio di 50 GB così una libreria grande viene divisa in meno parti. Una libreria grande può richiedere da pochi minuti a qualche giorno per essere preparata, e il link dura circa 7 giorni, quindi scarica ogni parte prima che scada.</p>
+            <p>Scaricare non cancella niente dai server di Google, quindi la tua libreria resta dov'è finché non decidi cosa farne. Un avvertimento: Takeout mette la data salvata da Google in un file JSON separato accanto ad alcune foto, quindi controlla le date dopo l'importazione. <a href="guide-google-photos.html">La nostra guida all'importazione da Google Photos</a> ti accompagna in tutto il trasloco, date comprese.</p>
+            <p>Una volta che i file sono sul tuo disco, Siegu può indicizzarli in locale e puoi cercarli senza caricare niente di nuovo. <a href="download.html">Scarica Siegu gratis</a> e provalo con l'esportazione.</p>`,
+        },
+        {
+          id: "what-happens-if-you-leave-google-photos",
+          date: '2026-12-11',
+          label: "dicembre 2026",
+          title: "Cosa succede alle tue foto se lasci Google Photos",
+          body: `
+
+            <p>Lasciare Google Photos non è un'azione, sono tre, e fanno cose diverse. Disinstallare l'app toglie solo l'app: la tua libreria nel cloud resta su photos.google.com e puoi ancora aprirla in un browser. Spegnere il backup ferma i nuovi caricamenti da quel dispositivo, ma le foto già nel cloud restano lì.</p>
+            <p>L'errore che fanno quasi tutti è cancellare foto nell'app mentre il backup è ancora attivo. Google Photos sincronizza le cancellazioni, quindi cancellare una foto nell'app può cancellare anche la copia sul tuo telefono. Se vuoi cancellare le copie nel cloud ma tenere quelle sul telefono, spegni prima il backup su ogni dispositivo, poi usa Annulla il backup di questo dispositivo, oppure cancella le copie nel cloud da photos.google.com in un browser.</p>
+            <p>Le foto cancellate restano nel cestino circa 60 giorni prima di sparire per sempre, e svuotare il cestino libera subito lo spazio. Gli album condivisi perdono le tue foto quando le cancelli, e i link condivisi smettono di funzionare. L'unico modo per rimuovere Google Photos del tutto è cancellare l'intero account Google, che porta via anche Gmail, Drive e YouTube.</p>
+            <p>L'ordine sicuro è: esporta tutto con Takeout, controlla l'esportazione, spegni il backup ovunque, poi cancella solo quello che vuoi davvero cancellare. <a href="google-photos-alternative.html">Perché le persone lasciano Google Photos</a> tratta i motivi, e <a href="guide-google-photos.html">la guida all'importazione</a> tratta il trasloco.</p>`,
+        },
+        {
+          id: "keep-photos-private-without-cloud",
+          date: '2026-12-11',
+          label: "dicembre 2026",
+          title: "Come tenere le tue foto private senza cloud",
+          body: `
+
+            <p>Tenere le tue foto private senza cloud si riduce a una regola: gli originali sono su hardware che ti appartiene, e niente viene caricato per essere elaborato. Vuol dire un'app di foto che funziona sul tuo disco, e un backup che controlli tu, come un secondo disco tenuto da un'altra parte.</p>
+            <p>La parte che la gente dimentica è la ricerca. I servizi cloud trovano volti e luoghi caricando le tue foto sui loro server e facendo girare l'IA lì. Un'app locale fa lo stesso lavoro sulla tua macchina: Siegu fa girare il raggruppamento per volti e la ricerca in linguaggio naturale sul tuo dispositivo, quindi l'intelligenza non lascia mai il tuo disco.</p>
+            <p>Il compromesso è onesto: il backup è il tuo lavoro. Tieni due copie della tua libreria su due dischi diversi, e controllale ogni tanto. Quello che ottieni in cambio è una libreria senza bolletta di archiviazione, senza account che può essere chiuso, e senza nessuna azienda tra te e i tuoi ricordi.</p>
+            <p><a href="download.html">Scarica Siegu gratis</a> e puntalo a una cartella di foto. Le indicizza in locale, e non viene caricato niente. Se vieni da Google Photos, <a href="guide-google-photos.html">la guida all'importazione</a> ti mostra la strada.</p>`,
+        },
+        {
           id: 'private-by-design',
           date: '2026-09-01',
           label: 'settembre 2026',
@@ -359,6 +611,42 @@ export const ARTICLES = {
         sub: 'Como é construir uma fototeca privada e local, contado por quem a está a construir.',
       },
       posts: [
+        {
+          id: "download-all-google-photos",
+          date: '2026-12-11',
+          label: "dezembro de 2026",
+          title: "Como descarregar todas as tuas fotos do Google Photos",
+          body: `
+
+            <p>A única forma oficial de tirar toda a tua biblioteca do Google Photos de uma vez é o Google Takeout. Vai a takeout.google.com, inicia sessão na conta com as tuas fotos, desmarca tudo exceto o Google Photos e cria a exportação. A Google envia-te um link de descarga por e-mail quando está pronta.</p>
+            <p>Escolhe as opções certas para uma mudança única: link de descarga por e-mail, arquivo único, ficheiros zip e um tamanho de arquivo de 50 GB para uma biblioteca grande ser dividida em menos partes. Uma biblioteca grande pode levar de alguns minutos a alguns dias a preparar, e o link dura cerca de 7 dias, por isso descarrega cada parte antes de expirar.</p>
+            <p>Descarregar não apaga nada dos servidores da Google, por isso a tua biblioteca fica onde está até decidires o que fazer com ela. Um aviso: o Takeout põe a data que a Google guardou num ficheiro JSON separado ao lado de algumas fotos, por isso verifica as datas depois de importar. <a href="guide-google-photos.html">O nosso guia de importação do Google Photos</a> acompanha-te em toda a mudança, datas incluídas.</p>
+            <p>Assim que os ficheiros estão no teu disco, o Siegu pode indexá-los localmente e podes pesquisar neles sem carregar nada de novo. <a href="download.html">Descarrega o Siegu grátis</a> e experimenta com a exportação.</p>`,
+        },
+        {
+          id: "what-happens-if-you-leave-google-photos",
+          date: '2026-12-11',
+          label: "dezembro de 2026",
+          title: "O que acontece às tuas fotos se deixares o Google Photos",
+          body: `
+
+            <p>Deixar o Google Photos não é uma ação, são três, e fazem coisas diferentes. Desinstalar a app só tira a app: a tua biblioteca na nuvem fica em photos.google.com e ainda a podes abrir num navegador. Desligar a cópia de segurança interrompe os novos carregamentos desse dispositivo, mas as fotos que já estão na nuvem ficam lá.</p>
+            <p>O erro que quase toda a gente comete é apagar fotos na app enquanto a cópia de segurança ainda está ligada. O Google Photos sincroniza as eliminações, por isso apagar uma foto na app também pode apagar a cópia no teu telemóvel. Se queres apagar as cópias na nuvem mas ficar com as do telemóvel, desliga primeiro a cópia de segurança em cada dispositivo, depois usa Anular cópia de segurança deste dispositivo, ou apaga as cópias na nuvem a partir de photos.google.com num navegador.</p>
+            <p>As fotos apagadas ficam no lixo cerca de 60 dias antes de desaparecerem para sempre, e esvaziar o lixo liberta o armazenamento logo. Os álbuns partilhados perdem as tuas fotos quando as apagas, e os links partilhados deixam de funcionar. A única forma de remover o Google Photos por completo é apagar toda a tua conta Google, o que também leva o Gmail, o Drive e o YouTube.</p>
+            <p>A ordem segura é: exporta tudo com o Takeout, verifica a exportação, desliga a cópia de segurança em todo o lado e depois apaga só o que queres mesmo apagar. <a href="google-photos-alternative.html">Porque é que as pessoas deixam o Google Photos</a> trata das razões, e <a href="guide-google-photos.html">o guia de importação</a> trata da mudança.</p>`,
+        },
+        {
+          id: "keep-photos-private-without-cloud",
+          date: '2026-12-11',
+          label: "dezembro de 2026",
+          title: "Como manter as tuas fotos privadas sem nuvem",
+          body: `
+
+            <p>Manter as tuas fotos privadas sem nuvem resume-se a uma regra: os originais estão em hardware que é teu, e nada é carregado para ser processado. Isso significa uma app de fotos que funciona no teu próprio disco, e uma cópia de segurança que tu controlas, como um segundo disco guardado noutro lugar.</p>
+            <p>A parte que as pessoas esquecem é a pesquisa. Os serviços na nuvem encontram rostos e lugares ao carregar as tuas fotos para os seus servidores e ao correr a IA lá. Uma app local faz o mesmo trabalho na tua própria máquina: o Siegu corre o agrupamento por rostos e a pesquisa em linguagem natural no teu dispositivo, por isso a inteligência nunca sai do teu disco.</p>
+            <p>O compromisso é honesto: a cópia de segurança é o teu trabalho. Guarda duas cópias da tua biblioteca em dois discos diferentes, e verifica-as de vez em quando. O que recebes em troca é uma biblioteca sem fatura de armazenamento, sem conta que possa ser fechada, e sem nenhuma empresa entre ti e as tuas memórias.</p>
+            <p><a href="download.html">Descarrega o Siegu grátis</a> e aponta-o para uma pasta de fotos. Ele indexa-as localmente, e nada é carregado. Se vens do Google Photos, <a href="guide-google-photos.html">o guia de importação</a> mostra-te o caminho.</p>`,
+        },
         {
           id: 'private-by-design',
           date: '2026-09-01',
