@@ -4,7 +4,7 @@
 const SUPPORTED = ['en', 'nl', 'fr', 'es', 'pap', 'de', 'it', 'pt'];
 const FALLBACK = 'en';
 // Article pages with a translated variant (compare, guides, blog).
-const ARTICLE_PAGES = ['blog.html', 'compare.html', 'compare-immich.html', 'guide-google-photos.html', 'guide-apple-photos.html', 'family.html', 'photographers.html'];
+const ARTICLE_PAGES = ['blog.html', 'compare.html', 'compare-immich.html', 'guide-google-photos.html', 'guide-apple-photos.html', 'family.html', 'photographers.html', 'compare-apple-photos.html', 'google-photos-alternative.html'];
 
 // Resolve the site's base directory (with trailing slash) so the page works
 // when served from a subpath (GitHub Pages at /siegu/) or from the root

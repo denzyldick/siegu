@@ -224,7 +224,9 @@
       "compare": "vs Google Photos",
       "guide_google_photos": "Importá for di Google Photos",
       "family": "Siegu pa famia",
-      "photographers": "Siegu pa fotógrafo"
+      "photographers": "Siegu pa fotógrafo",
+      "compare_apple_photos": "vs Apple Photos",
+      "google_alternative": "Alternativa pa Google Photos"
     },
     "company": "Kompania",
     "company_links": {
@@ -311,5 +313,15 @@
     "eyebrow": "Pa fotógrafo",
     "title": "Bo biblioteka. Bo klientenan. Sin cloud meimei.",
     "subtitle": "Un biblioteka privá pa fotógrafo profeshonal. Haña kualke potrèt den algun sekonde ku AI riba bo aparato, y kompartí un set ku un kliente sin upload'é na un terser partido."
+  },
+  "compare_apple_photos": {
+    "eyebrow": "Alternativa privá pa Apple Photos",
+    "title": "Siegu kontra Apple Photos",
+    "subtitle": "Apple Photos ta bon si bo ta biba den Apple. Siegu ta pa hende ku ke e mesun biblioteka privá sin cloud y sin lock-in di plataforma."
+  },
+  "google_alternative": {
+    "eyebrow": "Alternativa pa Google Photos",
+    "title": "Un alternativa pa Google Photos sin cloud",
+    "subtitle": "Bo potrètnan, riba bo mashin. Sin límite di 15 GB, sin kuenta di storage, sin upload, y e AI ku ta organisá nan ta kore riba bo aparato."
   }
 }
