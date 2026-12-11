@@ -23,6 +23,18 @@ abstract class BuildTask : DefaultTask() {
 
     @TaskAction
     fun assemble() {
+        // The release workflow builds the native library itself with
+        // cargo-ndk (with the exact features the app needs) and copies
+        // the .so into jniLibs before Gradle runs, then passes
+        // -PskipRustBuild=true. Honor it: without this check the task
+        // unconditionally runs `cargo tauri android android-studio-script`,
+        // which needs the Tauri CLI installed and rebuilds the library
+        // with the manifest's default features. That is what failed
+        // release run 94 with "error: no such command: `tauri`".
+        if (project.findProperty("skipRustBuild") == "true") {
+            logger.lifecycle("Skipping Rust build (skipRustBuild=true): native library already built.")
+            return
+        }
         val executable = """cargo""";
         try {
             runTauriCli(executable)
