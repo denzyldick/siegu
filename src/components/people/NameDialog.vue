@@ -17,7 +17,6 @@ const emit = defineEmits<{
 }>();
 
 const newName = ref('');
-const awaitingInput = ref(false);
 
 const suggestedName = computed(() => props.suggestion?.suggested_person_name ?? '');
 const similarityPercent = computed(() =>
@@ -47,13 +46,12 @@ watch(
   (open) => {
     if (open) {
       newName.value = '';
-      awaitingInput.value = false;
     }
   },
 );
 
 function handleSave(): void {
-  const name = awaitingInput.value ? newName.value : suggestedName.value;
+  const name = newName.value || suggestedName.value;
   if (!name) return;
   // Use the face card's representative_face_id when available; otherwise fall
   // back to the suggestion's unnamed_person_id (opened from "Suggest names").
@@ -67,11 +65,6 @@ function handleSkip(): void {
   if (props.suggestion) {
     emit('skip', props.suggestion.unnamed_person_id);
   }
-}
-
-function askToChangeName(): void {
-  awaitingInput.value = true;
-  newName.value = suggestedName.value;
 }
 </script>
 
@@ -110,8 +103,8 @@ function askToChangeName(): void {
           </v-avatar>
         </div>
 
-        <!-- Suggestion confirmation -->
-        <div v-if="suggestion && !awaitingInput" class="mb-6">
+        <!-- Suggestion confirmation: Yes / No only -->
+        <div v-if="suggestion" class="mb-6">
           <div class="text-subtitle-1 font-weight-bold text-high-emphasis mb-2 text-center">
             {{ $t('people.is_this_person', { name: suggestedName }) }}
           </div>
@@ -128,9 +121,9 @@ function askToChangeName(): void {
           <div class="d-flex justify-center ga-3">
             <v-btn
               block
-              variant="tonal"
+              variant="flat"
               size="large"
-              class="rounded-xl text-none font-weight-bold py-7"
+              class="rounded-xl text-none font-weight-bold elevation-2 py-7"
               color="primary"
               @click="handleSave"
             >
@@ -138,59 +131,46 @@ function askToChangeName(): void {
             </v-btn>
             <v-btn
               block
-              variant="tonal"
+              variant="flat"
               size="large"
-              class="rounded-xl text-none font-weight-bold py-7"
+              class="rounded-xl text-none font-weight-bold elevation-2 py-7"
               color="secondary"
               @click="handleSkip"
             >
               {{ $t('people.no') }}
             </v-btn>
           </div>
-
-          <div class="d-flex justify-center mt-4">
-            <v-btn text size="small" color="primary" @click="askToChangeName">
-              {{ $t('people.change_name') }}
-            </v-btn>
-          </div>
         </div>
 
-        <!-- Manual name input -->
-        <div v-if="awaitingInput || !suggestion" class="mb-6">
-          <v-text-field
+        <!-- Manual name entry: existing names as dropdown + Confirm Identity -->
+        <div v-if="!suggestion" class="mb-6">
+          <v-combobox
             v-model="newName"
-            :label="$t('people.name_placeholder')"
+            :items="people"
+            item-title="name"
+            item-value="name"
+            :return-object="false"
+            :placeholder="$t('people.name_placeholder')"
             variant="outlined"
             density="comfortable"
             class="mb-5"
+            persistent-placeholder
             autofocus
             hide-details
             @keyup.enter="handleSave"
-          ></v-text-field>
+          ></v-combobox>
 
-          <div class="d-flex justify-center ga-3">
-            <v-btn
-              block
-              variant="flat"
-              size="large"
-              class="rounded-xl text-none font-weight-bold elevation-2 py-7"
-              color="primary"
-              :disabled="!newName"
-              @click="handleSave"
-            >
-              {{ $t('people.confirm_identity') }}
-            </v-btn>
-            <v-btn
-              block
-              variant="tonal"
-              size="large"
-              class="rounded-xl text-none font-weight-bold py-7"
-              color="secondary"
-              @click="emit('update:modelValue', false)"
-            >
-              {{ $t('common.cancel') }}
-            </v-btn>
-          </div>
+          <v-btn
+            block
+            variant="flat"
+            size="large"
+            class="rounded-xl text-none font-weight-bold elevation-2 py-7"
+            color="primary"
+            :disabled="!newName"
+            @click="handleSave"
+          >
+            {{ $t('people.confirm_identity') }}
+          </v-btn>
         </div>
       </div>
     </v-card>
