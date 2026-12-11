@@ -1058,7 +1058,6 @@ const snackbar = ref(false);
 const snackbarText = ref('');
 
 const nameDialog = ref(false);
-const suggestionDialog = ref(false);
 const manageDialog = ref(false);
 const sharePersonDialog = ref(false);
 const clusterDialog = ref(false);
@@ -1506,8 +1505,7 @@ function promptName(group: Person): void {
   // Look up a suggestion for this group if we have any loaded.
   const sug = suggestions.value.find((s) => s.unnamed_person_id === String(group.id));
   activeSuggestion.value = sug ?? null;
-  suggestionDialog.value = !!sug;
-  nameDialog.value = !sug;
+  nameDialog.value = true;
 }
 
 function promptNameFromCluster(): void {
@@ -1534,7 +1532,7 @@ async function fetchSuggestions(): Promise<void> {
   suggestionIndex.value = 0;
   if (suggestions.value.length > 0) {
     activeSuggestion.value = suggestions.value[0];
-    suggestionDialog.value = true;
+    nameDialog.value = true;
   }
 }
 
@@ -1543,7 +1541,7 @@ function handleSkipSuggestion(): void {
   if (suggestionIndex.value < suggestions.value.length) {
     activeSuggestion.value = suggestions.value[suggestionIndex.value];
   } else {
-    suggestionDialog.value = false;
+    nameDialog.value = false;
     activeSuggestion.value = null;
     suggestions.value = [];
   }
