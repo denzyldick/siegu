@@ -145,6 +145,7 @@
             @start-indexing="startPeopleIndexing"
             @view-cluster="handleViewCluster"
             @prompt-name="promptName"
+            @suggest-names="fetchSuggestions"
           />
         </div>
       </template>
@@ -1421,9 +1422,6 @@ function openSection(section: AlbumSection): void {
   openedItem.value = null;
   albumsStore.currentAlbumId = null;
   resetContents();
-  if (section.id === 'people') {
-    void fetchSuggestions();
-  }
 }
 
 function openItemFromSection(item: AlbumSectionItem): void {

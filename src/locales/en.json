@@ -168,6 +168,7 @@
     "title": "People",
     "desc": "People detected in your photos are grouped here.",
     "index_faces": "Index Faces",
+    "suggest_names": "Suggest names",
     "indexing_remaining": "{count} faces remaining",
     "named_count": "{count} named",
     "your_people": "Your People",

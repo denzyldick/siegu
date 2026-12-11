@@ -14,6 +14,7 @@ const emit = defineEmits<{
   startIndexing: [];
   viewCluster: [group: Person];
   promptName: [group: Person];
+  suggestNames: [];
 }>();
 
 const { t } = useI18n();
@@ -51,6 +52,16 @@ const formattedCount = computed(() =>
             @click="emit('startIndexing')"
           >
             {{ t('people.index_faces') }}
+          </v-btn>
+          <v-btn
+            variant="tonal"
+            color="secondary"
+            size="small"
+            prepend-icon="mdi-buddycheck"
+            class="text-none rounded-lg ml-2"
+            @click="emit('suggestNames')"
+          >
+            {{ t('people.suggest_names') }}
           </v-btn>
         </template>
         <div v-else class="indexing-pill d-flex align-center ga-2 px-3 py-2 rounded-lg">
