@@ -222,7 +222,9 @@
       "compare_immich": "vs Immich",
       "guide_apple_photos": "Importer depuis Apple Photos",
       "compare": "vs Google Photos",
-      "guide_google_photos": "Importer depuis Google Photos"
+      "guide_google_photos": "Importer depuis Google Photos",
+      "family": "Siegu pour les familles",
+      "photographers": "Siegu pour les photographes"
     },
     "company": "Entreprise",
     "company_links": {
@@ -252,7 +254,9 @@
     "title_macos": "macOS arrive bientôt.",
     "desc_macos": "Siegu pour Mac est en route. Laissez votre e-mail et nous vous préviendrons dès que la version Apple Silicon sera prête à télécharger.",
     "title_ios": "iOS arrive bientôt.",
-    "desc_ios": "Siegu pour iPhone et iPad est en route. Laissez votre e-mail et nous vous préviendrons dès qu'il sera prêt à télécharger."
+    "desc_ios": "Siegu pour iPhone et iPad est en route. Laissez votre e-mail et nous vous préviendrons dès qu'il sera prêt à télécharger.",
+    "title_photographer": "La formule photographe arrive bientôt.",
+    "desc_photographer": "Nous préparons une formule pour les photographes professionnels. Laissez votre e-mail et nous vous préviendrons dès qu'elle sera prête, et ce qu'elle comprend."
   },
   "download": {
     "title": "Télécharger Siegu gratuitement",
@@ -297,5 +301,15 @@
   "pricing.anchor_title": "Google Photos charges by the gigabyte, and it sees whatever you upload.",
   "pricing.anchor_body": "Siegu est un abonnement mensuel à tarif fixe pour une bibliothèque privée et infinie qui vit sur votre appareil. Résiliez quand vous voulez, mises à jour incluses tant que vous êtes abonné. Vos souvenirs ne sont pas des données d'entraînement.",
   "pricing.anchor_cta": "See the comparison",
-  "pricing.sticky": "Save 20% with the annual plan."
+  "pricing.sticky": "Save 20% with the annual plan.",
+  "family": {
+    "eyebrow": "Pour les familles",
+    "title": "Un seul forfait. Toute la famille. Aucun cloud.",
+    "subtitle": "Partagez une seule bibliothèque ensemble, enfants, grands-parents, tout le monde, sans compte Google, sans mise en ligne et sans serveur étranger qui conserve vos photos de famille. Vos photos restent sur vos appareils."
+  },
+  "photographer": {
+    "eyebrow": "Pour les photographes",
+    "title": "Votre bibliothèque. Vos clients. Aucun cloud entre les deux.",
+    "subtitle": "Une photothèque privée pour les photographes professionnels. Trouvez n'importe quelle photo en quelques secondes avec l'IA sur votre appareil, et partagez une sélection avec un client sans la mettre en ligne chez un tiers."
+  }
 }

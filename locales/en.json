@@ -222,7 +222,9 @@
       "compare_immich": "vs Immich",
       "guide_apple_photos": "Import from Apple Photos",
       "compare": "vs Google Photos",
-      "guide_google_photos": "Import from Google Photos"
+      "guide_google_photos": "Import from Google Photos",
+      "family": "Siegu for families",
+      "photographers": "Siegu for photographers"
     },
     "company": "Company",
     "company_links": {
@@ -252,7 +254,9 @@
     "title_macos": "macOS is coming soon.",
     "desc_macos": "Siegu for Mac is on the way. Drop your email and we will let you know the moment the Apple Silicon build is ready to download.",
     "title_ios": "iOS is coming soon.",
-    "desc_ios": "Siegu for iPhone and iPad is on the way. Drop your email and we will let you know the moment it is ready to download."
+    "desc_ios": "Siegu for iPhone and iPad is on the way. Drop your email and we will let you know the moment it is ready to download.",
+    "title_photographer": "The photographer plan is coming soon.",
+    "desc_photographer": "We are shaping a plan for working photographers. Drop your email and we will let you know the moment it is ready, and what it includes."
   },
   "download": {
     "title": "Get Siegu free",
@@ -297,5 +301,15 @@
   "pricing.anchor_title": "Google Photos charges by the gigabyte, and it sees whatever you upload.",
   "pricing.anchor_body": "Siegu is a flat monthly fee for a private, infinite library that lives on your device. A subscription — cancel anytime, upgrades included while you're subscribed. Your memories aren't training data.",
   "pricing.anchor_cta": "See the comparison",
-  "pricing.sticky": "Save 20% with the annual plan."
+  "pricing.sticky": "Save 20% with the annual plan.",
+  "family": {
+    "eyebrow": "For families",
+    "title": "One plan. The whole household. No cloud.",
+    "subtitle": "Share one library together, kids, grandparents, everyone, with no Google account, no uploads, and no stranger's server holding your family photos. Your photos stay on your devices."
+  },
+  "photographer": {
+    "eyebrow": "For photographers",
+    "title": "Your library. Your clients. No cloud in between.",
+    "subtitle": "A private photo library for working photographers. Find any shot in seconds with on-device AI, and share a set with a client without uploading it to a third party."
+  }
 }
