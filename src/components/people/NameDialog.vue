@@ -29,7 +29,7 @@ watch(
   (open) => {
     if (open) {
       newName.value = '';
-      manualMode.value = false;
+      manualMode.value = !props.suggestion;
     }
   },
 );
