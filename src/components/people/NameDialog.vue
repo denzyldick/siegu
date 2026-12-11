@@ -90,9 +90,7 @@ function askToChangeName(): void {
 
         <!-- Suggestion confirmation -->
         <div v-if="suggestion && !awaitingInput" class="mb-6">
-          <div
-            class="text-subtitle-1 font-weight-bold text-high-emphasis mb-2 text-center"
-          >
+          <div class="text-subtitle-1 font-weight-bold text-high-emphasis mb-2 text-center">
             {{ $t('people.is_this_person', { name: suggestedName }) }}
           </div>
           <div
@@ -129,12 +127,7 @@ function askToChangeName(): void {
           </div>
 
           <div class="d-flex justify-center mt-4">
-            <v-btn
-              text
-              size="small"
-              color="primary"
-              @click="askToChangeName"
-            >
+            <v-btn text size="small" color="primary" @click="askToChangeName">
               {{ $t('people.change_name') }}
             </v-btn>
           </div>
