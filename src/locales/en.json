@@ -207,7 +207,13 @@
     "appearances_in_cluster": "{count} appearances in this group",
     "name_this_group": "Name this person",
     "confirm_remove_face": "Remove this face from the group?",
-    "name_dialog_hint": "Type a new name, or pick an existing person to add these faces to."
+    "name_dialog_hint": "Type a new name, or pick an existing person to add these faces to.",
+    "suggestion_hint": "Siegu recognized a face and suggests a name. Confirm, deny, or correct it.",
+    "is_this_person": "Is this {name}?",
+    "similarity": "Match confidence: {pct}%",
+    "yes": "Yes",
+    "no": "No",
+    "change_name": "Change name…"
   },
   "media": {
     "months": {

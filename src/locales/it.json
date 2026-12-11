@@ -285,7 +285,13 @@
     "appearances_in_cluster": "{count} apparizioni in questo gruppo",
     "name_this_group": "Dai un nome a questa persona",
     "confirm_remove_face": "Rimuovere questo volto dal gruppo?",
-    "name_dialog_hint": "Scrivi un nuovo nome o scegli una persona esistente per aggiungere questi volti."
+    "name_dialog_hint": "Scrivi un nuovo nome o scegli una persona esistente per aggiungere questi volti.",
+    "suggestion_hint": "Siegu recognized a face and suggests a name. Confirm, deny, or correct it.",
+    "is_this_person": "Is this {name}?",
+    "similarity": "Match confidence: {pct}%",
+    "yes": "Yes",
+    "no": "No",
+    "change_name": "Change name…"
   },
   "map": {
     "title": "Vista Mappa",

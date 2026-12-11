@@ -353,6 +353,13 @@ pub fn dispatch(ctx: &RpcContext, name: &str, payload: &Value) -> Result<Value, 
             // Keep `encoded` (see `get_person_faces` above).
             Ok(to_json(&db.get_faces_for_photo(&photo_id), json!([])))
         }
+        "suggest_names_for_unnamed_faces" => {
+            let threshold = payload.opt_f64("threshold")?.unwrap_or(0.6) as f32;
+            Ok(to_json(
+                &db.suggest_names_for_unnamed_faces(threshold),
+                json!([]),
+            ))
+        }
         "get_top_tags" => Ok(to_json(&library::do_get_top_tags(&db), json!([]))),
 
         // ── search / geo / extraction extras (read) ──────────────────────

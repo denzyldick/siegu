@@ -1581,6 +1581,65 @@ fn decode_stored_thumbnail(encoded: &str) -> Option<Vec<u8>> {
     base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64).ok()
 }
 
+/// A suggested name match for an unnamed face group, produced by comparing
+/// the group's embedding centroid against named people's centroids.
+#[derive(Debug, Clone, Serialize)]
+pub struct FaceNameSuggestion {
+    pub unnamed_person_id: String,
+    pub suggested_person_id: String,
+    pub suggested_person_name: String,
+    pub similarity: f32,
+    pub face_count: i32,
+    pub representative_crop: Option<String>,
+    pub representative_encoded: Option<String>,
+}
+
+/// Decode a stored little-endian f32 embedding blob into a Vec<f32>.
+fn decode_embedding(bytes: &[u8]) -> Option<Vec<f32>> {
+    if bytes.is_empty() || bytes.len() % 4 != 0 {
+        return None;
+    }
+    Some(
+        bytes
+            .chunks_exact(4)
+            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect(),
+    )
+}
+
+/// Compute the L2-normalized centroid of multiple embeddings (all same dim).
+fn embedding_centroid(embeddings: &[Vec<f32>]) -> Option<Vec<f32>> {
+    if embeddings.is_empty() {
+        return None;
+    }
+    let dim = embeddings[0].len();
+    let mut sum = vec![0.0f32; dim];
+    let mut used = 0;
+    for emb in embeddings {
+        if emb.len() != dim {
+            continue;
+        }
+        for (s, v) in sum.iter_mut().zip(emb.iter()) {
+            *s += v;
+        }
+        used += 1;
+    }
+    if used == 0 {
+        return None;
+    }
+    let count = used as f32;
+    for v in sum.iter_mut() {
+        *v /= count;
+    }
+    let norm: f32 = sum.iter().map(|x| x * x).sum::<f32>().sqrt();
+    if norm > 0.0 {
+        for v in sum.iter_mut() {
+            *v /= norm;
+        }
+    }
+    Some(sum)
+}
+
 impl Database {
     /// Get all photos (with their detected objects and faces) for device sync.
     /// Includes every scanned photo so sync works immediately after a scan, plus
@@ -4200,6 +4259,123 @@ impl Database {
             "UPDATE people SET embedding = ?1 WHERE id = ?2",
             (centroid_bytes, person_id),
         );
+    }
+
+    /// Suggest names for unnamed face groups by comparing their embedding
+    /// centroids against named people's centroids using cosine similarity
+    /// (dot product of L2-normalized vectors). Returns matches above `threshold`,
+    /// sorted by similarity descending.
+    pub fn suggest_names_for_unnamed_faces(&self, threshold: f32) -> Vec<FaceNameSuggestion> {
+        // Load named people with their stored centroid embeddings.
+        let mut named: Vec<(String, String, Vec<f32>)> = Vec::new();
+        if let Ok(mut stmt) = self.connection.prepare(
+            "SELECT p.id, p.name, p.embedding
+             FROM people p
+             WHERE p.name IS NOT NULL AND p.name != '' AND p.embedding IS NOT NULL",
+        ) {
+            if let Ok(iter) = stmt.query_map([], |row| {
+                let id: String = row.get(0)?;
+                let name: String = row.get(1)?;
+                let emb_bytes: Option<Vec<u8>> = row.get(2).ok();
+                let emb = emb_bytes.and_then(|b| decode_embedding(&b));
+                Ok((id, name, emb.unwrap_or_default()))
+            }) {
+                for r in iter.flatten() {
+                    if r.2.len() == 512 {
+                        named.push(r);
+                    }
+                }
+            }
+        }
+        if named.is_empty() {
+            return Vec::new();
+        }
+
+        // Load unnamed person groups with representative info and face count.
+        let mut unnamed: Vec<(String, Option<String>, Option<String>, i32)> = Vec::new();
+        if let Ok(mut stmt) = self.connection.prepare(
+            "SELECT p.id, MIN(f.crop_path), MIN(f.encoded), COUNT(*)
+             FROM people p
+             JOIN faces f ON p.id = f.person_id
+             WHERE (p.name IS NULL OR p.name = '')
+             GROUP BY p.id
+             ORDER BY COUNT(*) DESC
+             LIMIT 200",
+        ) {
+            if let Ok(iter) = stmt.query_map([], |row| {
+                let id: String = row.get(0)?;
+                let crop: Option<String> = row.get(1).ok();
+                let encoded: Option<String> = row.get(2).ok();
+                let count: i32 = row.get(3)?;
+                Ok((id, crop, encoded, count))
+            }) {
+                for r in iter.flatten() {
+                    unnamed.push(r);
+                }
+            }
+        }
+
+        let mut suggestions: Vec<FaceNameSuggestion> = Vec::new();
+        for (uid, crop, encoded, count) in unnamed {
+            // Load all face embeddings for this unnamed person.
+            let mut embeddings = Vec::new();
+            if let Ok(mut stmt) = self.connection.prepare(
+                "SELECT embedding FROM faces WHERE person_id = ?1 AND embedding IS NOT NULL",
+            ) {
+                if let Ok(iter) = stmt.query_map([&uid], |row| {
+                    let b: Option<Vec<u8>> = row.get(0).ok();
+                    Ok(b.and_then(|bytes| decode_embedding(&bytes))
+                        .unwrap_or_default())
+                }) {
+                    for r in iter.flatten() {
+                        if r.len() == 512 {
+                            embeddings.push(r);
+                        }
+                    }
+                }
+            }
+            if embeddings.is_empty() {
+                continue;
+            }
+            let centroid = match embedding_centroid(&embeddings[..]) {
+                Some(c) => c,
+                None => continue,
+            };
+
+            // Find the best matching named person above threshold.
+            let mut best_sim = 0.0f32;
+            let mut best_id = String::new();
+            let mut best_name = String::new();
+            for (pid, pname, pemb) in &named {
+                if pemb.len() != 512 {
+                    continue;
+                }
+                let sim: f32 = centroid.iter().zip(pemb.iter()).map(|(x, y)| x * y).sum();
+                if sim > threshold && sim > best_sim {
+                    best_sim = sim;
+                    best_id = pid.clone();
+                    best_name = pname.clone();
+                }
+            }
+            if !best_id.is_empty() {
+                suggestions.push(FaceNameSuggestion {
+                    unnamed_person_id: uid,
+                    suggested_person_id: best_id,
+                    suggested_person_name: best_name,
+                    similarity: best_sim,
+                    face_count: count,
+                    representative_crop: crop,
+                    representative_encoded: encoded,
+                });
+            }
+        }
+
+        suggestions.sort_by(|a, b| {
+            b.similarity
+                .partial_cmp(&a.similarity)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        suggestions
     }
 
     /// List all unnamed people grouped by face similarity, ordered by face count.

@@ -42,6 +42,7 @@ export const RPC_COMMANDS: RpcCommandSpec[] = [
   { name: "get_person_faces", tier: "read", stringify: true, args: ["person_id"] },
   { name: "get_person_cooccurrences", tier: "read", stringify: true, args: ["person_id"] },
   { name: "get_faces_for_photo", tier: "read", stringify: true, args: ["photo_id"] },
+  { name: "suggest_names_for_unnamed_faces", tier: "read", stringify: true, args: ["threshold"] },
   { name: "list_directories", tier: "read", stringify: true, args: [] },
   { name: "is_initialized", tier: "read", stringify: false, args: [] },
   { name: "get_config", tier: "read", stringify: true, args: [] },

@@ -63,3 +63,14 @@ export interface MergePeopleRequest {
   source_ids: number[];
   target_id: number;
 }
+
+/** A suggested name match for an unnamed face group, from embedding similarity. */
+export interface FaceNameSuggestion {
+  unnamed_person_id: string;
+  suggested_person_id: string;
+  suggested_person_name: string;
+  similarity: number;
+  face_count: number;
+  representative_crop: string | null;
+  representative_encoded: string | null;
+}

@@ -285,7 +285,13 @@
     "appearances_in_cluster": "{count} aparishon den e grupo aki",
     "name_this_group": "Pone nòmber na e persona aki",
     "confirm_remove_face": "Kitá e kara aki for di e grupo?",
-    "name_dialog_hint": "Skibi un nòmber nobo òf skohe un persona eksistente pa agregá e karanan aki."
+    "name_dialog_hint": "Skibi un nòmber nobo òf skohe un persona eksistente pa agregá e karanan aki.",
+    "suggestion_hint": "Siegu recognized a face and suggests a name. Confirm, deny, or correct it.",
+    "is_this_person": "Is this {name}?",
+    "similarity": "Match confidence: {pct}%",
+    "yes": "Yes",
+    "no": "No",
+    "change_name": "Change name…"
   },
   "map": {
     "title": "Bista di Mapa",

@@ -128,6 +128,12 @@ pub const CATALOG: &[CommandSpec] = &[
         &["person_id"],
     ),
     spec("get_faces_for_photo", Tier::ReadOnly, true, &["photo_id"]),
+    spec(
+        "suggest_names_for_unnamed_faces",
+        Tier::ReadOnly,
+        true,
+        &["threshold"],
+    ),
     // ── directories / config / status / models / storage (read-only) ──────
     spec("list_directories", Tier::ReadOnly, true, &[]),
     spec("is_initialized", Tier::ReadOnly, false, &[]),

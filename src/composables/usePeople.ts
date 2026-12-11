@@ -1,7 +1,7 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import { listen } from '@/services/invoke';
-import type { Person } from '@/types/person';
+import type { Person, FaceNameSuggestion } from '@/types/person';
 import {
   getPeople,
   getUnnamedFaces,
@@ -12,6 +12,7 @@ import {
   renamePerson,
   mergePeople,
   deleteFace,
+  suggestNamesForUnnamedFaces,
 } from '@/services/tauri';
 import { getFaceImageSrc, normalizeIndexingCount } from '@/composables/useMediaUtils';
 
@@ -38,7 +39,7 @@ export function usePeople() {
     }
   }
 
-  async function saveName(faceId: number, name: string): Promise<boolean> {
+  async function saveName(faceId: number | string, name: string): Promise<boolean> {
     try {
       await assignNameToFace(faceId, name);
       await fetchData();
@@ -86,6 +87,15 @@ export function usePeople() {
     }
   }
 
+  async function suggestNames(threshold = 0.6): Promise<FaceNameSuggestion[]> {
+    try {
+      return await suggestNamesForUnnamedFaces(threshold);
+    } catch (e) {
+      console.error('Failed to suggest names:', e);
+      return [];
+    }
+  }
+
   function formatIndexingCount(value: number): string {
     return normalizeIndexingCount(value).toLocaleString(
       localStorage.getItem('siegu_language') || 'en',
@@ -120,6 +130,7 @@ export function usePeople() {
     mergePersonById,
     fetchClusterFaces,
     removeFace,
+    suggestNames,
     formatIndexingCount,
     getFaceImageSrc,
   };

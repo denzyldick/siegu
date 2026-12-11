@@ -872,7 +872,9 @@
       v-model="nameDialog"
       :active-face="activeFace"
       :people="people"
+      :suggestion="activeSuggestion"
       @save="handleSaveName"
+      @skip="handleSkipSuggestion"
     />
 
     <ManageDialog
@@ -932,7 +934,7 @@ import { useMediaUrl } from '@/composables/useMediaUrl';
 import type { Album, AlbumSection, AlbumSectionItem } from '@/types/albums';
 import type { MediaItem } from '@/types/media';
 import type { ListFilesOptions } from '@/types/media';
-import type { Person, PersonCooccurrence, UnnamedFace } from '@/types/person';
+import type { Person, PersonCooccurrence, UnnamedFace, FaceNameSuggestion } from '@/types/person';
 
 const { t } = useI18n();
 const albumsStore = useAlbumsStore();
@@ -950,6 +952,7 @@ const {
   mergePersonById,
   fetchClusterFaces,
   removeFace,
+  suggestNames,
 } = usePeople();
 
 const sections = computed(() => albumsStore.sections);
@@ -1055,10 +1058,14 @@ const snackbar = ref(false);
 const snackbarText = ref('');
 
 const nameDialog = ref(false);
+const suggestionDialog = ref(false);
 const manageDialog = ref(false);
 const sharePersonDialog = ref(false);
 const clusterDialog = ref(false);
 const activeFace = ref<Person | null>(null);
+const activeSuggestion = ref<FaceNameSuggestion | null>(null);
+const suggestions = ref<FaceNameSuggestion[]>([]);
+const suggestionIndex = ref(0);
 const activePerson = ref<Person | null>(null);
 const activeCluster = ref<Person | null>(null);
 const clusterFaces = ref<UnnamedFace[]>([]);
@@ -1415,6 +1422,9 @@ function openSection(section: AlbumSection): void {
   openedItem.value = null;
   albumsStore.currentAlbumId = null;
   resetContents();
+  if (section.id === 'people') {
+    void fetchSuggestions();
+  }
 }
 
 function openItemFromSection(item: AlbumSectionItem): void {
@@ -1493,7 +1503,11 @@ function openSharePerson(): void {
 
 function promptName(group: Person): void {
   activeFace.value = group;
-  nameDialog.value = true;
+  // Look up a suggestion for this group if we have any loaded.
+  const sug = suggestions.value.find((s) => s.unnamed_person_id === String(group.id));
+  activeSuggestion.value = sug ?? null;
+  suggestionDialog.value = !!sug;
+  nameDialog.value = !sug;
 }
 
 function promptNameFromCluster(): void {
@@ -1506,12 +1520,32 @@ async function handleViewCluster(group: Person): Promise<void> {
   clusterDialog.value = true;
 }
 
-async function handleSaveName(faceId: number, name: string): Promise<void> {
+async function handleSaveName(faceId: number | string, name: string): Promise<void> {
   const ok = await savePeopleName(faceId, name);
   if (ok) {
     nameDialog.value = false;
     clusterDialog.value = false;
     await albumsStore.loadSections();
+  }
+}
+
+async function fetchSuggestions(): Promise<void> {
+  suggestions.value = await suggestNames(0.6);
+  suggestionIndex.value = 0;
+  if (suggestions.value.length > 0) {
+    activeSuggestion.value = suggestions.value[0];
+    suggestionDialog.value = true;
+  }
+}
+
+function handleSkipSuggestion(): void {
+  suggestionIndex.value += 1;
+  if (suggestionIndex.value < suggestions.value.length) {
+    activeSuggestion.value = suggestions.value[suggestionIndex.value];
+  } else {
+    suggestionDialog.value = false;
+    activeSuggestion.value = null;
+    suggestions.value = [];
   }
 }
 

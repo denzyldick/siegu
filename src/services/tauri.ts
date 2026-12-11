@@ -1,7 +1,13 @@
 import { invoke } from '@/services/invoke';
 import { platform } from '@tauri-apps/plugin-os';
 import type { MediaItem, ListFilesOptions } from '@/types/media';
-import type { Person, PersonCooccurrence, PersonShare, UnnamedFace } from '@/types/person';
+import type {
+  Person,
+  PersonCooccurrence,
+  PersonShare,
+  UnnamedFace,
+  FaceNameSuggestion,
+} from '@/types/person';
 import type { PairingCodes, DiscoveredHost } from '@/types/sync';
 import type { SearchFacetsData, DayCount } from '@/types/search';
 import type { Album, AlbumSection } from '@/types/albums';
@@ -205,6 +211,15 @@ export async function getPeople(): Promise<Person[]> {
 export async function getUnnamedFaces(): Promise<Person[]> {
   const raw = await call<string>('get_unnamed_faces');
   return parseJsonArray<Person>(raw);
+}
+
+export async function suggestNamesForUnnamedFaces(
+  threshold?: number,
+): Promise<FaceNameSuggestion[]> {
+  const raw = await call<string>('suggest_names_for_unnamed_faces', {
+    threshold,
+  });
+  return parseJsonArray<FaceNameSuggestion>(raw);
 }
 
 export async function getPersonPhotos(personId: string): Promise<MediaItem[]> {

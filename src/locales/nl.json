@@ -285,7 +285,13 @@
     "appearances_in_cluster": "{count} verschijningen in deze groep",
     "name_this_group": "Geef deze persoon een naam",
     "confirm_remove_face": "Dit gezicht uit de groep verwijderen?",
-    "name_dialog_hint": "Typ een nieuwe naam of kies een bestaande persoon om deze gezichten toe te voegen."
+    "name_dialog_hint": "Typ een nieuwe naam of kies een bestaande persoon om deze gezichten toe te voegen.",
+    "suggestion_hint": "Siegu recognized a face and suggests a name. Confirm, deny, or correct it.",
+    "is_this_person": "Is this {name}?",
+    "similarity": "Match confidence: {pct}%",
+    "yes": "Yes",
+    "no": "No",
+    "change_name": "Change name…"
   },
   "map": {
     "title": "Kaartweergave",
