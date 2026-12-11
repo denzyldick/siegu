@@ -52,18 +52,13 @@ function articleUrl(file, locale) {
 }
 
 function headFor({ title, description, keywords, url, ogTitle, ogDesc, schema, feedUrl, lang = 'en', ogLocale = 'en_US', alternates = null }) {
+  /* No hreflang on single-URL pages: this page has no per-locale URLs,
+     only JS i18n on one URL, so there are no alternate language versions
+     to point at. Emitting one tag per language all pointing at the same
+     URL was wrong. Articles carry real per-locale hreflang instead. */
   const hreflang = alternates
     ? alternates.map((a) => `  <link rel="alternate" hreflang="${a.lang}" href="${a.href}" />`).join('\n')
-    : `  <!-- One URL serves all locales (JS i18n); hreflang still signals the languages. -->
-  <link rel="alternate" hreflang="en" href="${url}" />
-  <link rel="alternate" hreflang="nl" href="${url}" />
-  <link rel="alternate" hreflang="fr" href="${url}" />
-  <link rel="alternate" hreflang="es" href="${url}" />
-  <link rel="alternate" hreflang="pap" href="${url}" />
-  <link rel="alternate" hreflang="de" href="${url}" />
-  <link rel="alternate" hreflang="it" href="${url}" />
-  <link rel="alternate" hreflang="pt" href="${url}" />
-  <link rel="alternate" hreflang="x-default" href="${url}" />`;
+    : '';
   return `<!doctype html>
 <html lang="${lang}" data-theme="system">
 <head>
