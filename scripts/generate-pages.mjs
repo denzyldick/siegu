@@ -25,7 +25,7 @@ const LOCALES = ['en', 'nl', 'fr', 'es', 'pap', 'de', 'it', 'pt'];
 const OG_LOCALES = { en: 'en_US', nl: 'nl_NL', fr: 'fr_FR', es: 'es_ES', pap: 'pap_AW', de: 'de_DE', it: 'it_IT', pt: 'pt_PT' };
 /* Articles with a translated variant per locale. English stays at the root
    URL (indexed and shared); every other locale lives in /{locale}/<file>. */
-const ARTICLE_FILES = ['blog.html', 'compare.html', 'compare-immich.html', 'guide-google-photos.html', 'guide-apple-photos.html', 'family.html', 'photographers.html'];
+const ARTICLE_FILES = ['blog.html', 'compare.html', 'compare-immich.html', 'guide-google-photos.html', 'guide-apple-photos.html', 'family.html', 'photographers.html', 'compare-apple-photos.html', 'google-photos-alternative.html'];
 
 const SITE_SCHEMA_ORG = `{
     "@type": "Organization",
@@ -211,6 +211,8 @@ const TAIL = `  </main>
           <a href="guide-apple-photos.html" data-i18n="footer.resources_links.guide_apple_photos">Import from Apple Photos</a>
           <a href="family.html" data-i18n="footer.resources_links.family">Siegu for families</a>
           <a href="photographers.html" data-i18n="footer.resources_links.photographers">Siegu for photographers</a>
+          <a href="compare-apple-photos.html" data-i18n="footer.resources_links.compare_apple_photos">vs Apple Photos</a>
+          <a href="google-photos-alternative.html" data-i18n="footer.resources_links.google_alternative">Google Photos alternative</a>
           <a href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="footer.resources_links.demo">Live demo</a>
           <a href="video.html" data-track="video_viewed" data-i18n="footer.resources_links.video">Watch the trailer</a>
         </div>
@@ -641,6 +643,42 @@ ${faqs}
     </section>`;
 }
 
+/* Switcher page (google-photos-alternative): why people leave, what Siegu
+   does differently, and buttons to the download and the live demo. The
+   closing links to the import guide and the full comparison. */
+function switcherMain(a, i18nPrefix) {
+  const intro = a.introParas.map((p) => `          <p>${p}</p>`).join('\n');
+  const leave = a.leaveItems.map((b) => `            <li><strong>${b.strong}</strong> ${b.text}</li>`).join('\n');
+  const different = a.differentItems.map((b) => `            <li><strong>${b.strong}</strong> ${b.text}</li>`).join('\n');
+  return `
+    <section class="page-hero">
+${articleHero(a, i18nPrefix)}
+    </section>
+
+    <section class="section page-body">
+      <div class="container">
+        <div class="narrow">
+          <h2>${a.introTitle}</h2>
+${intro}
+
+          <h2>${a.leaveTitle}</h2>
+          <ul>
+${leave}
+          </ul>
+
+          <h2>${a.differentTitle}</h2>
+          <ul>
+${different}
+          </ul>
+
+          <p style="margin-top:32px"><a class="btn btn-ink btn-lg" href="download.html" data-track="cta_get_started">${a.ctaDownload}</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">${a.ctaDemo}</a></p>
+
+          <p>${a.closing}</p>
+        </div>
+      </div>
+    </section>`;
+}
+
 function blogMain(a) {
   return `
     <section class="page-hero">
@@ -711,6 +749,8 @@ const ARTICLE_RENDER = {
   'guide-apple-photos.html': (a) => guideMain(a, 'guide_apple_photos'),
   'family.html': (a) => audienceMain(a, 'family'),
   'photographers.html': (a) => audienceMain(a, 'photographer'),
+  'compare-apple-photos.html': (a) => compareMain(a, 'compare_apple_photos'),
+  'google-photos-alternative.html': (a) => switcherMain(a, 'google_alternative'),
 };
 
 const COMPARE_MAIN = compareMain(ARTICLES['compare.html'].en);
@@ -719,6 +759,8 @@ const COMPARE_IMMICH_MAIN = compareMain(ARTICLES['compare-immich.html'].en, 'com
 const GUIDE_APPLE_PHOTOS_MAIN = guideMain(ARTICLES['guide-apple-photos.html'].en, 'guide_apple_photos');
 const FAMILY_MAIN = audienceMain(ARTICLES['family.html'].en, 'family');
 const PHOTOGRAPHERS_MAIN = audienceMain(ARTICLES['photographers.html'].en, 'photographer');
+const COMPARE_APPLE_PHOTOS_MAIN = compareMain(ARTICLES['compare-apple-photos.html'].en, 'compare_apple_photos');
+const GOOGLE_ALTERNATIVE_MAIN = switcherMain(ARTICLES['google-photos-alternative.html'].en, 'google_alternative');
 const BLOG_MAIN = blogMain(ARTICLES['blog.html'].en);
 
 const ABOUT_MAIN = `
@@ -1211,6 +1253,26 @@ const PAGES = [
     url: `${BASE}/photographers.html`,
     schema: articleSchemaFor({ url: `${BASE}/photographers.html`, lang: 'en', data: ARTICLES['photographers.html'].en }),
     main: PHOTOGRAPHERS_MAIN,
+  },
+  {
+    file: 'compare-apple-photos.html',
+    active: 'compare-apple-photos.html',
+    title: ARTICLES['compare-apple-photos.html'].en.title,
+    description: ARTICLES['compare-apple-photos.html'].en.description,
+    keywords: 'siegu vs apple photos, apple photos alternative, icloud photos alternative, private photo library, local-first photo app, photo manager without icloud',
+    url: `${BASE}/compare-apple-photos.html`,
+    schema: articleSchemaFor({ url: `${BASE}/compare-apple-photos.html`, lang: 'en', data: ARTICLES['compare-apple-photos.html'].en }),
+    main: COMPARE_APPLE_PHOTOS_MAIN,
+  },
+  {
+    file: 'google-photos-alternative.html',
+    active: 'google-photos-alternative.html',
+    title: ARTICLES['google-photos-alternative.html'].en.title,
+    description: ARTICLES['google-photos-alternative.html'].en.description,
+    keywords: 'google photos alternative, alternative to google photos, leave google photos, private google photos replacement, local photo library, switch from google photos',
+    url: `${BASE}/google-photos-alternative.html`,
+    schema: articleSchemaFor({ url: `${BASE}/google-photos-alternative.html`, lang: 'en', data: ARTICLES['google-photos-alternative.html'].en }),
+    main: GOOGLE_ALTERNATIVE_MAIN,
   },
   {
     file: 'about.html',

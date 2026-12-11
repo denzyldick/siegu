@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="nl" data-theme="system">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Google Photos alternatief: een private fotobibliotheek zonder cloud</title>
+  <meta name="description" content="Op zoek naar een Google Photos alternatief? Siegu houdt je foto's en de AI die ze organiseert op je eigen apparaat. Geen limiet van 15 GB, geen opslagrekening, geen uploads. Zie waarom mensen vertrekken en hoe je overstapt." />
+  <script>
+    (function () {
+      try {
+        var v = localStorage.getItem('siegu_theme');
+        var mode = ['light', 'dark', 'system'].indexOf(v) !== -1 ? v : 'system';
+        var dark = mode === 'dark' ||
+          (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      } catch (e) { /* fallback to CSS media query */ }
+    })();
+  </script>
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Siegu" />
+  <meta property="og:title" content="Google Photos alternatief: een private fotobibliotheek zonder cloud" />
+  <meta property="og:description" content="Op zoek naar een Google Photos alternatief? Siegu houdt je foto's en de AI die ze organiseert op je eigen apparaat. Geen limiet van 15 GB, geen opslagrekening, geen uploads. Zie waarom mensen vertrekken en hoe je overstapt." />
+  <meta property="og:url" content="https://denzyldick.github.io/siegu/nl/google-photos-alternative.html" />
+  <meta property="og:image" content="https://denzyldick.github.io/siegu/social-card.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Siegu — a private, local-first photo library on your device" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Google Photos alternatief: een private fotobibliotheek zonder cloud" />
+  <meta name="twitter:description" content="Op zoek naar een Google Photos alternatief? Siegu houdt je foto's en de AI die ze organiseert op je eigen apparaat. Geen limiet van 15 GB, geen opslagrekening, geen uploads. Zie waarom mensen vertrekken en hoe je overstapt." />
+  <meta name="twitter:image" content="https://denzyldick.github.io/siegu/social-card.jpg" />
+
+  <!-- SEO -->
+  <link rel="canonical" href="https://denzyldick.github.io/siegu/nl/google-photos-alternative.html" />
+  <link rel="alternate" hreflang="en" href="https://denzyldick.github.io/siegu/google-photos-alternative.html" />
+  <link rel="alternate" hreflang="nl" href="https://denzyldick.github.io/siegu/nl/google-photos-alternative.html" />
+  <link rel="alternate" hreflang="fr" href="https://denzyldick.github.io/siegu/fr/google-photos-alternative.html" />
+  <link rel="alternate" hreflang="es" href="https://denzyldick.github.io/siegu/es/google-photos-alternative.html" />
+  <link rel="alternate" hreflang="pap" href="https://denzyldick.github.io/siegu/pap/google-photos-alternative.html" />
+  <link rel="alternate" hreflang="de" href="https://denzyldick.github.io/siegu/de/google-photos-alternative.html" />
+  <link rel="alternate" hreflang="it" href="https://denzyldick.github.io/siegu/it/google-photos-alternative.html" />
+  <link rel="alternate" hreflang="pt" href="https://denzyldick.github.io/siegu/pt/google-photos-alternative.html" />
+  <link rel="alternate" hreflang="x-default" href="https://denzyldick.github.io/siegu/google-photos-alternative.html" />
+  
+  <meta name="robots" content="index, follow" />
+  <meta name="author" content="Denzyl Dick" />
+  <meta name="keywords" content="google photos alternative, alternative to google photos, leave google photos, private google photos replacement, local photo library, switch from google photos" />
+  <meta name="theme-color" content="#0b0b0b" />
+  <meta property="og:locale" content="nl_NL" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://denzyldick.github.io/siegu/nl/google-photos-alternative.html",
+        "url": "https://denzyldick.github.io/siegu/nl/google-photos-alternative.html",
+        "name": "Google Photos alternatief: een private fotobibliotheek zonder cloud",
+        "description": "Op zoek naar een Google Photos alternatief? Siegu houdt je foto's en de AI die ze organiseert op je eigen apparaat. Geen limiet van 15 GB, geen opslagrekening, geen uploads. Zie waarom mensen vertrekken en hoe je overstapt.",
+        "isPartOf": { "@id": "https://denzyldick.github.io/siegu/#website" },
+        "inLanguage": "nl",
+        "publisher": { "@id": "https://denzyldick.github.io/siegu/#organization" }
+      },
+      {
+    "@type": "Organization",
+    "@id": "https://denzyldick.github.io/siegu/#organization",
+    "name": "Siegu",
+    "url": "https://denzyldick.github.io/siegu/",
+    "logo": "https://denzyldick.github.io/siegu/logo.png",
+    "sameAs": ["https://github.com/denzyldick/siegu"]
+  }
+    ]
+  }
+  </script>
+
+  <link rel="icon" href="../favicon.png" />
+  <link rel="icon" href="../favicon-white.png" media="(prefers-color-scheme: dark)" />
+  <link rel="apple-touch-icon" href="../logo.png" />
+  <link rel="manifest" href="../manifest.webmanifest" />
+
+  <!-- Fonts: Outfit is self-hosted in css/styles.css (fonts/Outfit-*.woff2) —
+       no third-party font request on any page. -->
+
+  <link rel="stylesheet" href="../css/styles.css" />
+</head>
+<body>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <noscript>
+    <p style="background:#1f1f1f;color:#e8e8e8;text-align:center;padding:10px 16px;margin:0;font-size:14px">
+      Siegu needs JavaScript to show the download buttons and live demo. It's free, private, and works offline.
+    </p>
+  </noscript>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="../index.html#top" class="brand"><img src="../logo.png" alt="siegu" /><span>siegu</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="../index.html#features" data-i18n-aria="nav.features"><span class="nav-icon" aria-hidden="true">🔥</span><span data-i18n="nav.features">Features</span></a>
+        <a href="../pricing.html" data-i18n-aria="nav.pricing"><span class="nav-icon" aria-hidden="true">💰</span><span data-i18n="nav.pricing">Pricing</span></a>
+        <a href="../faq.html" data-i18n-aria="nav.faq"><span class="nav-icon" aria-hidden="true">❓</span><span data-i18n="nav.faq">FAQ</span></a>
+        <a href="../docs.html" data-i18n-aria="nav.docs"><span class="nav-icon" aria-hidden="true">📚</span><span data-i18n="nav.docs">Docs</span></a>
+        <a href="../download.html" data-i18n-aria="nav.download"><span class="nav-icon" aria-hidden="true">⬇️</span><span data-i18n="nav.download">Download</span></a>
+        <a href="https://siegu.onrender.com" data-i18n-aria="nav.demo" target="_blank" rel="noopener" data-track="demo_clicked"><span class="nav-icon" aria-hidden="true">🖥️</span><span data-i18n="nav.demo">Live demo</span></a>
+      </nav>
+      <div class="header-actions">
+        <button class="search-trigger" id="searchTrigger" type="button" aria-label="Search (Ctrl+K)" data-i18n-aria="search.trigger_label">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span class="search-shortcut">⌘K</span>
+        </button>
+        <button class="theme-btn" id="themeBtn" type="button" aria-label="Toggle theme">☾</button>
+        <div class="lang-switch">
+          <button class="lang-btn" id="langBtn" type="button">
+            <span id="langCode">EN</span>
+            <span>▾</span>
+          </button>
+          <div class="lang-menu" id="langMenu"></div>
+        </div>
+        <a class="btn btn-ink btn-sm" href="#" data-track="cta_get_started" data-i18n="nav.get_free">Get siegu free</a>
+        <button class="menu-btn" id="menuBtn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="navOverlay">☰</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="navOverlay" class="nav-overlay" aria-hidden="true">
+    <button class="nav-close" type="button" aria-label="Close menu">✕</button>
+    <nav class="nav" aria-label="Primary">
+        <a href="../index.html#features" data-i18n-aria="nav.features"><span class="nav-icon" aria-hidden="true">🔥</span><span data-i18n="nav.features">Features</span></a>
+        <a href="../pricing.html" data-i18n-aria="nav.pricing"><span class="nav-icon" aria-hidden="true">💰</span><span data-i18n="nav.pricing">Pricing</span></a>
+        <a href="../faq.html" data-i18n-aria="nav.faq"><span class="nav-icon" aria-hidden="true">❓</span><span data-i18n="nav.faq">FAQ</span></a>
+        <a href="../docs.html" data-i18n-aria="nav.docs"><span class="nav-icon" aria-hidden="true">📚</span><span data-i18n="nav.docs">Docs</span></a>
+        <a href="../download.html" data-i18n-aria="nav.download"><span class="nav-icon" aria-hidden="true">⬇️</span><span data-i18n="nav.download">Download</span></a>
+        <a href="https://siegu.onrender.com" data-i18n-aria="nav.demo" target="_blank" rel="noopener" data-track="demo_clicked"><span class="nav-icon" aria-hidden="true">🖥️</span><span data-i18n="nav.demo">Live demo</span></a>
+    </nav>
+  </div>
+
+  <main id="main">
+
+    <section class="page-hero">
+      <div class="container">
+        <p class="eyebrow" data-i18n="google_alternative.eyebrow">Google Photos alternative</p>
+        <h1 data-i18n="google_alternative.title">A Google Photos alternative with no cloud</h1>
+        <p class="sub" data-i18n="google_alternative.subtitle">Your photos, on your machine. No 15 GB limit, no storage bill, no uploads, and the AI that organizes them runs on your device.</p>
+      </div>
+    </section>
+
+    <section class="section page-body">
+      <div class="container">
+        <div class="narrow">
+          <h2>Waarom mensen Google Photos verlaten</h2>
+          <p>Google Photos is een goed product, en jarenlang voelde het gratis. Toen stopte de onbeperkte back-up in juni 2021, en elke foto ging meetellen voor 15 GB die je deelt met Gmail en Drive. Als die 15 GB vol zit, stoppen je foto's met back-uppen, en zelfs Gmail kan er last van krijgen.</p>
+          <p>De rekening groeit met je bibliotheek: 100 GB is $1,99 per maand, 2 TB is $9,99 per maand, en de foto's worden verwerkt in de cloud van Google om de zoekfunctie en groepering aan te drijven. Vertrekken betekent alles exporteren met Google Takeout, en de datums overleven de reis niet altijd.</p>
+
+          <h2>Wat mensen wegduwt</h2>
+          <ul>
+            <li><strong>De muur van 15 GB.</strong> 15 GB klinkt als veel tot je het deelt met Gmail en Drive. Eén volle inbox en je foto's stoppen met back-uppen.</li>
+            <li><strong>Een rekening die groeit met elke foto.</strong> 100 GB is $1,99 per maand, 2 TB is $9,99 per maand. Hoe meer je fotografeert, hoe meer je betaalt, elke maand, voor altijd.</li>
+            <li><strong>Je foto's verwerkt in de cloud van Google.</strong> Het zoeken, de gezichtsgroepering, de herinneringen, het draait allemaal op de servers van Google, op foto's die je hebt geüpload.</li>
+            <li><strong>Vertrekken is een project.</strong> Takeout exporteert je bibliotheek naar mappen en JSON-sidecars, en de datums komen er soms verkeerd uit. Dat moet je zelf oplossen.</li>
+          </ul>
+
+          <h2>Wat Siegu anders doet</h2>
+          <ul>
+            <li><strong>Geen opslaglimiet.</strong> Je schijf is de limiet. Een leven aan foto's kost niets extra, want er is geen cloud om te huren.</li>
+            <li><strong>Geen uploads, nooit.</strong> Je foto's en de AI die ze organiseert leven op je apparaat. Er wordt niets naar een server gestuurd om verwerkt te worden.</li>
+            <li><strong>Zoeken dat draait op je machine.</strong> Vraag in gewone taal, vind een gezicht, een plek, een reis. AI op je apparaat, berekend op je eigen hardware.</li>
+            <li><strong>Je bestanden blijven van jou.</strong> Je bibliotheek is een map met bestanden op je schijf. Er is geen exportstap, geen lock-in, niets om terug te halen.</li>
+          </ul>
+
+          <p style="margin-top:32px"><a class="btn btn-ink btn-lg" href="../download.html" data-track="cta_get_started">Download Siegu gratis</a> <a class="btn btn-ghost" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">Probeer de live demo</a></p>
+
+          <p>Klaar om over te stappen? <a href="guide-google-photos.html">Volg de importhandleiding voor Google Photos</a> en verhuis je bibliotheek met Takeout, of lees de <a href="compare.html">volledige vergelijking van Siegu met Google Photos</a>.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="../index.html#top" class="brand"><img src="../logo.png" alt="siegu" /><span>siegu</span></a>
+          <p data-i18n="footer.tagline">A private, local-first photo library.</p>
+        </div>
+        <div class="footer-col">
+          <h5 data-i18n="footer.product">Product</h5>
+          <a href="../index.html#features" data-i18n="footer.product_links.features">Features</a>
+          <a href="../pricing.html" data-i18n="footer.product_links.pricing">Pricing</a>
+          <a href="../connect.html" data-i18n="footer.product_links.connect">Connect</a>
+          <a href="../changelog.html" data-i18n="footer.product_links.changelog">Changelog</a>
+          <a href="../roadmap.html" data-i18n="footer.product_links.roadmap">Roadmap</a>
+        </div>
+        <div class="footer-col">
+          <h5 data-i18n="footer.resources">Resources</h5>
+          <a href="https://github.com/denzyldick/siegu/tree/main/docs" target="_blank" rel="noopener" data-i18n="footer.resources_links.docs">Documentation</a>
+          <a href="../download.html" data-track="cta_get_started" data-i18n="footer.resources_links.download">Download</a>
+          <a href="compare.html" data-i18n="footer.resources_links.compare">vs Google Photos</a>
+          <a href="guide-google-photos.html" data-i18n="footer.resources_links.guide_google_photos">Import from Google Photos</a>
+          <a href="compare-immich.html" data-i18n="footer.resources_links.compare_immich">vs Immich</a>
+          <a href="guide-apple-photos.html" data-i18n="footer.resources_links.guide_apple_photos">Import from Apple Photos</a>
+          <a href="family.html" data-i18n="footer.resources_links.family">Siegu for families</a>
+          <a href="photographers.html" data-i18n="footer.resources_links.photographers">Siegu for photographers</a>
+          <a href="compare-apple-photos.html" data-i18n="footer.resources_links.compare_apple_photos">vs Apple Photos</a>
+          <a href="google-photos-alternative.html" data-i18n="footer.resources_links.google_alternative">Google Photos alternative</a>
+          <a href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked" data-i18n="footer.resources_links.demo">Live demo</a>
+          <a href="../video.html" data-track="video_viewed" data-i18n="footer.resources_links.video">Watch the trailer</a>
+        </div>
+        <div class="footer-col">
+          <h5 data-i18n="footer.company">Company</h5>
+          <a href="../about.html" data-i18n="footer.company_links.about">About</a>
+          <a href="https://github.com/denzyldick/siegu" target="_blank" rel="noopener" data-i18n="footer.company_links.github">GitHub</a>
+          <a href="https://github.com/denzyldick/siegu/discussions" target="_blank" rel="noopener">Discussions</a>
+          <a href="https://github.com/sponsors/denzyldick" target="_blank" rel="noopener">Sponsor</a>
+          <a href="blog.html" data-i18n="footer.company_links.blog">Blog</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span id="year"></span> siegu. <span data-i18n="footer.rights">All rights reserved.</span></span>
+        <span class="footer-legal">
+          <a href="#" data-cookie-prefs>Cookie preferences</a>
+          <a href="../privacy.html" data-i18n="footer.legal">Privacy & Terms</a>
+        </span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Download modal: pay-what-you-want first, free download one click away -->
+  <div class="dl-overlay" id="downloadModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Download Siegu">
+    <div class="dl-dialog">
+      <button class="dl-close" data-dl-close type="button" aria-label="Close">&times;</button>
+      <h3 data-i18n="download.title">Get Siegu free</h3>
+      <p class="dl-sub" data-i18n="download.desc">Free forever, private, and yours. Pay what you want to support it, or download it free.</p>
+      <div class="dl-pay" id="dlPay" hidden>
+        <p class="dl-pay-title"><strong data-i18n="download.pay_title">Support Siegu</strong></p>
+        <p class="dl-pay-text" data-i18n="download.pay_text">Siegu is free and open source. If it saves you time or keeps your photos private, chip in once, any amount. It keeps the app free for everyone.</p>
+        <div class="dl-amounts">
+          <button type="button" class="dl-amount" data-amount="5">$5</button>
+          <button type="button" class="dl-amount is-selected" data-amount="10">$10</button>
+          <button type="button" class="dl-amount" data-amount="25">$25</button>
+          <input type="number" class="dl-custom-amount" data-custom-amount min="1" max="100000" step="1" inputmode="numeric" placeholder="Other amount" data-i18n-placeholder="download.pay_custom" data-i18n-aria="download.pay_custom" />
+        </div>
+        <a class="btn btn-ink btn-lg dl-pay-btn" data-pay-btn href="#" target="_blank" rel="noopener"><span data-i18n="download.pay_cta">Pay</span> <span data-pay-amount>$10</span></a>
+        <button type="button" class="btn btn-ghost dl-free-btn" data-free-btn data-i18n="download.free_cta">Download free</button>
+        <p class="dl-note" data-i18n="download.pay_note">One-time payment, secure checkout by Stripe. You confirm the amount on Stripe's checkout page.</p>
+      </div>
+      <div class="dl-grid" id="dlGrid"><!-- filled by main.js --></div>
+      <p class="dl-note" data-i18n="download.apple_note">macOS and iOS are not ready to download yet. Join the waitlist and we will email you the moment they launch.</p>
+      <p class="dl-note" data-i18n="download.note">All downloads check in at zero cost — no account, no cloud.</p>
+    </div>
+  </div>
+
+  <!-- Pro modal: explain + pay -->
+  <div class="dl-overlay" id="proModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Upgrade to Pro">
+    <div class="dl-dialog">
+      <button class="dl-close" data-pro-close type="button" aria-label="Close">&times;</button>
+      <h3 data-i18n="pro.title">Upgrade to Pro</h3>
+      <p class="dl-sub" data-i18n="pro.desc">Unlock everything. A flat monthly fee, on every device. Cancel anytime.</p>
+      <ul class="pro-benefits" id="proBenefits"><!-- filled by main.js --></ul>
+      <div class="pro-pay-row">
+        <span class="pro-price" id="proPrice">$9.99<span data-i18n="pro.per_month"> /month</span></span>
+        <a class="btn btn-ink btn-lg" id="proPayBtn" data-track="upgrade_clicked" target="_blank" rel="noopener" data-i18n="pro.pay">Pay with card</a>
+      </div>
+      <p class="dl-note" data-i18n="pro.note">Secure checkout by Stripe.</p>
+    </div>
+  </div>
+
+  <!-- Waitlist modal (Family plan) -->
+  <div class="waitlist-overlay" id="waitlistModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Join waitlist">
+    <div class="waitlist-dialog">
+      <button class="waitlist-close" id="waitlistClose" type="button" aria-label="Close">&times;</button>
+      <h3 data-i18n="waitlist.title">You're early — and that's a great thing.</h3>
+      <p data-i18n="waitlist.desc">Family sharing is launching soon. Drop your email and we'll let you know the moment it's ready — plus an early-bird discount.</p>
+      <form class="waitlist-modal-form" action="https://formspree.io/f/mrpgkbyj" method="POST">
+        <input type="email" name="email" placeholder="your@email.com" required aria-label="Email address" />
+        <input type="hidden" name="source" id="waitlistSource" value="family" />
+        <button type="submit" class="btn btn-ink btn-lg" data-track="waitlist_submit" data-i18n="waitlist.cta">Join waitlist</button>
+      </form>
+      <p class="waitlist-note" data-i18n="waitlist.note">No spam. Just a heads-up when it's ready.</p>
+    </div>
+  </div>
+
+  <!-- Command palette / quick search (Ctrl+K / ⌘K) -->
+  <div class="cmd-overlay" id="cmdPalette" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Quick search" data-i18n-aria="search.aria">
+    <div class="cmd-dialog">
+      <div class="cmd-input-wrap">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="text" id="cmdInput" autocomplete="off" spellcheck="false" placeholder="Search…" data-i18n-placeholder="search.placeholder" />
+        <kbd class="cmd-kbd">ESC</kbd>
+      </div>
+      <div class="cmd-groups" id="cmdGroups"><!-- filled by main.js --></div>
+      <div class="cmd-empty" id="cmdEmpty" data-i18n="search.no_results" hidden>No results</div>
+      <div class="cmd-footer">
+        <span><kbd>↑</kbd><kbd>↓</kbd> <span data-i18n="search.nav">to navigate</span></span>
+        <span><kbd>↵</kbd> <span data-i18n="search.select">to select</span></span>
+        <span><span data-i18n="search.theme">Theme</span>: <button id="cmdTheme" type="button"><span data-i18n="search.toggle">Toggle</span></button></span>
+      </div>
+    </div>
+  </div>
+
+  <script src="../js/main.js"></script>
+</body>
+</html>

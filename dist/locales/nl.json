@@ -224,7 +224,9 @@
       "compare": "vs Google Photos",
       "guide_google_photos": "Importeren van Google Photos",
       "family": "Siegu voor gezinnen",
-      "photographers": "Siegu voor fotografen"
+      "photographers": "Siegu voor fotografen",
+      "compare_apple_photos": "vs Apple Photos",
+      "google_alternative": "Google Photos alternatief"
     },
     "company": "Bedrijf",
     "company_links": {
@@ -311,5 +313,15 @@
     "eyebrow": "Voor fotografen",
     "title": "Je bibliotheek. Je klanten. Geen cloud ertussen.",
     "subtitle": "Een private fotobibliotheek voor werkende fotografen. Vind elke foto in seconden met AI op je apparaat en deel een set met een klant zonder hem naar een derde partij te uploaden."
+  },
+  "compare_apple_photos": {
+    "eyebrow": "Privé alternatief voor Apple Photos",
+    "title": "Siegu vs Apple Photos",
+    "subtitle": "Apple Photos is goed als je binnen Apple leeft. Siegu is voor mensen die dezelfde private bibliotheek willen zonder cloud en zonder platform lock-in."
+  },
+  "google_alternative": {
+    "eyebrow": "Google Photos alternatief",
+    "title": "Een Google Photos alternatief zonder cloud",
+    "subtitle": "Je foto's, op je eigen machine. Geen limiet van 15 GB, geen opslagrekening, geen uploads, en de AI die ze organiseert draait op je apparaat."
   }
 }

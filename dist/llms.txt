@@ -14,6 +14,8 @@
 - [Import from Apple Photos](https://denzyldick.github.io/siegu/guide-apple-photos.html): step-by-step guide using Photos export on Mac (runs locally, nothing uploaded)
 - [Siegu for families](https://denzyldick.github.io/siegu/family.html): one plan for the whole household, up to 6 members, no cloud (waitlist only)
 - [Siegu for photographers](https://denzyldick.github.io/siegu/photographers.html): a private photo library for working photographers, no cloud (waitlist only)
+- [Compare with Apple Photos](https://denzyldick.github.io/siegu/compare-apple-photos.html): Siegu vs Apple Photos, the photo library built into iPhone, iPad and Mac
+- [Google Photos alternative](https://denzyldick.github.io/siegu/google-photos-alternative.html): why people leave Google Photos and what Siegu does differently
 - Translations: each compare, guide and blog page is also available in Dutch, French, Spanish, Papiamentu, German, Italian and Portuguese at /{locale}/<page>.html (for example /nl/compare-immich.html, /de/guide-apple-photos.html, /fr/blog.html).
 - [Connect](https://denzyldick.github.io/siegu/connect.html): connecting your devices over any network
 - [FAQ](https://denzyldick.github.io/siegu/faq.html): common questions

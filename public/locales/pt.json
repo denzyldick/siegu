@@ -224,7 +224,9 @@
       "compare": "vs Google Photos",
       "guide_google_photos": "Importar do Google Photos",
       "family": "Siegu para famílias",
-      "photographers": "Siegu para fotógrafos"
+      "photographers": "Siegu para fotógrafos",
+      "compare_apple_photos": "vs Apple Photos",
+      "google_alternative": "Alternativa ao Google Photos"
     },
     "company": "Empresa",
     "company_links": {
@@ -311,5 +313,15 @@
     "eyebrow": "Para fotógrafos",
     "title": "A tua biblioteca. Os teus clientes. Sem nuvem pelo meio.",
     "subtitle": "Uma biblioteca privada para fotógrafos profissionais. Encontra qualquer foto em segundos com IA no teu dispositivo e partilha uma seleção com um cliente sem a carregar para terceiros."
+  },
+  "compare_apple_photos": {
+    "eyebrow": "Alternativa privada ao Apple Photos",
+    "title": "Siegu contra o Apple Photos",
+    "subtitle": "O Apple Photos é bom se vives dentro da Apple. O Siegu é para quem quer a mesma biblioteca privada sem nuvem e sem dependência de plataforma."
+  },
+  "google_alternative": {
+    "eyebrow": "Alternativa ao Google Photos",
+    "title": "Uma alternativa ao Google Photos sem nuvem",
+    "subtitle": "As tuas fotos, na tua máquina. Sem limite de 15 GB, sem fatura de armazenamento, sem carregamentos, e a IA que as organiza corre no teu dispositivo."
   }
 }

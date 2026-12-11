@@ -45,6 +45,32 @@ test('google photos guide carries the takeout date note', async ({ page }) => {
   await expect(page.locator('body')).toContainText("That is how Google's export works, not something Siegu does.");
 });
 
+test('apple photos compare renders with the verified facts', async ({ page }) => {
+  await page.goto('/compare-apple-photos.html');
+  await expect(page.locator('h1')).toContainText('Siegu vs Apple Photos');
+  await expect(page.locator('body')).toContainText('5 GB, shared with backups and files');
+  await expect(page.locator('body')).toContainText('iCloud+ from $0.99/mo for 50 GB');
+  await expect(page.locator('body')).toContainText('no Android app');
+  await expect(page.locator('a[href="guide-apple-photos.html"]').first()).toBeVisible();
+});
+
+test('google photos alternative page renders and links the guide and comparison', async ({ page }) => {
+  await page.goto('/google-photos-alternative.html');
+  await expect(page.locator('h1')).toContainText('A Google Photos alternative with no cloud');
+  await expect(page.locator('body')).toContainText('June 2021');
+  await expect(page.locator('body')).toContainText('The 15 GB wall.');
+  await expect(page.locator('body')).toContainText('No storage limit.');
+  await expect(page.locator('a[href="guide-google-photos.html"]').first()).toBeVisible();
+  await expect(page.locator('a[href="compare.html"]').first()).toBeVisible();
+});
+
+test('dutch apple compare renders in dutch', async ({ page }) => {
+  await page.goto('/nl/compare-apple-photos.html');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'nl');
+  await expect(page.locator('h1')).toContainText('Siegu vs Apple Photos');
+  await expect(page.locator('body')).toContainText('5 GB, gedeeld met back-ups en bestanden');
+});
+
 test('tablet nav still holds at 900px', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 900 });
   await page.goto('/');
