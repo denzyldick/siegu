@@ -227,6 +227,34 @@ pub async fn get_faces_for_photo(app: tauri::AppHandle, photo_id: String) -> Str
 }
 
 #[tauri::command]
+pub async fn suggest_names_for_unnamed_faces(
+    app: tauri::AppHandle,
+    threshold: Option<f64>,
+) -> Result<String, String> {
+    let path = get_config_path(&app);
+    if path.is_empty() {
+        return Ok("[]".to_string());
+    }
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let ctx = siegu_core::rpc::RpcContext {
+            config_path: &path,
+            mode: siegu_core::rpc::ShareMode::ReadOnly,
+            ml: None,
+        };
+        let payload = serde_json::json!({
+            "threshold": threshold,
+        });
+        match siegu_core::rpc::dispatch(&ctx, "suggest_names_for_unnamed_faces", &payload) {
+            Ok(value) => Ok(serde_json::to_string(&value).unwrap_or_else(|_| "[]".to_string())),
+            Err(e) => Err(e),
+        }
+    })
+    .await
+    .map_err(|e| format!("task error: {e}"))??;
+    Ok(result)
+}
+
+#[tauri::command]
 pub async fn delete_face(app: tauri::AppHandle, face_id: String) {
     let path = get_config_path(&app);
     if path.is_empty() {
