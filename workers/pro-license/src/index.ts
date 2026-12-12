@@ -59,9 +59,8 @@ export interface Env {
 /** Landing page shown after a successful verification. */
 const SUCCESS_URL = 'https://denzyldick.github.io/siegu/#pricing';
 
-/** Direct download for the Linux (AppImage) build, sent to buyers. */
-const DOWNLOAD_URL =
-  'https://github.com/denzyldick/siegu/releases/download/v0.1.16/Siegu_0.1.16_amd64.AppImage';
+/** Platform picker that always resolves downloads from published releases. */
+const DOWNLOAD_URL = 'https://denzyldick.github.io/siegu/download.html';
 
 /** README section listing install from source / all supported platforms. */
 const RUN_OTHER_WAYS_URL = 'https://github.com/denzyldick/siegu#how-do-i-install-it';
@@ -250,13 +249,13 @@ async function sendPurchaseEmail(
       html: `
         <div style="font-family:Outfit,Arial,sans-serif;max-width:480px;margin:0 auto;color:#18181b">
           <h2 style="margin-bottom:8px">You're all set for Siegu Pro 🎉</h2>
-          <p style="color:#52525b">Thanks for your purchase. Below is your download and the two quick steps to get Pro activated.</p>
+          <p style="color:#52525b">Thanks for your purchase. Choose your platform below, then follow the two quick steps to activate Pro.</p>
           ${priceLine}
           <p style="text-align:center;margin:24px 0">
-            <a href="${DOWNLOAD_URL}" style="background:#000;color:#fff;text-decoration:none;padding:14px 28px;border-radius:12px;font-weight:700;display:inline-block">Download Siegu for Linux</a>
+            <a href="${DOWNLOAD_URL}" style="background:#000;color:#fff;text-decoration:none;padding:14px 28px;border-radius:12px;font-weight:700;display:inline-block">Download Siegu</a>
           </p>
           <ol style="color:#52525b;line-height:1.7;padding-left:20px">
-            <li>Run the downloaded file (right-click → <em>Allow launching</em>, or use a package manager).</li>
+            <li>Choose your platform and download the latest available installer.</li>
             <li>Open <strong>Settings → Pro</strong>, enter the email you used at checkout (<strong>${to}</strong>), tap <em>Send verification email</em>, then click the link you receive to unlock Pro.</li>
           </ol>
           <p style="color:#8f8f98;font-size:13px;line-height:1.5">Prefer another way to run Siegu? See <a href="${RUN_OTHER_WAYS_URL}" style="color:#000">all the ways to install and run the app</a> (Linux, macOS, Windows, Android, iOS, or from source). Need help? Reply to this email or see <a href="${SETUP_URL}" style="color:#000">siegu's site</a>.</p>

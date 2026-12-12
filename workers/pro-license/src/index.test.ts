@@ -91,6 +91,9 @@ describe('pro-license worker — Stripe webhook idempotency', () => {
     expect(resend).toHaveBeenCalledTimes(1);
     const sentBody = JSON.parse(String(resend.mock.calls[0][1].body));
     expect(sentBody.to).toBe('buyer@example.com');
+    expect(sentBody.html).toContain('https://denzyldick.github.io/siegu/download.html');
+    expect(sentBody.html).toContain('>Download Siegu</a>');
+    expect(sentBody.html).not.toContain('v0.1.16');
   });
 
   it('does not resend the purchase email when Stripe retries the same event', async () => {
