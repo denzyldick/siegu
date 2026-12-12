@@ -400,11 +400,9 @@ onMounted(() => {
               <span v-if="isKeep(group, member.id)" class="font-weight-bold text-white">{{
                 $t('duplicates.keep')
               }}</span>
-              <span
-                v-else-if="member.aesthetics != null"
-                class="text-caption"
-                >{{ member.aesthetics.toFixed(1) }}</span
-              >
+              <span v-else-if="member.aesthetics != null" class="text-caption">{{
+                member.aesthetics.toFixed(1)
+              }}</span>
             </div>
             <div class="duplicate-member-name" v-if="member.location">
               {{ member.location.split('/').pop() || member.location }}
@@ -433,18 +431,10 @@ onMounted(() => {
   </v-container>
 
   <!-- Viewer for individual photos -->
-  <MediaViewer
-    v-model="viewerOpen"
-    :photos="viewerPhoto ? [viewerPhoto] : []"
-    :index="0"
-  />
+  <MediaViewer v-model="viewerOpen" :photos="viewerPhoto ? [viewerPhoto] : []" :index="0" />
 
   <!-- Confirmation Dialog -->
-  <v-dialog
-    :value="confirmDialogOpen"
-    @update:model-value="closeConfirmDialog"
-    max-width="420"
-  >
+  <v-dialog :value="confirmDialogOpen" @update:model-value="closeConfirmDialog" max-width="420">
     <v-card rounded="xl" class="pa-4">
       <v-card-title class="text-h6 font-weight-bold text-high-emphasis">
         {{ confirmDialogTitle }}

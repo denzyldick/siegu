@@ -35,11 +35,7 @@
               :aria-label="$t('media_viewer.more_options')"
               @click="moreMenuOpen = true"
             ></v-btn>
-            <v-menu
-              v-model="moreMenuOpen"
-              location="bottom start"
-              close-on-content-click
-            >
+            <v-menu v-model="moreMenuOpen" location="bottom start" close-on-content-click>
               <v-list density="compact">
                 <v-list-item
                   v-for="item in moreItems"
@@ -49,10 +45,7 @@
                 >
                   <v-list-item-title>{{ $t('media_viewer.' + item.key) }}</v-list-item-title>
                 </v-list-item>
-                <v-list-item
-                  @click="showInfo = !showInfo"
-                  prepend-icon="mdi-information-outline"
-                >
+                <v-list-item @click="showInfo = !showInfo" prepend-icon="mdi-information-outline">
                   <v-list-item-title>{{ $t('media_viewer.show_details') }}</v-list-item-title>
                 </v-list-item>
               </v-list>
@@ -118,10 +111,7 @@
                         @load="onFullPhotoLoad()"
                         @error="onFullPhotoError()"
                       />
-                      <div
-                        v-if="photoLoadingVisible"
-                        class="photo-loading-overlay"
-                      >
+                      <div v-if="photoLoadingVisible" class="photo-loading-overlay">
                         <v-progress-circular
                           indeterminate
                           size="40"
@@ -274,10 +264,7 @@
               >
                 <v-list-item-title>{{ $t('media_viewer.' + item.key) }}</v-list-item-title>
               </v-list-item>
-              <v-list-item
-                @click="showInfo = !showInfo"
-                prepend-icon="mdi-information-outline"
-              >
+              <v-list-item @click="showInfo = !showInfo" prepend-icon="mdi-information-outline">
                 <v-list-item-title>{{ $t('media_viewer.show_details') }}</v-list-item-title>
               </v-list-item>
             </v-list>
