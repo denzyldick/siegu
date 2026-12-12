@@ -1,16 +1,38 @@
 import { test as base } from '@playwright/test';
 
-// Canned GitHub release so the download links resolve to real asset URLs
-// without touching the network.
-export const RELEASE_STUB = {
-  tag_name: 'v0.1.21',
-  assets: [
-    { name: 'Siegu-0.1.21-x64-setup.exe', browser_download_url: 'https://github.com/denzyldick/siegu/releases/download/v0.1.21/Siegu-0.1.21-x64-setup.exe' },
-    { name: 'Siegu-0.1.21-x86_64.AppImage', browser_download_url: 'https://github.com/denzyldick/siegu/releases/download/v0.1.21/Siegu-0.1.21-x86_64.AppImage' },
-    { name: 'app-universal-release.apk', browser_download_url: 'https://github.com/denzyldick/siegu/releases/download/v0.1.21/app-universal-release.apk' },
-    { name: 'Siegu-0.1.21-aarch64.dmg', browser_download_url: 'https://github.com/denzyldick/siegu/releases/download/v0.1.21/Siegu-0.1.21-aarch64.dmg' },
-  ],
-};
+// Canned GitHub releases cover a newer release without all platform assets,
+// followed by an older release that still has desktop installers.
+export const RELEASE_STUB = [
+  {
+    tag_name: 'v0.1.21',
+    html_url: 'https://github.com/denzyldick/siegu/releases/tag/v0.1.21',
+    published_at: '2026-12-11T12:00:00Z',
+    draft: false,
+    prerelease: false,
+    assets: [
+      { name: 'Siegu-Android-debug-0.1.21.apk', browser_download_url: 'https://github.com/denzyldick/siegu/releases/download/v0.1.21/Siegu-Android-debug-0.1.21.apk' },
+    ],
+  },
+  {
+    tag_name: 'v0.1.18',
+    html_url: 'https://github.com/denzyldick/siegu/releases/tag/v0.1.18',
+    published_at: '2026-09-07T14:29:31Z',
+    draft: false,
+    prerelease: false,
+    assets: [],
+  },
+  {
+    tag_name: 'v0.1.17',
+    html_url: 'https://github.com/denzyldick/siegu/releases/tag/v0.1.17',
+    published_at: '2026-09-04T15:54:38Z',
+    draft: false,
+    prerelease: false,
+    assets: [
+      { name: 'Siegu-0.1.17-x64-setup.exe', browser_download_url: 'https://github.com/denzyldick/siegu/releases/download/v0.1.17/Siegu-0.1.17-x64-setup.exe' },
+      { name: 'Siegu-0.1.17-x86_64.AppImage', browser_download_url: 'https://github.com/denzyldick/siegu/releases/download/v0.1.17/Siegu-0.1.17-x86_64.AppImage' },
+    ],
+  },
+];
 
 export const ONE_TIME_LINK = 'https://buy.stripe.com/test_oneTimeFake123';
 
@@ -18,7 +40,7 @@ export const test = base.extend({
   page: async ({ page }, use) => {
     // Stub the GitHub API (release assets + stars) so boot never waits on
     // the real network.
-    await page.route('**/api.github.com/repos/denzyldick/siegu/releases/latest', (route) => {
+    await page.route(/api\.github\.com\/repos\/denzyldick\/siegu\/releases\?per_page=20/, (route) => {
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(RELEASE_STUB) });
     });
     await page.route('**/api.github.com/repos/denzyldick/siegu', (route) => {

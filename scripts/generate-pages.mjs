@@ -26,6 +26,7 @@ const OG_LOCALES = { en: 'en_US', nl: 'nl_NL', fr: 'fr_FR', es: 'es_ES', pap: 'p
 /* Articles with a translated variant per locale. English stays at the root
    URL (indexed and shared); every other locale lives in /{locale}/<file>. */
 const ARTICLE_FILES = ['blog.html', 'compare.html', 'compare-immich.html', 'guide-google-photos.html', 'guide-apple-photos.html', 'family.html', 'photographers.html', 'compare-apple-photos.html', 'google-photos-alternative.html'];
+const BLOG_POST_FILES = ARTICLES['blog.html'].en.posts.map((post) => `blog-${post.id}.html`);
 
 const SITE_SCHEMA_ORG = `{
     "@type": "Organization",
@@ -51,7 +52,7 @@ function articleUrl(file, locale) {
   return locale === 'en' ? `${BASE}/${file}` : `${BASE}/${locale}/${file}`;
 }
 
-function headFor({ title, description, keywords, url, ogTitle, ogDesc, schema, feedUrl, lang = 'en', ogLocale = 'en_US', alternates = null }) {
+function headFor({ title, description, keywords, url, ogTitle, ogDesc, ogType = 'website', schema, feedUrl, lang = 'en', ogLocale = 'en_US', alternates = null }) {
   /* No hreflang on single-URL pages: this page has no per-locale URLs,
      only JS i18n on one URL, so there are no alternate language versions
      to point at. Emitting one tag per language all pointing at the same
@@ -78,7 +79,7 @@ function headFor({ title, description, keywords, url, ogTitle, ogDesc, schema, f
     })();
   </script>
   <!-- Open Graph -->
-  <meta property="og:type" content="website" />
+  <meta property="og:type" content="${ogType}" />
   <meta property="og:site_name" content="Siegu" />
   <meta property="og:title" content="${ogTitle || title}" />
   <meta property="og:description" content="${ogDesc || description}" />
@@ -691,9 +692,33 @@ ${articleHero(a)}
           ${a.posts.map((b) => `
           <article class="blog-post" id="${b.id}">
             <p class="blog-date">${b.label}</p>
-            <h2>${b.title}</h2>
-            ${b.body}
+            <h2><a href="blog-${b.id}.html">${b.title}</a></h2>
+            <p>${blogExcerpt(b.body)}</p>
           </article>`).join('\n')}
+        </div>
+      </div>
+    </section>`;
+}
+
+function blogExcerpt(body) {
+  return body.match(/<p>([\s\S]*?)<\/p>/i)?.[1] || '';
+}
+
+function blogPostMain(post, blog) {
+  return `
+    <section class="page-hero">
+      <div class="container">
+        <p class="eyebrow"><a href="blog.html">${blog.hero.eyebrow}</a></p>
+        <h1>${post.title}</h1>
+        <p class="sub">${post.label}</p>
+      </div>
+    </section>
+
+    <section class="section page-body">
+      <div class="container">
+        <div class="narrow">
+          <article class="blog-post">${post.body}</article>
+          <p><a href="blog.html">${blog.hero.title}</a></p>
         </div>
       </div>
     </section>`;
@@ -736,7 +761,7 @@ ${steps}
 function prefixLocaleLinks(html) {
   return html.replace(/((?:href|src)=")([^"]+)(")/g, (m, pre, val, post) => {
     if (/^(https?:|\/\/|#|data:|mailto:|\/)/i.test(val)) return m;
-    if (ARTICLE_FILES.includes(val.split('#')[0])) return m;
+    if (ARTICLE_FILES.includes(val.split('#')[0]) || BLOG_POST_FILES.includes(val.split('#')[0])) return m;
     return `${pre}../${val}${post}`;
   });
 }
@@ -878,20 +903,26 @@ const ROADMAP_MAIN = `
       </div>
     </section>`;
 
-function feedText(html) {
+function plainText(html) {
   const entities = {
     '&ldquo;': '\u201C', '&rdquo;': '\u201D', '&lsquo;': '\u2018', '&rsquo;': '\u2019',
     '&mdash;': '\u2014', '&ndash;': '\u2013', '&amp;': '&', '&lt;': '<', '&gt;': '>',
   };
-  let s = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  s = s.replace(/&(ldquo|rdquo|lsquo|rsquo|mdash|ndash|amp|lt|gt);/g, (m) => entities[m]);
-  return s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  return html
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&(ldquo|rdquo|lsquo|rsquo|mdash|ndash|amp|lt|gt);/g, (match) => entities[match])
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function feedText(html) {
+  return plainText(html).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 }
 
 function buildBlogFeed({ url, title, description }) {
   const updated = ARTICLES['blog.html'].en.posts[0] ? ARTICLES['blog.html'].en.posts[0].date : null;
   const entries = ARTICLES['blog.html'].en.posts.map((b) => {
-    const postUrl = `${url}#${b.id}`;
+    const postUrl = `${BASE}/blog-${b.id}.html`;
     return `<entry>
     <title>${feedText(b.title)}</title>
     <link href="${postUrl}" rel="alternate"/>
@@ -913,6 +944,56 @@ function buildBlogFeed({ url, title, description }) {
   ${entries}
 </feed>
 `;
+}
+
+function blogPostDescription(post) {
+const excerpt = plainText(blogExcerpt(post.body));
+if (excerpt.length <= 160) return excerpt;
+return `${excerpt.slice(0, 157).replace(/\s+\S*$/, '')}...`;
+}
+
+function blogPostSchema({ post, description, url, lang }) {
+return `{
+      "@type": "BlogPosting",
+      "@id": ${JSON.stringify(url)},
+      "mainEntityOfPage": { "@type": "WebPage", "@id": ${JSON.stringify(url)} },
+      "headline": ${JSON.stringify(plainText(post.title))},
+      "description": ${JSON.stringify(description)},
+      "datePublished": "${post.date}",
+      "dateModified": "${post.date}",
+      "author": { "@type": "Person", "name": "Denzyl Dick" },
+      "publisher": { "@id": "${BASE}/#organization" },
+      "inLanguage": "${lang}"
+    },
+    ${SITE_SCHEMA_ORG}`;
+}
+
+async function addBlogPostsToSitemap() {
+const sitemapPath = join(SRC, 'sitemap.xml');
+let sitemap = await readFile(sitemapPath, 'utf8');
+const existing = new Set([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]));
+const entries = [];
+
+for (const locale of LOCALES) {
+  for (const post of ARTICLES['blog.html'][locale].posts) {
+    const file = `blog-${post.id}.html`;
+    const url = articleUrl(file, locale);
+    if (existing.has(url)) continue;
+    entries.push(`  <url>
+  <loc>${url}</loc>
+  <lastmod>${post.date}</lastmod>
+  <changefreq>monthly</changefreq>
+  <priority>0.6</priority>
+</url>`);
+    existing.add(url);
+  }
+}
+
+if (entries.length) {
+  sitemap = sitemap.replace('</urlset>', `${entries.join('\n')}\n</urlset>`);
+  await writeFile(sitemapPath, sitemap, 'utf8');
+  console.log(`[generate-pages] added ${entries.length} blog post URLs to sitemap.xml`);
+}
 }
 
 const PRIVACY_MAIN = `
@@ -1430,6 +1511,36 @@ async function main() {
     }
   }
 
+  /* Each post gets a crawlable URL with unique metadata and translated content. */
+  for (const locale of LOCALES) {
+    const blog = ARTICLES['blog.html'][locale];
+    for (const post of blog.posts) {
+      const file = `blog-${post.id}.html`;
+      const url = articleUrl(file, locale);
+      const description = blogPostDescription(post);
+      const title = `${plainText(post.title)} — Siegu`;
+      const html = headFor({
+        title,
+        description,
+        keywords: `Siegu, ${plainText(post.title).toLowerCase()}, private photo library`,
+        url,
+        ogType: 'article',
+        schema: blogPostSchema({ post, description, url, lang: locale }),
+        feedUrl: `${BASE}/feed.xml`,
+        lang: locale,
+        ogLocale: OG_LOCALES[locale],
+        alternates: articleAlternates(file),
+      }) + '\n' + bodyTop('blog.html') + '\n' + blogPostMain(post, blog) + '\n' + TAIL + '\n';
+      if (locale === 'en') {
+        await writeFile(join(SRC, file), html, 'utf8');
+      } else {
+        await mkdir(join(SRC, locale), { recursive: true });
+        await writeFile(join(SRC, locale, file), prefixLocaleLinks(html), 'utf8');
+      }
+      console.log(`[generate-pages] wrote ${locale === 'en' ? file : `${locale}/${file}`}`);
+    }
+  }
+
   /* Atom feed for the blog. */
   const blogPage = PAGES.find((p) => p.file === 'blog.html');
   await writeFile(
@@ -1449,6 +1560,7 @@ async function main() {
       console.log(`[generate-pages] sitemap docs.html lastmod → ${docs.lastMod}`);
     }
   }
+  await addBlogPostsToSitemap();
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
