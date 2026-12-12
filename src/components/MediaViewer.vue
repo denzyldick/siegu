@@ -110,20 +110,25 @@
                   <div v-if="currentPhoto" :key="currentPhoto.id" class="media-frame">
                     <template v-if="!isVideo">
                       <img
-                        :src="currentThumb"
-                        class="media-thumb"
-                        :class="{ 'is-hidden': fullPhotoLoaded }"
-                        decoding="async"
-                        draggable="false"
-                      />
-                      <img
                         :src="currentPhotoSrc"
                         class="media-fill"
                         :class="{ 'is-ready': fullPhotoLoaded }"
                         decoding="async"
                         draggable="false"
-                        @load="fullPhotoLoaded = true"
+                        @load="onFullPhotoLoad()"
+                        @error="onFullPhotoError()"
                       />
+                      <div
+                        v-if="photoLoadingVisible"
+                        class="photo-loading-overlay"
+                      >
+                        <v-progress-circular
+                          indeterminate
+                          size="40"
+                          width="4"
+                          color="white"
+                        ></v-progress-circular>
+                      </div>
                     </template>
                     <template v-else>
                       <img
@@ -880,15 +885,41 @@ const currentOriginal = mediaSrcRef(currentPhotoRef, 'original');
 const fullPhotoLoaded = ref(false);
 const videoReady = ref(false);
 const videoFailed = ref(false);
+const photoLoadingVisible = ref(false);
+let photoLoadTimer: ReturnType<typeof setTimeout> | null = null;
 
 watch(
   () => currentPhoto.value?.id ?? '',
   () => {
     fullPhotoLoaded.value = false;
+    photoLoadingVisible.value = false;
     videoReady.value = false;
     videoFailed.value = false;
+    // Only show the loading spinner after a short delay so fast loads
+    // don't flash a spinner at all. Slow loads get a clear indicator.
+    photoLoadTimer = setTimeout(() => {
+      photoLoadingVisible.value = !fullPhotoLoaded.value;
+    }, 250);
   },
 );
+
+function onFullPhotoLoad(): void {
+  if (photoLoadTimer) {
+    clearTimeout(photoLoadTimer);
+    photoLoadTimer = null;
+  }
+  fullPhotoLoaded.value = true;
+  photoLoadingVisible.value = false;
+}
+
+function onFullPhotoError(): void {
+  if (photoLoadTimer) {
+    clearTimeout(photoLoadTimer);
+    photoLoadTimer = null;
+  }
+  fullPhotoLoaded.value = true;
+  photoLoadingVisible.value = false;
+}
 
 // Load per-photo details (faces, OCR, transcript, model timings) whenever the
 // viewer opens or the displayed photo changes. These used to run only from the
@@ -1712,6 +1743,16 @@ onUnmounted(() => {
 
 .media-fill.is-ready {
   opacity: 1;
+}
+
+.photo-loading-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  pointer-events: none;
 }
 
 .video-reveal {
