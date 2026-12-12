@@ -983,6 +983,10 @@ const videoType = computed(() => {
 
 const currentPhotoSrc = computed(() => {
   if (!currentPhoto.value || isVideo.value) return '';
+  // If a neighbour preload already resolved this photo to a blob URL, use it
+  // so the image appears instantly on navigation instead of re-downloading.
+  const cached = windowFullBlobs.get(String(currentPhoto.value.id));
+  if (cached) return cached;
   if (currentPhoto.value.view_only) {
     return currentOriginal.value || currentPhoto.value.encoded || '';
   }
