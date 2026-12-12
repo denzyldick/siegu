@@ -50,7 +50,9 @@ export function usePeople() {
       const page = await getUnnamedFaces(unnamedFaces.value.length, UNNAMED_PAGE_SIZE);
       const seen = new Set(unnamedFaces.value.map((face) => face.id));
       const fresh = page.filter((face) => !seen.has(face.id));
-      unnamedFaces.value = [...unnamedFaces.value, ...fresh];
+      // Push in place instead of replacing the array so Vue only mounts the
+      // new cards instead of re-rendering the whole grid.
+      unnamedFaces.value.push(...fresh);
       if (fresh.length < UNNAMED_PAGE_SIZE) {
         unnamedTotal.value = unnamedFaces.value.length;
       }
