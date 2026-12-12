@@ -183,7 +183,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, nextTick, ref } from 'vue';
+import { computed, onMounted, onUnmounted, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 const props = defineProps<{
@@ -192,6 +192,7 @@ const props = defineProps<{
   autoPlay?: boolean;
   title?: string;
   transcript?: string;
+  initialMuted?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -200,6 +201,7 @@ const emit = defineEmits<{
   ended: [];
   ready: [];
   error: [e: Event];
+  'update:muted': [muted: boolean];
 }>();
 
 const { t } = useI18n();
@@ -209,7 +211,7 @@ const videoEl = ref<HTMLVideoElement | null>(null);
 const progressTrackRef = ref<HTMLDivElement | null>(null);
 
 const isPlaying = ref(false);
-const isMuted = ref(true);
+const isMuted = ref(props.initialMuted ?? true);
 const hasEnded = ref(false);
 const currentTime = ref(0);
 const duration = ref(0);
@@ -245,6 +247,29 @@ const remainingTime = computed(() => Math.max(0, duration.value - currentTime.va
 const playbackRateLabel = computed(() => rateLabel(playbackRate.value));
 
 const isVolumeLow = computed(() => volume.value > 0 && volume.value < 0.5);
+
+// Persist mute state across video changes: emit when it changes locally,
+// and apply when the parent passes a new initialMuted.
+watch(
+  isMuted,
+  (val) => {
+    emit('update:muted', val);
+    const video = videoEl.value;
+    if (video) video.muted = val;
+  },
+  { flush: 'post' },
+);
+
+watch(
+  () => props.initialMuted,
+  (val) => {
+    if (val !== undefined) {
+      isMuted.value = val;
+      const video = videoEl.value;
+      if (video) video.muted = val;
+    }
+  },
+);
 
 function rateLabel(rate: number): string {
   return `${rate}x`;
@@ -607,7 +632,10 @@ function onPiPChange(): void {
 onMounted(() => {
   pipSupported = typeof document !== 'undefined' && document.pictureInPictureEnabled;
   const video = videoEl.value;
-  if (video) video.volume = volume.value;
+  if (video) {
+    video.volume = volume.value;
+    video.muted = isMuted.value;
+  }
   showControlsTemporarily();
   document.addEventListener('keydown', handleWindowKeydown);
   document.addEventListener('fullscreenchange', onFullscreenChange);

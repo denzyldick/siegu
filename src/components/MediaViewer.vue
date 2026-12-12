@@ -148,9 +148,11 @@
                           :src="computedVideoUrl"
                           :type="videoType"
                           :auto-play="true"
+                          :initial-muted="isVideoMuted"
                           :transcript="photoTranscript"
                           @error="onVideoError($event)"
                           @ready="videoReady = true"
+                          @update:muted="isVideoMuted = $event"
                         />
                       </div>
                       <div
@@ -681,6 +683,7 @@ const showInfo = ref(false);
 const os = ref('');
 const moreMenuOpen = ref(false);
 const addToAlbumOpen = ref(false);
+const isVideoMuted = ref(true);
 const detectedFaces = ref<DetectedFace[]>([]);
 const photoOcr = ref('');
 const ocrLoading = ref(false);
