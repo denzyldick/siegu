@@ -145,6 +145,9 @@ const { t: $t } = useI18n();
 let leafletMap: LeafletMap | null = null;
 let clusterGroup: L.MarkerClusterGroup | null = null;
 let mapClickHandler: ((e: L.LeafletMouseEvent) => void) | null = null;
+/** Set when a marker or cluster is clicked, so `onMapClick` knows to ignore
+ *  the map-level click that follows. */
+let suppressMapClick = false;
 
 function resolveThemeColor(varName: string): string {
   // Theme variables live on the Vuetify application root, not on <html> —
@@ -386,6 +389,13 @@ async function openCarouselForIds(ids: number[]) {
 }
 
 function onMapClick(e: L.LeafletMouseEvent): void {
+  // If a marker or cluster was clicked, its own handler already opened the
+  // right carousel (or spiderfied/zoomed). Don't open a different carousel
+  // from the nearest 50 points.
+  if (suppressMapClick) {
+    suppressMapClick = false;
+    return;
+  }
   const nearest = nearestPoints(e.latlng.lat, e.latlng.lng, 50);
   if (nearest.length === 0) return;
   const ids = nearest.map((p) => p.id);
@@ -428,6 +438,11 @@ async function loadMapData() {
       showCoverageOnHover: false,
       zoomToBoundsOnClick: true,
       iconCreateFunction: clusterIcon,
+    });
+    // Clicking a cluster (or its thumbnail cover) must not fall through to
+    // the map-level click handler, which would open the wrong carousel.
+    clusterGroup.on('click', () => {
+      suppressMapClick = true;
     });
 
     const bounds: [number, number][] = [];
@@ -576,6 +591,7 @@ onUnmounted(() => {
   }
   thumbCache.clear();
   pendingThumbs.clear();
+  suppressMapClick = false;
   if (clusterGroup) {
     leafletMap?.removeLayer(clusterGroup);
     clusterGroup = null;
