@@ -46,19 +46,24 @@ export function tauriBackend(): Backend {
 
     request: (name, payload = {}) => tauriInvoke(name, payload),
 
-    mediaUrl: async (id, kind: MediaKind) => {
+    mediaUrl: async (id, kind: MediaKind, location?: string) => {
       const key = mediaCacheKey(id, kind);
       const cached = mediaCache.get(key);
       if (cached) return cached;
       await ensurePort();
-      const photo = await getPhotoById(Number(id));
-      if (!photo) return null;
+      // `location` is supplied by callers that already have it (e.g. gallery
+      // items from `list_files`), avoiding a redundant `get_photo_by_id` RPC.
+      if (!location) {
+        const photo = await getPhotoById(Number(id));
+        if (!photo) return null;
+        location = photo.location;
+      }
       const url =
         kind === 'thumb'
-          ? thumbUrl(photo.location)
-          : isVideoFile(photo.location)
-            ? videoUrl(photo.location)
-            : imageUrl(photo.location);
+          ? thumbUrl(location!)
+          : isVideoFile(location!)
+            ? videoUrl(location!)
+            : imageUrl(location!);
       if (url) mediaCache.set(key, url);
       return url;
     },

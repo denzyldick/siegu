@@ -57,7 +57,7 @@ describe('useMediaUrl — thumbnail URL priority', () => {
 
     expect(src).toBe('/media/42');
     expect(src).not.toContain('data:image');
-    expect(mediaUrl).toHaveBeenCalledWith(42, 'original');
+    expect(mediaUrl).toHaveBeenCalledWith(42, 'original', '/photos/IMG_0001.jpg');
   });
 
   it('falls back to inline encoded bytes only when no backend URL exists', async () => {

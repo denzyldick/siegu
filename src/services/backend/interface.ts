@@ -45,8 +45,9 @@ export interface Backend {
   request<T = unknown>(name: CommandOrString, payload?: Record<string, unknown>): Promise<T>;
 
   // ── media (by id → src URL) ────────────────────────────────────────────
-  /** Resolve (and cache) a media src URL for a photo. */
-  mediaUrl(id: number | string, kind: MediaKind): Promise<string | null>;
+  /** Resolve (and cache) a media src URL for a photo. `location`, when known
+   *  (e.g. from `list_files`), lets the backend skip a redundant lookup RPC. */
+  mediaUrl(id: number | string, kind: MediaKind, location?: string): Promise<string | null>;
   /** Sync lookup of an already-cached URL, or null if not loaded yet. */
   cachedMediaUrl(id: number | string, kind: MediaKind): string | undefined;
 

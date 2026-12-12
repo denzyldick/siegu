@@ -36,7 +36,7 @@ export async function resolveBackendMedia(
   const backend = activeMediaBackend();
   if (!backend) return null;
   try {
-    return await backend.mediaUrl(item.id, kind);
+    return await backend.mediaUrl(item.id, kind, item.location);
   } catch {
     return null;
   }

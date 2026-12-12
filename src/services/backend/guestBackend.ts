@@ -45,7 +45,8 @@ export function guestBackend(client: GuestClient): Backend {
 
     request: (name, payload = {}) => client.request(name, payload),
 
-    mediaUrl: (id, kind) => (kind === 'thumb' ? client.fetchThumb(id) : client.fetchOriginal(id)),
+    mediaUrl: (id, kind) =>
+      kind === 'thumb' ? client.fetchThumb(id) : client.fetchOriginal(id),
     cachedMediaUrl: (id, kind) => client.cachedUrl(mediaCacheKey(id, kind)),
 
     close: () => client.close(),
