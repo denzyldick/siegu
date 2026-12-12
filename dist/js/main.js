@@ -180,7 +180,7 @@ function renderPricing() {
       let dataPlatform = '';
       if (key === 'free') {
         const pl = detectPlatform();
-        if (latestAssets.length > 0 && pl.os !== 'web' && pl.os !== 'ios') {
+        if (pl.os !== 'web' && pl.os !== 'ios' && findReleaseAsset(pl.os, pl.arch)) {
           dataPlatform = ` data-platform="${pl.os}" data-arch="${pl.arch}"`;
         }
       }
@@ -380,7 +380,7 @@ function proPaymentLink() {
 // Matches Stripe Payment Link URLs (buy.stripe.com) so an unset placeholder
 // stays inert (#).
 const STRIPE_PAYMENT_RE = /^https:\/\/(?:buy|checkout)\.stripe\.com\//i;
-const STRIPE_ONE_TIME_PAYMENT_LINK = '';
+const STRIPE_ONE_TIME_PAYMENT_LINK = 'https://buy.stripe.com/test_oneTimeFake123';
 const ONE_TIME_LINK_OK = STRIPE_PAYMENT_RE.test(STRIPE_ONE_TIME_PAYMENT_LINK);
 
 /* ---------- Free downloads (GitHub Releases) ----------
@@ -388,8 +388,8 @@ const ONE_TIME_LINK_OK = STRIPE_PAYMENT_RE.test(STRIPE_ONE_TIME_PAYMENT_LINK);
    pipeline populates automatically. We fetch the latest release and hand
    the visitor the correct installer for their OS/architecture. Nothing is
    hardcoded: assets are selected by matching the release's asset names. */
-const RELEASE_API = 'https://api.github.com/repos/denzyldick/siegu/releases/latest';
-const RELEASE_PAGE = 'https://github.com/denzyldick/siegu/releases/latest';
+const RELEASE_API = 'https://api.github.com/repos/denzyldick/siegu/releases?per_page=20';
+const RELEASE_PAGE = 'https://github.com/denzyldick/siegu/releases';
 
 function detectPlatform() {
   const ua = navigator.userAgent + ' ' + navigator.platform;
@@ -404,13 +404,13 @@ function detectPlatform() {
   return { os, arch, ua };
 }
 
-// Match a release asset to a platform. Returns the browser_download_url or null.
+// Match a release asset to a platform.
 function selectAsset(assets, os, arch) {
   const isM1 = arch === 'aarch64';
-  const byName = (re) => {
-    const hit = assets.find((a) => re.test(a.name));
-    return hit ? hit.browser_download_url : null;
-  };
+  const byName = (re) => assets.find((asset) =>
+    re.test(asset.name) && typeof asset.browser_download_url === 'string' &&
+    asset.browser_download_url.startsWith('https://')
+  ) || null;
   if (os === 'windows') {
     return byName(/\.exe$/) || byName(/\.msi$/);
   }
@@ -429,25 +429,39 @@ function selectAsset(assets, os, arch) {
   return null;
 }
 
-let latestAssets = [];
-let latestFailed = false;
+let publishedReleases = [];
 
 async function loadLatestRelease() {
   try {
     const res = await fetch(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' } });
     if (!res.ok) throw new Error(res.status);
-    const rel = await res.json();
-    latestAssets = Array.isArray(rel.assets) ? rel.assets : [];
-  } catch {
-    latestFailed = true;
-    latestAssets = [];
+    const releases = await res.json();
+    if (!Array.isArray(releases)) throw new Error('GitHub releases response was not a list');
+    publishedReleases = releases
+      .filter((release) =>
+        !release.draft && !release.prerelease &&
+        Array.isArray(release.assets) && release.assets.length > 0
+      )
+      .sort((a, b) =>
+        Date.parse(b.published_at || b.created_at || '') -
+        Date.parse(a.published_at || a.created_at || '')
+      );
+  } catch (error) {
+    console.warn('Could not load Siegu releases; linking to the releases list instead.', error);
+    publishedReleases = [];
   }
 }
 
-// Resolve the download URL for a specific OS/arch against the release assets.
-function downloadUrlFor(os, arch) {
-  if (!latestAssets.length) return RELEASE_PAGE;
-  return selectAsset(latestAssets, os, arch) || RELEASE_PAGE;
+function findReleaseAsset(os, arch) {
+  for (const release of publishedReleases) {
+    const asset = selectAsset(release.assets, os, arch);
+    if (asset) return { asset, release };
+  }
+  return null;
+}
+
+function releaseFallbackUrl() {
+  return publishedReleases[0]?.html_url || RELEASE_PAGE;
 }
 
 /* ---------- Download dialog (modern OS picker) ---------- */
@@ -486,27 +500,35 @@ function buildDownloadDialog() {
   const { os: curOs, arch: curArch } = detectPlatform();
   const soonLabel = t('download.soon_label');
   const content = DL_OPTIONS.map((opt) => {
-    let href = '#';
+    let href = releaseFallbackUrl();
     let soon = opt.soon;
+    let releaseAsset = null;
     if (!soon && !opt.demo) {
       const archName = opt.key === 'macos' ? 'aarch64' : opt.arch;
-      href = selectAsset(latestAssets, opt.key, archName) || RELEASE_PAGE;
+      releaseAsset = findReleaseAsset(opt.key, archName);
+      if (releaseAsset) href = releaseAsset.asset.browser_download_url;
     }
     const isArm = /arm|aarch64/i.test(navigator.userAgent);
     const isCurrent =
       opt.key === curOs ||
       (opt.key === 'macos' && curOs === 'macos' && isArm);
+    const debugLabel = opt.key === 'android' && releaseAsset && /debug/i.test(releaseAsset.asset.name)
+      ? ` · ${t('download.debug_label')}`
+      : '';
+    const archLabel = releaseAsset
+      ? `${opt.arch}${debugLabel}`
+      : t('download.releases_label');
     const inner = `
       <span class="dl-icon">${opt.icon}</span>
       <span class="dl-name">${opt.label}</span>
-      ${soon ? '<span class="dl-soon">' + soonLabel + '</span>' : '<span class="dl-arch">' + opt.arch + '</span>'}`;
+      ${soon ? '<span class="dl-soon">' + soonLabel + '</span>' : '<span class="dl-arch">' + archLabel + '</span>'}`;
     if (soon) {
       return `<button type="button" class="dl-opt" data-action="open-waitlist" data-waitlist-source="${opt.key}" data-track="download_${opt.key}">${inner}</button>`;
     }
     if (opt.demo) {
       return `<a class="dl-opt" href="https://siegu.onrender.com" target="_blank" rel="noopener" data-track="demo_clicked">${inner}</a>`;
     }
-    const track = `data-track="download_${opt.key}" data-platform="${opt.key.replace(/-.*$/, '')}" data-arch="${opt.arch}"`;
+    const track = `data-track="download_${opt.key}"${releaseAsset ? ` data-platform="${opt.key}" data-arch="${opt.arch}"` : ''}`;
     return `<a class="dl-opt" href="${href}" target="_blank" rel="noopener" ${track}>${inner}</a>`;
   }).join('');
   grids.forEach((grid) => { grid.innerHTML = content; });

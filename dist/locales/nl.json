@@ -275,6 +275,9 @@
     "pay_note": "Eenmalige betaling, veilige checkout via Stripe. Je bevestigt het bedrag op de checkoutpagina van Stripe.",
     "free_cta": "Gratis downloaden",
     "soon_label": "Op wachtlijst",
+    "debug_label": "Debugversie",
+    "releases_label": "Bekijk releases",
+    "release_fallback_note": "Verschijnt er geen directe download? Bekijk alle releases en kies een gepubliceerde versie met downloadbestanden.",
     "apple_note": "macOS en iOS zijn nog niet te downloaden. Meld je aan voor de wachtlijst en we mailen je zodra ze uit zijn."
   },
   "pro": {

@@ -14,5 +14,8 @@
     "check:translations": "node scripts/check-translations.js",
     "test:e2e": "npx playwright test"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
 }

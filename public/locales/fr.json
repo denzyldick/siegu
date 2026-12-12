@@ -275,6 +275,9 @@
     "pay_note": "Paiement unique, checkout sécurisé par Stripe. Vous confirmez le montant sur la page de paiement Stripe.",
     "free_cta": "Télécharger gratuitement",
     "soon_label": "Rejoindre la liste d'attente",
+    "debug_label": "Version de débogage",
+    "releases_label": "Voir les versions",
+    "release_fallback_note": "Aucun téléchargement direct ? Parcourez les versions et choisissez une version publiée avec des fichiers à télécharger.",
     "apple_note": "macOS et iOS ne sont pas encore disponibles au téléchargement. Rejoignez la liste d'attente et nous vous écrirons dès leur sortie."
   },
   "pro": {
