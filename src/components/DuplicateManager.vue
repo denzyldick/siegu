@@ -1,3 +1,154 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { formatBytes } from '@/utils/format';
+import { useDuplicatesStore } from '@/stores/duplicates';
+import DuplicateThumb from '@/components/duplicates/DuplicateThumb.vue';
+import type { DuplicateGroupView } from '@/types/duplicates';
+
+const store = useDuplicatesStore();
+
+const keepSelections = ref<Record<string, string>>({});
+const dismissedGroupKeys = ref<Set<string>>(new Set());
+const removingGroup = ref<number | null>(null);
+const confirmDialog = ref<{
+  group: DuplicateGroupView;
+  gi: number;
+  mode: 'trash' | 'remove_all';
+} | null>(null);
+
+// Large libraries can produce thousands of duplicate groups. Render them a
+// page at a time so the Space saver page scrolls smoothly instead of mounting
+// every group (and every thumbnail watcher) up front.
+const PAGE_SIZE = 20;
+const visibleCount = ref(PAGE_SIZE);
+const visibleGroups = computed(() =>
+  store.groups
+    .slice(0, visibleCount.value)
+    .filter((g) => !dismissedGroupKeys.value.has(groupKey(g))),
+);
+const hasMoreGroups = computed(() => visibleCount.value < store.groups.length);
+const remainingGroups = computed(() => Math.max(0, store.groups.length - visibleCount.value));
+
+const loadMoreAnchor = ref<HTMLElement | null>(null);
+let loadMoreObserver: IntersectionObserver | null = null;
+
+function loadMoreGroups(): void {
+  visibleCount.value = Math.min(store.groups.length, visibleCount.value + PAGE_SIZE);
+}
+
+// Infinite scroll: whenever the "load more" anchor scrolls into view, append
+// the next page. The button stays as a keyboard-accessible fallback.
+onMounted(() => {
+  if (typeof IntersectionObserver === 'undefined') return;
+  loadMoreObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting)) loadMoreGroups();
+    },
+    { rootMargin: '600px 0px' },
+  );
+  watch(loadMoreAnchor, (el) => {
+    if (!loadMoreObserver) return;
+    loadMoreObserver.disconnect();
+    if (el) loadMoreObserver.observe(el);
+  });
+});
+
+onUnmounted(() => loadMoreObserver?.disconnect());
+
+const hasOverview = computed(() => store.libraryBytes > 0 || store.photoCount > 0);
+const hasStats = computed(() => store.stats !== null);
+const reclaimable = computed(() => store.stats?.reclaimable_bytes ?? 0);
+const reclaimShare = computed(() =>
+  store.libraryBytes > 0 ? Math.min(100, (reclaimable.value / store.libraryBytes) * 100) : 0,
+);
+const reclaimShareText = computed(() =>
+  reclaimShare.value >= 10
+    ? `${Math.round(reclaimShare.value)}%`
+    : `${reclaimable.value.toFixed(1)}%`,
+);
+const scanPercent = computed(() => {
+  const p = store.progress;
+  if (!p || p.total <= 0) return '';
+  return `${Math.min(100, Math.round((p.done / p.total) * 100))}%`;
+});
+
+function groupKey(group: DuplicateGroupView): string {
+  return group.members
+    .map((m) => m.id)
+    .sort()
+    .join('|');
+}
+
+function effectiveKeep(group: DuplicateGroupView): string {
+  return keepSelections.value[groupKey(group)] ?? group.best_id ?? group.members[0]?.id;
+}
+
+function isKeep(group: DuplicateGroupView, id: string): boolean {
+  return id === effectiveKeep(group);
+}
+
+function selectKeep(group: DuplicateGroupView, id: string): void {
+  keepSelections.value[groupKey(group)] = id;
+}
+
+async function trashGroup(group: DuplicateGroupView, gi: number): Promise<void> {
+  if (removingGroup.value !== null) return;
+  confirmDialog.value = { group, gi, mode: 'trash' };
+}
+
+async function trashAllGroup(group: DuplicateGroupView, gi: number): Promise<void> {
+  if (removingGroup.value !== null) return;
+  confirmDialog.value = { group, gi, mode: 'remove_all' };
+}
+
+async function confirmAction(): Promise<void> {
+  if (!confirmDialog.value) return;
+  const { group, gi, mode } = confirmDialog.value;
+  confirmDialog.value = null;
+  removingGroup.value = gi;
+  try {
+    if (mode === 'trash') {
+      const keep = effectiveKeep(group);
+      await store.trashGroup(gi, keep);
+    } else {
+      await store.trashMembers(group.members.map((m) => m.id));
+    }
+  } finally {
+    removingGroup.value = null;
+  }
+}
+
+function cancelAction(): void {
+  confirmDialog.value = null;
+}
+
+// Reset transient per-scan state whenever a fresh scan starts or completes.
+watch(
+  () => store.scanning,
+  (v) => {
+    if (v) {
+      keepSelections.value = {};
+      removingGroup.value = null;
+      confirmDialog.value = null;
+    }
+  },
+);
+watch(
+  () => store.stats,
+  () => {
+    keepSelections.value = {};
+    removingGroup.value = null;
+    confirmDialog.value = null;
+    visibleCount.value = PAGE_SIZE;
+  },
+);
+
+onMounted(() => {
+  keepSelections.value = {};
+  void store.ensureLoaded();
+});
+</script>
+
 <template>
   <v-container class="pa-6">
     <!-- Header -->
@@ -121,7 +272,7 @@
         v-for="(group, gi) in visibleGroups"
         :key="groupKey(group)"
         variant="flat"
-        class="border pa-4"
+        class="border pa-4 mb-4 duplicate-group-card"
         data-testid="duplicate-group"
       >
         <div class="d-flex align-center justify-space-between mb-3 flex-wrap ga-2">
@@ -130,7 +281,7 @@
               {{ $t('duplicates.kind_' + group.kind) }}
             </v-chip>
           </div>
-          <div class="d-flex align-center ga-2">
+          <div class="d-flex align-center ga-2 flex-wrap">
             <span class="text-caption text-medium-emphasis">
               {{ formatBytes(group.reclaimable_bytes) }}
             </span>
@@ -146,6 +297,16 @@
             </v-btn>
             <v-btn
               size="small"
+              variant="outlined"
+              color="error"
+              prepend-icon="mdi-delete-forever"
+              :loading="removingGroup === gi"
+              @click="trashAllGroup(group, gi)"
+            >
+              {{ $t('duplicates.remove_all', { count: group.members.length }) }}
+            </v-btn>
+            <v-btn
+              size="small"
               variant="tonal"
               color="error"
               prepend-icon="mdi-delete-outline"
@@ -153,16 +314,6 @@
               @click="trashGroup(group, gi)"
             >
               {{ $t('duplicates.trash_duplicates', { count: group.members.length - 1 }) }}
-            </v-btn>
-            <v-btn
-              size="small"
-              variant="tonal"
-              color="error"
-              prepend-icon="mdi-delete-forever"
-              :loading="removingGroup === gi"
-              @click="trashAllGroup(group, gi)"
-            >
-              {{ $t('duplicates.remove_all', { count: group.members.length }) }}
             </v-btn>
           </div>
         </div>
@@ -186,13 +337,21 @@
             <div class="duplicate-member-badge" v-if="isKeep(group, member.id)">
               <v-icon size="14">mdi-check</v-icon>
             </div>
+            <div class="duplicate-member-overlay" v-if="!isKeep(group, member.id)">
+              <v-icon size="16" color="#fff">mdi-delete</v-icon>
+            </div>
             <div class="duplicate-member-label">
               <span v-if="isKeep(group, member.id)" class="font-weight-bold text-primary">{{
                 $t('duplicates.keep')
               }}</span>
-              <span v-else-if="member.aesthetics != null" class="text-caption">{{
-                member.aesthetics.toFixed(1)
-              }}</span>
+              <span
+                v-else-if="member.aesthetics != null"
+                class="text-caption"
+                >{{ member.aesthetics.toFixed(1) }}</span
+              >
+            </div>
+            <div class="duplicate-member-name" v-if="member.location">
+              {{ member.location.split('/').pop() || member.location }}
             </div>
           </div>
         </div>
@@ -216,141 +375,40 @@
       </div>
     </div>
   </v-container>
+
+  <!-- Confirmation Dialog -->
+  <v-dialog
+    :value="confirmDialog !== null"
+    @update:model-value="(v) => { if (!v) confirmDialog.value = null }"
+    max-width="420"
+  >
+    <v-card rounded="xl" class="pa-4">
+      <v-card-title class="text-h6 font-weight-bold text-high-emphasis">
+        {{
+          confirmDialog?.mode === 'remove_all'
+            ? $t('duplicates.remove_all_confirm', { count: confirmDialog!.group.members.length })
+            : $t('duplicates.remove_dups_confirm', { count: confirmDialog!.group.members.length - 1 })
+        }}
+      </v-card-title>
+      <v-card-text class="text-body-2 text-medium-emphasis">
+        This action cannot be undone. Photos will be moved to trash.
+      </v-card-text>
+      <v-card-actions class="justify-end ga-2">
+        <v-btn variant="text" @click="cancelAction">
+          {{ $t('duplicates.cancel') }}
+        </v-btn>
+        <v-btn
+          color="error"
+          variant="flat"
+          :loading="removingGroup !== null"
+          @click="confirmAction"
+        >
+          {{ $t('duplicates.confirm_delete') }}
+        </v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 </template>
-
-<script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { formatBytes } from '@/utils/format';
-import { useDuplicatesStore } from '@/stores/duplicates';
-import DuplicateThumb from '@/components/duplicates/DuplicateThumb.vue';
-import type { DuplicateGroupView } from '@/types/duplicates';
-
-const store = useDuplicatesStore();
-
-const keepSelections = ref<Record<string, string>>({});
-const dismissedGroupKeys = ref<Set<string>>(new Set());
-const removingGroup = ref<number | null>(null);
-
-// Large libraries can produce thousands of duplicate groups. Render them a
-// page at a time so the Space saver page scrolls smoothly instead of mounting
-// every group (and every thumbnail watcher) up front.
-const PAGE_SIZE = 20;
-const visibleCount = ref(PAGE_SIZE);
-const visibleGroups = computed(() =>
-  store.groups
-    .slice(0, visibleCount.value)
-    .filter((g) => !dismissedGroupKeys.value.has(groupKey(g))),
-);
-const hasMoreGroups = computed(() => visibleCount.value < store.groups.length);
-const remainingGroups = computed(() => Math.max(0, store.groups.length - visibleCount.value));
-
-const loadMoreAnchor = ref<HTMLElement | null>(null);
-let loadMoreObserver: IntersectionObserver | null = null;
-
-function loadMoreGroups(): void {
-  visibleCount.value = Math.min(store.groups.length, visibleCount.value + PAGE_SIZE);
-}
-
-// Infinite scroll: whenever the "load more" anchor scrolls into view, append
-// the next page. The button stays as a keyboard-accessible fallback.
-onMounted(() => {
-  if (typeof IntersectionObserver === 'undefined') return;
-  loadMoreObserver = new IntersectionObserver(
-    (entries) => {
-      if (entries.some((e) => e.isIntersecting)) loadMoreGroups();
-    },
-    { rootMargin: '600px 0px' },
-  );
-  watch(loadMoreAnchor, (el) => {
-    if (!loadMoreObserver) return;
-    loadMoreObserver.disconnect();
-    if (el) loadMoreObserver.observe(el);
-  });
-});
-
-onUnmounted(() => loadMoreObserver?.disconnect());
-
-const hasOverview = computed(() => store.libraryBytes > 0 || store.photoCount > 0);
-const hasStats = computed(() => store.stats !== null);
-const reclaimable = computed(() => store.stats?.reclaimable_bytes ?? 0);
-const reclaimShare = computed(() =>
-  store.libraryBytes > 0 ? Math.min(100, (reclaimable.value / store.libraryBytes) * 100) : 0,
-);
-const reclaimShareText = computed(() =>
-  reclaimShare.value >= 10
-    ? `${Math.round(reclaimShare.value)}%`
-    : `${reclaimShare.value.toFixed(1)}%`,
-);
-const scanPercent = computed(() => {
-  const p = store.progress;
-  if (!p || p.total <= 0) return '';
-  return `${Math.min(100, Math.round((p.done / p.total) * 100))}%`;
-});
-
-function groupKey(group: DuplicateGroupView): string {
-  return group.members
-    .map((m) => m.id)
-    .sort()
-    .join('|');
-}
-
-function effectiveKeep(group: DuplicateGroupView): string {
-  return keepSelections.value[groupKey(group)] ?? group.best_id ?? group.members[0]?.id;
-}
-
-function isKeep(group: DuplicateGroupView, id: string): boolean {
-  return id === effectiveKeep(group);
-}
-
-function selectKeep(group: DuplicateGroupView, id: string): void {
-  keepSelections.value[groupKey(group)] = id;
-}
-
-async function trashGroup(group: DuplicateGroupView, gi: number): Promise<void> {
-  if (removingGroup.value !== null) return;
-  const keep = effectiveKeep(group);
-  removingGroup.value = gi;
-  try {
-    await store.trashGroup(gi, keep);
-  } finally {
-    removingGroup.value = null;
-  }
-}
-
-async function trashAllGroup(group: DuplicateGroupView, gi: number): Promise<void> {
-  if (removingGroup.value !== null) return;
-  removingGroup.value = gi;
-  try {
-    await store.trashMembers(group.members.map((m) => m.id));
-  } finally {
-    removingGroup.value = null;
-  }
-}
-
-// Reset transient per-scan state whenever a fresh scan starts or completes.
-watch(
-  () => store.scanning,
-  (v) => {
-    if (v) {
-      keepSelections.value = {};
-      removingGroup.value = null;
-    }
-  },
-);
-watch(
-  () => store.stats,
-  () => {
-    keepSelections.value = {};
-    removingGroup.value = null;
-    visibleCount.value = PAGE_SIZE;
-  },
-);
-
-onMounted(() => {
-  keepSelections.value = {};
-  void store.ensureLoaded();
-});
-</script>
 
 <style scoped>
 .storage-overview {
@@ -383,37 +441,57 @@ onMounted(() => {
   border: 2px solid rgba(var(--v-theme-on-surface), 0.12);
   transition:
     border-color 0.2s ease,
-    transform 0.2s ease;
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .duplicate-member:hover {
   transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
 .duplicate-member--keep {
-  border-color: rgb(var(--v-theme-primary));
+  border-color: rgb(var(--v-theme-success));
+  box-shadow: 0 0 0 2px rgb(var(--v-theme-success));
 }
 
 .duplicate-member--trash {
-  opacity: 0.6;
+  opacity: 0.5;
+  filter: grayscale(0.4);
 }
 
 .duplicate-member--trash:hover {
   opacity: 1;
+  filter: none;
 }
 
 .duplicate-member-badge {
   position: absolute;
   top: 6px;
   left: 6px;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #fff;
-  background: rgb(var(--v-theme-primary));
+  background: rgb(var(--v-theme-success));
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+.duplicate-member-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(200, 30, 30, 0.35);
+}
+
+.duplicate-member-overlay .mdi-delete {
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
 .duplicate-member-label {
@@ -425,8 +503,36 @@ onMounted(() => {
   justify-content: center;
   padding: 2px 6px;
   border-radius: 9999px;
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(0, 0, 0, 0.6);
   color: #fff;
   font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.duplicate-member-name {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 28px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.duplicate-group-card {
+  background: rgb(var(--v-theme-surface));
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+}
+
+.duplicate-group-card:hover {
+  border-color: rgba(var(--v-theme-primary), 0.3);
 }
 </style>
