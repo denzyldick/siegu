@@ -964,7 +964,11 @@
     "loading_models": "KI-Modelle werden vorbereitet ...",
     "scan_button": "Scannen",
     "view_progress": "Fortschritt anzeigen",
-    "pro_backup_note": "Deine Fotos sind gerade nur auf diesem Gerät. Mit Pro liegt immer eine aktuelle Kopie auf deinen anderen Geräten."
+    "pro_backup_note": "Deine Fotos sind gerade nur auf diesem Gerät. Mit Pro liegt immer eine aktuelle Kopie auf deinen anderen Geräten.",
+    "summary_title": "Indizierungsübersicht",
+    "photos_indexed": "Fotos indiziert",
+    "faces_detected": "Gesichter erkannt",
+    "faces_remaining": "Gesichter übrig"
   },
   "settings_tour": {
     "intro_title": "Übersicht über die Einstellungen",
@@ -1025,6 +1029,7 @@
     "skip_group": "Gruppe überspringen",
     "view_photo": "Foto ansehen",
     "keep_one": "Eins behalten",
+    "use_suggestion": "Vorschlag verwenden",
     "remove_all_confirm": "Alle {count} entfernen?",
     "remove_dups_confirm": "{count} Duplikat(e) entfernen?",
     "confirm_delete": "Entfernen",

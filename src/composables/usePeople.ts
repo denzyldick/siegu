@@ -74,7 +74,15 @@ export function usePeople() {
   async function saveName(faceId: number | string, name: string): Promise<boolean> {
     try {
       await assignNameToFace(faceId, name);
-      await fetchData();
+      // Update in place instead of full refetch: move the named group from
+      // unnamedFaces to people so the grid doesn't remount/reload thumbnails.
+      const faceIdStr = String(faceId);
+      const idx = unnamedFaces.value.findIndex((f) => String(f.id) === faceIdStr);
+      if (idx !== -1) {
+        const group = unnamedFaces.value[idx];
+        unnamedFaces.value.splice(idx, 1);
+        people.value.push({ ...group, name } as Person);
+      }
       return true;
     } catch (e) {
       console.error('Failed to assign name:', e);
@@ -85,7 +93,8 @@ export function usePeople() {
   async function renamePersonById(id: number, newName: string): Promise<void> {
     try {
       await renamePerson(id, newName);
-      await fetchData();
+      const person = people.value.find((p) => p.id === id);
+      if (person) person.name = newName;
     } catch (e) {
       console.error('Failed to rename person:', e);
     }

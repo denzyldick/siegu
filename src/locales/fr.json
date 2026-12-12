@@ -964,7 +964,11 @@
     "loading_models": "Préparation des modèles IA ...",
     "scan_button": "Scanner",
     "view_progress": "Voir la progression",
-    "pro_backup_note": "Tes photos ne sont pour l'instant que sur cet appareil. Avec Pro, une copie à jour reste sur tes autres appareils."
+    "pro_backup_note": "Tes photos ne sont pour l'instant que sur cet appareil. Avec Pro, une copie à jour reste sur tes autres appareils.",
+    "summary_title": "Résumé de l'indexation",
+    "photos_indexed": "photos indexées",
+    "faces_detected": "visages détectés",
+    "faces_remaining": "visages restants"
   },
   "settings_tour": {
     "intro_title": "Aperçu des paramètres",
@@ -1025,6 +1029,7 @@
     "skip_group": "Ignorer le groupe",
     "view_photo": "Voir la photo",
     "keep_one": "Garder un",
+    "use_suggestion": "Utiliser la suggestion",
     "remove_all_confirm": "Supprimer les {count} ?",
     "remove_dups_confirm": "Supprimer {count} doublon(s) ?",
     "confirm_delete": "Supprimer",

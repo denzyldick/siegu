@@ -964,7 +964,11 @@
     "loading_models": "Preparando modelos de IA ...",
     "scan_button": "Escanear",
     "view_progress": "Ver progresso",
-    "pro_backup_note": "As tuas fotos, por agora, só estão neste dispositivo. Com o Pro, há sempre uma cópia atualizada nos teus outros dispositivos."
+    "pro_backup_note": "As tuas fotos, por agora, só estão neste dispositivo. Com o Pro, há sempre uma cópia atualizada nos teus outros dispositivos.",
+    "summary_title": "Resumo da indexação",
+    "photos_indexed": "fotos indexadas",
+    "faces_detected": "rostros detetados",
+    "faces_remaining": "rostros restantes"
   },
   "settings_tour": {
     "intro_title": "Visão geral das configurações",
@@ -1025,6 +1029,7 @@
     "skip_group": "Pular grupo",
     "view_photo": "Ver foto",
     "keep_one": "Manter um",
+    "use_suggestion": "Usar sugestão",
     "remove_all_confirm": "Remover todos {count}?",
     "remove_dups_confirm": "Remover {count} duplicado(s)?",
     "confirm_delete": "Remover",

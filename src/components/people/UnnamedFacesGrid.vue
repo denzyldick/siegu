@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import type { Person } from '@/types/person';
 import { getFaceImageSrc } from '@/composables/useMediaUtils';
-
-const PREVIEW_COUNT = 12;
 
 const props = defineProps<{
   faces: Person[];
@@ -19,26 +17,15 @@ const emit = defineEmits<{
   loadMore: [];
 }>();
 
-const expanded = ref(false);
 const totalCount = computed(() => props.total ?? props.faces.length);
-const visibleFaces = computed(() =>
-  expanded.value ? props.faces : props.faces.slice(0, PREVIEW_COUNT),
-);
 const hasMore = computed(() => props.faces.length < totalCount.value);
-
-/** Expanding renders what is already loaded and pulls the next page. Each page
- *  is a bounded batch, so "show all" never mounts thousands of crops at once. */
-function expand(): void {
-  expanded.value = true;
-  if (hasMore.value) emit('loadMore');
-}
 </script>
 
 <template>
   <section v-if="faces.length > 0" class="animate-fade-up" :style="{ animationDelay: '0.1s' }">
     <div class="face-grid">
       <div
-        v-for="group in visibleFaces"
+        v-for="group in faces"
         :key="group.id"
         class="unnamed-card-reimagined face-tile"
         role="button"
@@ -73,46 +60,18 @@ function expand(): void {
       </div>
     </div>
 
-    <div
-      v-if="totalCount > PREVIEW_COUNT || expanded"
-      class="d-flex flex-wrap justify-center align-center ga-2 mt-5"
-    >
-      <template v-if="!expanded">
-        <v-btn
-          variant="text"
-          size="small"
-          color="primary"
-          class="text-none font-weight-bold"
-          prepend-icon="mdi-chevron-down"
-          @click="expand"
-        >
-          {{ $t('people.show_all_faces', { count: totalCount }) }}
-        </v-btn>
-      </template>
-      <template v-else>
-        <v-btn
-          v-if="hasMore"
-          variant="tonal"
-          size="small"
-          color="primary"
-          class="text-none font-weight-bold"
-          prepend-icon="mdi-chevron-down"
-          :loading="loading"
-          @click="emit('loadMore')"
-        >
-          {{ $t('people.load_more_faces') }}
-        </v-btn>
-        <v-btn
-          variant="text"
-          size="small"
-          color="primary"
-          class="text-none font-weight-bold"
-          prepend-icon="mdi-chevron-up"
-          @click="expanded = false"
-        >
-          {{ $t('people.show_less_faces') }}
-        </v-btn>
-      </template>
+    <div v-if="hasMore" class="d-flex justify-center mt-5">
+      <v-btn
+        variant="tonal"
+        size="small"
+        color="primary"
+        class="text-none font-weight-bold"
+        prepend-icon="mdi-chevron-down"
+        :loading="loading"
+        @click="emit('loadMore')"
+      >
+        {{ $t('people.load_more_faces') }}
+      </v-btn>
     </div>
   </section>
 </template>

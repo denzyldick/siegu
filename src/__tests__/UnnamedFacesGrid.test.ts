@@ -31,25 +31,23 @@ const global = {
 };
 
 describe('UnnamedFacesGrid', () => {
-  it('renders a bounded preview and loads more in pages instead of everything at once', async () => {
+  it('renders all loaded faces and offers load more when pages remain', async () => {
     const faces = Array.from({ length: 12 }, (_, i) => makeFace(i + 1));
     const wrapper = mount(UnnamedFacesGrid, {
       props: { faces, total: 30 },
       global,
     });
 
-    // Preview caps the initial render even though 30 groups exist.
+    // All loaded faces are shown (no preview cap).
     expect(wrapper.findAll('.unnamed-card-reimagined')).toHaveLength(12);
-    expect(wrapper.text()).toContain('people.show_all_faces:30');
+    expect(wrapper.text()).not.toContain('people.show_all_faces');
+    expect(wrapper.text()).not.toContain('people.show_less_faces');
 
-    // "Show all" expands what is already loaded and asks for the next page.
-    const showAll = wrapper.findAll('button').find((b) => b.text().includes('show_all_faces'));
-    expect(showAll).toBeTruthy();
-    await showAll!.trigger('click');
-
+    // "Load more" button is present when more pages exist.
+    const loadMore = wrapper.findAll('button').find((b) => b.text().includes('load_more_faces'));
+    expect(loadMore).toBeTruthy();
+    await loadMore!.trigger('click');
     expect(wrapper.emitted('loadMore')).toHaveLength(1);
-    expect(wrapper.findAll('.unnamed-card-reimagined')).toHaveLength(12);
-    expect(wrapper.text()).toContain('people.load_more_faces');
 
     // New pages append without remounting the grid from scratch.
     await wrapper.setProps({
@@ -57,9 +55,12 @@ describe('UnnamedFacesGrid', () => {
     });
     expect(wrapper.findAll('.unnamed-card-reimagined')).toHaveLength(20);
 
-    const showLess = wrapper.findAll('button').find((b) => b.text().includes('show_less_faces'));
-    expect(showLess).toBeTruthy();
-    await showLess!.trigger('click');
-    expect(wrapper.findAll('.unnamed-card-reimagined')).toHaveLength(12);
+    // When all faces are loaded, no "Load more" button is shown.
+    await wrapper.setProps({
+      faces: [...faces, ...Array.from({ length: 18 }, (_, i) => makeFace(i + 13))],
+      total: 30,
+    });
+    expect(wrapper.findAll('.unnamed-card-reimagined')).toHaveLength(30);
+    expect(wrapper.findAll('button').find((b) => b.text().includes('load_more_faces'))).toBeFalsy();
   });
 });

@@ -23,8 +23,6 @@ const similarityPercent = computed(() =>
   props.suggestion ? Math.round(props.suggestion.similarity * 100) : 0,
 );
 
-// Use the suggestion's own face image when activeFace isn't set (e.g. opening
-// from "Suggest names" instead of clicking a face card).
 const faceImageSrc = computed(() => {
   if (props.activeFace) {
     return getFaceImageSrc(props.activeFace.representative_crop, props.activeFace.encoded);
@@ -42,25 +40,23 @@ watch(
   () => props.modelValue,
   (open) => {
     if (open) {
-      newName.value = '';
+      newName.value = suggestedName.value;
     }
   },
 );
 
 function handleSave(): void {
-  const name = newName.value || suggestedName.value;
+  const name = newName.value.trim();
   if (!name) return;
-  // `assign_name_to_face` is keyed by a real face id, so never pass the
-  // unnamed person group id here — it would match no face and silently no-op.
   const faceId =
     props.activeFace?.representative_face_id ?? props.suggestion?.representative_face_id;
   if (faceId === null || faceId === undefined) return;
   emit('save', faceId, name);
 }
 
-function handleSkip(): void {
-  if (props.suggestion) {
-    emit('skip', props.suggestion.unnamed_person_id);
+function useSuggestion(): void {
+  if (suggestedName.value) {
+    newName.value = suggestedName.value;
   }
 }
 </script>
@@ -75,7 +71,7 @@ function handleSkip(): void {
     <v-card class="rounded-xl pa-2 elevation-24 border" color="surface">
       <div class="pa-6">
         <div class="d-flex align-center justify-space-between mb-8">
-          <h3 class="text-h5 font-weight-black text-high-emphasis">
+          <h3 class="text-h5 font-weight-bold text-high-emphasis">
             {{ $t('people.who_is_this') }}
           </h3>
           <v-btn
@@ -96,38 +92,27 @@ function handleSkip(): void {
           </v-avatar>
         </div>
 
-        <!-- Suggestion confirmation: Yes / No only -->
-        <div v-if="suggestion" class="mb-6">
-          <div class="text-h6 font-weight-bold text-high-emphasis mb-2 text-center">
+        <!-- Suggestion shown inline above the input -->
+        <div v-if="suggestion" class="mb-6 text-center">
+          <div class="text-h6 font-weight-bold text-high-emphasis mb-2">
             {{ $t('people.is_this_person', { name: suggestedName }) }}
           </div>
-          <div class="text-caption text-medium-emphasis text-center mb-6">
+          <div class="text-caption text-medium-emphasis mb-6">
             {{ $t('people.similarity', { pct: similarityPercent }) }}
           </div>
-
-          <div class="d-flex ga-3">
-            <v-btn
-              variant="flat"
-              size="large"
-              class="rounded-xl text-none font-weight-bold elevation-2 py-6 flex-grow-1"
-              color="primary"
-              @click="handleSave"
-            >
-              {{ $t('people.yes') }}
-            </v-btn>
-            <v-btn
-              variant="tonal"
-              size="large"
-              class="rounded-xl text-none font-weight-bold py-6 flex-grow-1"
-              @click="handleSkip"
-            >
-              {{ $t('people.no') }}
-            </v-btn>
-          </div>
+          <v-btn
+            variant="tonal"
+            size="large"
+            class="rounded-xl text-none font-weight-bold elevation-2 py-6 flex-grow-1"
+            color="primary"
+            @click="useSuggestion"
+          >
+            {{ $t('people.use_suggestion') }}
+          </v-btn>
         </div>
 
-        <!-- Manual name entry: existing names as dropdown + Confirm Identity -->
-        <div v-if="!suggestion" class="mb-6">
+        <!-- Name input: always shown -->
+        <div class="mb-6">
           <v-combobox
             v-model="newName"
             :items="people"
@@ -137,7 +122,7 @@ function handleSkip(): void {
             :placeholder="$t('people.name_placeholder')"
             variant="outlined"
             density="comfortable"
-            class="mb-8"
+            class="mb-4"
             persistent-placeholder
             autofocus
             hide-details

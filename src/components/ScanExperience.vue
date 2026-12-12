@@ -435,6 +435,38 @@ function handlePauseResume(): void {
           <p class="text-body-1 text-medium-emphasis mb-8">
             {{ t('scan.complete_desc') }}
           </p>
+          <!-- Indexing summary: what was gathered -->
+          <div class="scan-summary mb-8">
+            <div class="text-caption text-disabled mb-3 text-uppercase">
+              {{ t('scan.summary_title') }}
+            </div>
+            <div class="d-flex flex-wrap justify-center ga-8">
+              <div class="stat-item text-center">
+                <div class="text-h5 font-weight-black text-high-emphasis">
+                  {{ scanStore.filesProcessed.toLocaleString() }}
+                </div>
+                <div class="text-caption text-medium-emphasis">
+                  {{ t('scan.photos_indexed') }}
+                </div>
+              </div>
+              <div class="stat-item text-center">
+                <div class="text-h5 font-weight-black text-high-emphasis">
+                  {{ scanStore.jobCompleted.toLocaleString() }}
+                </div>
+                <div class="text-caption text-medium-emphasis">
+                  {{ t('scan.faces_detected') }}
+                </div>
+              </div>
+              <div class="stat-item text-center">
+                <div class="text-h5 font-weight-black text-high-emphasis">
+                  {{ scanStore.indexingCount.toLocaleString() }}
+                </div>
+                <div class="text-caption text-medium-emphasis">
+                  {{ t('scan.faces_remaining') }}
+                </div>
+              </div>
+            </div>
+          </div>
           <!-- The import just landed: this is the backup moment. The photos
                live on this device only until a second copy exists somewhere,
                so name that plainly and offer Pro as the live copy. -->

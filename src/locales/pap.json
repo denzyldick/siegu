@@ -964,7 +964,11 @@
     "loading_models": "Preparando modelnan di IA ...",
     "scan_button": "Scan",
     "view_progress": "Mira progreso",
-    "pro_backup_note": "Bo potretnan pa awor ta solamente riba e aparato aki. Ku Pro, semper tin un kopia aktual riba bo otro aparatonan."
+    "pro_backup_note": "Bo potretnan pa awor ta solamente riba e aparato aki. Ku Pro, semper tin un kopia aktual riba bo otro aparatonan.",
+    "summary_title": "Resumen di indexashon",
+    "photos_indexed": "fotonan indeksá",
+    "faces_detected": "rostronan detektá",
+    "faces_remaining": "rostronan resta"
   },
   "settings_tour": {
     "intro_title": "Bista di e konfigurashonnan",
@@ -1025,6 +1029,7 @@
     "skip_group": "Sali grupo",
     "view_photo": "Baha foto",
     "keep_one": "Manten tur",
+    "use_suggestion": "Usa sugerencia",
     "remove_all_confirm": "Tuma tur {count}?",
     "remove_dups_confirm": "Tuma {count} duplikado?",
     "confirm_delete": "Tuma",
