@@ -374,11 +374,24 @@ function nearestPoints(lat: number, lng: number, count: number): MapPoint[] {
     .map((x) => x.p);
 }
 
-async function openCarouselForIds(ids: number[]) {
+/** Open a carousel for the given photo IDs. `firstId`, when provided, is moved
+ *  to index 0 so the carousel opens on that photo. `get_photos_by_ids` uses
+ *  SQL `IN (...)` which does not preserve input order, so we reorder manually.
+ */
+async function openCarouselForIds(ids: number[], firstId?: number | string) {
   if (ids.length === 0) return;
   try {
     const photosJson = await invoke<string>('get_photos_by_ids', { ids });
-    viewerPhotos.value = JSON.parse(photosJson);
+    const photos = JSON.parse(photosJson) as MediaItem[];
+    // SQL IN doesn't preserve order: reorder so firstId is at index 0.
+    if (firstId !== undefined && photos.length > 0) {
+      const firstIdx = photos.findIndex((p) => p.id === firstId);
+      if (firstIdx > 0) {
+        const [first] = photos.splice(firstIdx, 1);
+        photos.unshift(first);
+      }
+    }
+    viewerPhotos.value = photos;
     if (viewerPhotos.value.length > 0) {
       currentPhotoIndex.value = 0;
       viewerOpen.value = true;
@@ -402,10 +415,13 @@ function onMapClick(e: L.LeafletMouseEvent): void {
   openCarouselForIds(ids);
 }
 
+/** Open a carousel for a specific point, putting the clicked photo first so
+ *  the carousel opens on it rather than an arbitrary neighbor. */
 async function openCarouselForPoint(point: MapPoint) {
   const nearest = nearestPoints(point.latitude, point.longitude, 50);
-  const ids = nearest.map((p) => p.id);
-  await openCarouselForIds(ids);
+  const others = nearest.filter((p) => p.id !== point.id);
+  const ids = [point.id, ...others.map((p) => p.id)];
+  await openCarouselForIds(ids, point.id);
 }
 
 async function loadMapData() {
@@ -441,8 +457,22 @@ async function loadMapData() {
     });
     // Clicking a cluster (or its thumbnail cover) must not fall through to
     // the map-level click handler, which would open the wrong carousel.
-    clusterGroup.on('click', () => {
+    // Instead, open the cluster's best photo first so the carousel starts on
+    // a photo from the clicked cluster.
+    clusterGroup.on('click', (e: L.LeafletMouseEvent) => {
       suppressMapClick = true;
+      const cluster = e.layer as L.MarkerCluster & { _p?: MapPoint };
+      if (cluster instanceof L.MarkerCluster) {
+        const points = (cluster.getAllChildMarkers() as Array<L.Marker & { _p?: MapPoint }>)
+          .map((m) => m._p)
+          .filter((p): p is MapPoint => p !== undefined);
+        if (points.length > 0) {
+          const best = bestPoint(points);
+          if (best) {
+            void openCarouselForPoint(best);
+          }
+        }
+      }
     });
 
     const bounds: [number, number][] = [];
