@@ -90,6 +90,9 @@ interface MapPoint {
   id: number;
   latitude: number;
   longitude: number;
+  /// The photo's file path on disk — used to resolve thumbnail URLs.
+  photo_path: string;
+  /// The resolved place name — used for map labels only, never for media URLs.
   location: string;
   created?: string;
   favorite?: boolean;
@@ -232,7 +235,7 @@ function ensureClusterThumb(point: MapPoint): void {
   if (thumbCache.has(point.id) || pendingThumbs.has(point.id)) return;
   pendingThumbs.add(point.id);
   void mediaSrc(
-    { id: point.id, location: point.location, encoded: null } as unknown as MediaItem,
+    { id: point.id, location: point.photo_path, encoded: null } as unknown as MediaItem,
     'thumb',
   )
     .then((url) => {
@@ -309,7 +312,7 @@ function refreshVisibleMarkers(): void {
       }
       m.setIcon(makeLoadingIcon());
       void mediaSrc(
-        { id: point.id, location: point.location, encoded: null } as unknown as MediaItem,
+        { id: point.id, location: point.photo_path, encoded: null } as unknown as MediaItem,
         'thumb',
       ).then((url) => {
         if (!m._thumbLoaded) return;
@@ -447,7 +450,7 @@ async function loadMapData() {
             offset: L.point(0, -10),
           });
           void mediaSrc(
-            { id: p.id, location: p.location, encoded: null } as unknown as MediaItem,
+            { id: p.id, location: p.photo_path, encoded: null } as unknown as MediaItem,
             'thumb',
           ).then((thumb) => {
             if (thumb && thumbnailDiv.isConnected) {

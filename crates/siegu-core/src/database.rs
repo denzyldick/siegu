@@ -3847,7 +3847,7 @@ impl Database {
         let mut points = Vec::new();
         // `photo.location` is the original file path, not a place name. Read
         // the resolved place instead so map labels and route names are human.
-        let sql = "SELECT p.id, p.latitude, p.longitude, \
+        let sql = "SELECT p.id, p.latitude, p.longitude, p.location, \
             COALESCE((SELECT pl.name FROM place pl WHERE pl.id = p.place_id LIMIT 1), ''), \
             p.created, p.favorite, p.aesthetics_score FROM photo p \
             WHERE (p.latitude != 0.0 OR p.longitude != 0.0) AND p.deleted_at IS NULL";
@@ -3857,10 +3857,11 @@ impl Database {
                     id: row.get(0)?,
                     latitude: row.get(1).unwrap_or(0.0),
                     longitude: row.get(2).unwrap_or(0.0),
-                    location: row.get(3).unwrap_or_default(),
-                    created: row.get(4).ok(),
-                    favorite: row.get(5).unwrap_or(false),
-                    aesthetics_score: row.get(6).ok(),
+                    photo_path: row.get(3).unwrap_or_default(),
+                    location: row.get(4).unwrap_or_default(),
+                    created: row.get(5).ok(),
+                    favorite: row.get(6).unwrap_or(false),
+                    aesthetics_score: row.get(7).ok(),
                 })
             }) {
                 for p in iter.flatten() {
@@ -6051,6 +6052,10 @@ pub struct MapPoint {
     pub id: String,
     pub latitude: f64,
     pub longitude: f64,
+    /// The photo's file path on disk — used to resolve thumbnail URLs.
+    pub photo_path: String,
+    /// The resolved place name (e.g. "New York") — used for map labels only,
+    /// never for media URL resolution.
     pub location: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created: Option<String>,

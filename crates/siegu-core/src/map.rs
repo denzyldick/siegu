@@ -349,6 +349,7 @@ mod tests {
             id: id.to_string(),
             latitude,
             longitude,
+            photo_path: format!("/{id}.jpg"),
             location: location.to_string(),
             created: None,
             favorite: false,
