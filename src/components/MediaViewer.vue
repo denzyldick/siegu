@@ -27,17 +27,19 @@
             ></v-btn>
           </template>
           <template v-else>
-            <v-menu location="bottom start" close-on-content-click>
-              <template v-slot:activator="{ props: menuProps }">
-                <v-btn
-                  v-bind="menuProps"
-                  icon="mdi-dots-vertical"
-                  variant="text"
-                  color="rgba(var(--v-theme-on-surface), 0.6)"
-                  class="viewer-nav-btn top-left-more"
-                  :aria-label="$t('media_viewer.more_options')"
-                ></v-btn>
-              </template>
+            <v-btn
+              icon="mdi-dots-vertical"
+              variant="text"
+              color="rgba(var(--v-theme-on-surface), 0.6)"
+              class="viewer-nav-btn top-right"
+              :aria-label="$t('media_viewer.more_options')"
+              @click="moreMenuOpen = true"
+            ></v-btn>
+            <v-menu
+              v-model="moreMenuOpen"
+              location="bottom start"
+              close-on-content-click
+            >
               <v-list density="compact">
                 <v-list-item
                   v-for="item in moreItems"
@@ -47,17 +49,14 @@
                 >
                   <v-list-item-title>{{ $t('media_viewer.' + item.key) }}</v-list-item-title>
                 </v-list-item>
+                <v-list-item
+                  @click="showInfo = !showInfo"
+                  prepend-icon="mdi-information-outline"
+                >
+                  <v-list-item-title>{{ $t('media_viewer.show_details') }}</v-list-item-title>
+                </v-list-item>
               </v-list>
             </v-menu>
-            <v-btn
-              v-if="!isVideo && !showInfo"
-              icon="mdi-information-outline"
-              variant="text"
-              color="rgba(var(--v-theme-on-surface), 0.6)"
-              class="viewer-nav-btn top-right"
-              :aria-label="$t('media_viewer.show_details')"
-              @click="showInfo = !showInfo"
-            ></v-btn>
           </template>
 
           <div class="viewer-content-container">
@@ -252,15 +251,6 @@
               icon
               variant="text"
               color="rgb(var(--v-theme-on-surface))"
-              @click="showInfo = !showInfo"
-              size="small"
-            >
-              <v-icon>mdi-information-outline</v-icon>
-            </v-btn>
-            <v-btn
-              icon
-              variant="text"
-              color="rgb(var(--v-theme-on-surface))"
               @click="moreMenuOpen = true"
               size="small"
             >
@@ -277,6 +267,12 @@
                 :prepend-icon="item.icon"
               >
                 <v-list-item-title>{{ $t('media_viewer.' + item.key) }}</v-list-item-title>
+              </v-list-item>
+              <v-list-item
+                @click="showInfo = !showInfo"
+                prepend-icon="mdi-information-outline"
+              >
+                <v-list-item-title>{{ $t('media_viewer.show_details') }}</v-list-item-title>
               </v-list-item>
             </v-list>
           </v-bottom-sheet>
