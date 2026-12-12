@@ -1479,7 +1479,7 @@ const windowFullBlobs = new Map<string, string>();
 function onNeighborFullLoad(_side: 'prev' | 'next', e: Event): void {
   const target = e.target as HTMLImageElement | null;
   const src = target?.currentSrc || target?.src;
-  if (!src || !src.startsWith('blob:')) return;
+  if (!src) return;
   const slide = _side === 'prev' ? prevItem.value : nextItem.value;
   if (slide) windowFullBlobs.set(String(slide.id), src);
 }
