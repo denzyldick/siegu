@@ -7,18 +7,31 @@ const PREVIEW_COUNT = 12;
 
 const props = defineProps<{
   faces: Person[];
+  /** Total unnamed groups in the library, which can be far more than the
+   *  page currently loaded. */
+  total?: number;
+  loading?: boolean;
 }>();
 
 const emit = defineEmits<{
   viewCluster: [group: Person];
   promptName: [group: Person];
+  loadMore: [];
 }>();
 
 const expanded = ref(false);
+const totalCount = computed(() => props.total ?? props.faces.length);
 const visibleFaces = computed(() =>
   expanded.value ? props.faces : props.faces.slice(0, PREVIEW_COUNT),
 );
-const hiddenCount = computed(() => Math.max(0, props.faces.length - PREVIEW_COUNT));
+const hasMore = computed(() => props.faces.length < totalCount.value);
+
+/** Expanding renders what is already loaded and pulls the next page. Each page
+ *  is a bounded batch, so "show all" never mounts thousands of crops at once. */
+function expand(): void {
+  expanded.value = true;
+  if (hasMore.value) emit('loadMore');
+}
 </script>
 
 <template>
@@ -60,21 +73,46 @@ const hiddenCount = computed(() => Math.max(0, props.faces.length - PREVIEW_COUN
       </div>
     </div>
 
-    <div v-if="hiddenCount > 0 || expanded" class="d-flex justify-center mt-5">
-      <v-btn
-        variant="text"
-        size="small"
-        color="primary"
-        class="text-none font-weight-bold"
-        :prepend-icon="expanded ? 'mdi-chevron-up' : 'mdi-chevron-down'"
-        @click="expanded = !expanded"
-      >
-        {{
-          expanded
-            ? $t('people.show_less_faces')
-            : $t('people.show_all_faces', { count: faces.length })
-        }}
-      </v-btn>
+    <div
+      v-if="totalCount > PREVIEW_COUNT || expanded"
+      class="d-flex flex-wrap justify-center align-center ga-2 mt-5"
+    >
+      <template v-if="!expanded">
+        <v-btn
+          variant="text"
+          size="small"
+          color="primary"
+          class="text-none font-weight-bold"
+          prepend-icon="mdi-chevron-down"
+          @click="expand"
+        >
+          {{ $t('people.show_all_faces', { count: totalCount }) }}
+        </v-btn>
+      </template>
+      <template v-else>
+        <v-btn
+          v-if="hasMore"
+          variant="tonal"
+          size="small"
+          color="primary"
+          class="text-none font-weight-bold"
+          prepend-icon="mdi-chevron-down"
+          :loading="loading"
+          @click="emit('loadMore')"
+        >
+          {{ $t('people.load_more_faces') }}
+        </v-btn>
+        <v-btn
+          variant="text"
+          size="small"
+          color="primary"
+          class="text-none font-weight-bold"
+          prepend-icon="mdi-chevron-up"
+          @click="expanded = false"
+        >
+          {{ $t('people.show_less_faces') }}
+        </v-btn>
+      </template>
     </div>
   </section>
 </template>

@@ -128,6 +128,33 @@ describe('scan store', () => {
     expect(store.indexingCount).toBe(42);
   });
 
+  it('show opens the full-screen experience for indexing resumed from a previous session', () => {
+    const store = useScanStore();
+    // What loadIndexingStatus leaves behind for pending jobs: active, but no
+    // phase, because no scan/indexing event has fired in this process yet.
+    store.status = 'indexing';
+    expect(store.phase).toBe('idle');
+    expect(store.showFullScreen).toBe(false);
+
+    store.show();
+
+    expect(store.phase).toBe('indexing');
+    expect(store.showFullScreen).toBe(true);
+  });
+
+  it('show reopens the full-screen experience after minimizing', () => {
+    const store = useScanStore();
+    emit('indexing-job', { status: 'running', completed: 1, total: 10 });
+    store.dismiss();
+    expect(store.showFullScreen).toBe(false);
+    expect(store.showCollapsedBanner).toBe(true);
+
+    store.show();
+
+    expect(store.showFullScreen).toBe(true);
+    expect(store.showCollapsedBanner).toBe(false);
+  });
+
   it('reads eta from indexing-eta', () => {
     const store = useScanStore();
     emit('indexing-eta', { eta: 5000 });

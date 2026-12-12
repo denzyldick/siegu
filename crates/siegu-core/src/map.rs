@@ -351,6 +351,8 @@ mod tests {
             longitude,
             location: location.to_string(),
             created: None,
+            favorite: false,
+            aesthetics_score: None,
         }
     }
 

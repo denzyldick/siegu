@@ -279,7 +279,18 @@ function removeFilterChip(index: number): void {
 
       <AppToolbar v-if="currentPage === 'home' && !runtimeStore.isGuest" />
 
-      <v-main style="--v-layout-top: 0; --v-layout-bottom: 0; padding: 0">
+      <!-- Reserve space under the scroll content for the floating dock: it is
+           fixed to the bottom of the viewport, so without this the trailing
+           controls (e.g. the gallery's "Load more" button) end up underneath
+           it. 96px clears the dock's pill + its mb-8 margin; the env() term
+           covers the home indicator on phones. -->
+      <v-main
+        style="
+          --v-layout-top: 0;
+          --v-layout-bottom: 0;
+          padding: 0 0 calc(96px + env(safe-area-inset-bottom, 0px));
+        "
+      >
         <ErrorBoundary :key="currentPage">
           <div data-tour="photos" class="w-100">
             <div

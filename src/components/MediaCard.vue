@@ -127,6 +127,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMediaUrl } from '@/composables/useMediaUrl';
+import { useUiPerf } from '@/composables/useUiPerf';
 import { isVideo as checkIsVideo } from '@/composables/useMediaUtils';
 import { acquireDecodeSlot, releaseDecodeSlot } from '@/composables/useDecodeQueue';
 import { isTauri } from '@/services/tauri';
@@ -170,6 +171,8 @@ let hasEnteredViewport = false;
 let decodeSlot = false; // true while this card holds a decode slot
 let unmounted = false;
 
+const { mark, measure } = useUiPerf(`MediaCard:${props.path?.id ?? '?'}`);
+
 // Pending (desired) image sources — kept in sync with props by the watcher
 // below. Effective sources are only assigned to the DOM when the card is
 // visible and a decode slot is available, preventing batch thumbnail decode
@@ -182,6 +185,8 @@ const effectivePosterSrc = ref<string | undefined>(undefined);
 
 function onMainLoad(): void {
   imgLoaded.value = true;
+  measure('mounted-to-image', 'mounted', 'image-load');
+  mark('image-load');
   // Release decode slot so the next queued card can decode.
   if (decodeSlot) {
     releaseDecodeSlot();
@@ -271,8 +276,18 @@ watch([pendingImageSrc, pendingPosterSrc], ([newImage, newPoster]) => {
 // The shimmer hides once the thumbnail loads. When the effective src swaps
 // (e.g. the item object was replaced by an analysis refresh) the new image
 // has not loaded yet — show the shimmer again instead of a grey flash while
-// the new bytes decode.
+// the new bytes decode. Revoke old blob URLs so decoded pixels are released.
 watch([effectiveImageSrc, effectivePosterSrc], ([newImage, newPoster], [oldImage, oldPoster]) => {
+  if (oldImage?.startsWith('blob:')) {
+    try {
+      URL.revokeObjectURL(oldImage);
+    } catch {}
+  }
+  if (oldPoster?.startsWith('blob:')) {
+    try {
+      URL.revokeObjectURL(oldPoster);
+    } catch {}
+  }
   if (newImage !== oldImage || newPoster !== oldPoster) {
     imgLoaded.value = false;
   }
@@ -349,6 +364,7 @@ function stopPreview(): void {
 }
 
 onMounted(() => {
+  mark('mounted');
   if (typeof IntersectionObserver === 'undefined') {
     isVisible.value = true;
     // Decode immediately when no IntersectionObserver is available.
@@ -378,10 +394,23 @@ onMounted(() => {
 
 onUnmounted(() => {
   unmounted = true;
+  mark('unmounted');
+  measure('card-lifetime', 'mounted', 'unmounted');
   stopPreview();
   observer?.disconnect();
   observer = null;
   releaseSlot();
+  // Revoke any blob URLs this card held so the raw image bytes are released.
+  // Critical on mobile: otherwise every scrolled-through thumbnail leaks its
+  // decoded pixels until the tab is killed.
+  if (effectiveImageSrc.value?.startsWith('blob:')) {
+    URL.revokeObjectURL(effectiveImageSrc.value);
+    effectiveImageSrc.value = undefined;
+  }
+  if (effectivePosterSrc.value?.startsWith('blob:')) {
+    URL.revokeObjectURL(effectivePosterSrc.value);
+    effectivePosterSrc.value = undefined;
+  }
   if (openTimer !== undefined) window.clearTimeout(openTimer);
   if (popTimer !== undefined) window.clearTimeout(popTimer);
 });

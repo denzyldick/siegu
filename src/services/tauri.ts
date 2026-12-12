@@ -209,9 +209,13 @@ export async function getPeople(): Promise<Person[]> {
   return parseJsonArray<Person>(raw);
 }
 
-export async function getUnnamedFaces(): Promise<Person[]> {
-  const raw = await call<string>('get_unnamed_faces');
+export async function getUnnamedFaces(offset = 0, limit = 50): Promise<Person[]> {
+  const raw = await call<string>('get_unnamed_faces', { offset, limit });
   return parseJsonArray<Person>(raw);
+}
+
+export async function countUnnamedFaces(): Promise<number> {
+  return call<number>('count_unnamed_faces');
 }
 
 export async function suggestNamesForUnnamedFaces(

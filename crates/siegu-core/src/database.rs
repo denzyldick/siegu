@@ -3849,7 +3849,7 @@ impl Database {
         // the resolved place instead so map labels and route names are human.
         let sql = "SELECT p.id, p.latitude, p.longitude, \
             COALESCE((SELECT pl.name FROM place pl WHERE pl.id = p.place_id LIMIT 1), ''), \
-            p.created FROM photo p \
+            p.created, p.favorite, p.aesthetics_score FROM photo p \
             WHERE (p.latitude != 0.0 OR p.longitude != 0.0) AND p.deleted_at IS NULL";
         if let Ok(mut stmt) = self.connection.prepare(sql) {
             if let Ok(iter) = stmt.query_map([], |row| {
@@ -3859,6 +3859,8 @@ impl Database {
                     longitude: row.get(2).unwrap_or(0.0),
                     location: row.get(3).unwrap_or_default(),
                     created: row.get(4).ok(),
+                    favorite: row.get(5).unwrap_or(false),
+                    aesthetics_score: row.get(6).ok(),
                 })
             }) {
                 for p in iter.flatten() {
@@ -4432,14 +4434,51 @@ impl Database {
     /// List unnamed people groups, optionally limited. Embeddings are not loaded
     /// because API responses skip them and UI does not need them.
     pub fn get_anonymous_people_groups_limit(&self, limit: Option<usize>) -> Vec<PersonWithFace> {
-        let mut results = Vec::new();
-        let mut sql = "SELECT p.id, f.crop_path, f.face_id, f.encoded, COUNT(*) \
-            FROM people p JOIN faces f ON p.id = f.person_id \
-            WHERE p.name IS NULL GROUP BY p.id ORDER BY COUNT(*) DESC"
-            .to_string();
-        if let Some(limit) = limit {
-            sql.push_str(&format!(" LIMIT {limit}"));
+        match limit {
+            Some(limit) => self.get_anonymous_people_groups_page(0, limit),
+            None => self.query_anonymous_people_groups(""),
         }
+    }
+
+    /// List one page of unnamed people groups. Every group carries the base64
+    /// crop of its representative face, so a library with thousands of unnamed
+    /// clusters is tens of megabytes of JSON — callers must page through them
+    /// instead of fetching the whole list up front.
+    pub fn get_anonymous_people_groups_page(
+        &self,
+        offset: usize,
+        limit: usize,
+    ) -> Vec<PersonWithFace> {
+        if limit == 0 {
+            return Vec::new();
+        }
+        let clause = format!(" LIMIT {limit} OFFSET {offset}");
+        self.query_anonymous_people_groups(&clause)
+    }
+
+    /// Total number of unnamed people groups, for "page X of Y" style pagination.
+    /// Counts people without a name that still own at least one face, matching
+    /// the JOIN in `query_anonymous_people_groups`.
+    pub fn count_anonymous_people_groups(&self) -> usize {
+        self.connection
+            .query_row(
+                "SELECT COUNT(*) FROM people p \
+                 WHERE p.name IS NULL \
+                 AND EXISTS (SELECT 1 FROM faces f WHERE f.person_id = p.id)",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .map(|count| count.max(0) as usize)
+            .unwrap_or(0)
+    }
+
+    fn query_anonymous_people_groups(&self, pagination: &str) -> Vec<PersonWithFace> {
+        let mut results = Vec::new();
+        let sql = format!(
+            "SELECT p.id, f.crop_path, f.face_id, f.encoded, COUNT(*) \
+             FROM people p JOIN faces f ON p.id = f.person_id \
+             WHERE p.name IS NULL GROUP BY p.id ORDER BY COUNT(*) DESC{pagination}"
+        );
         if let Ok(mut stmt) = self.connection.prepare(&sql) {
             if let Ok(iter) = stmt.query_map([], |row| {
                 Ok(PersonWithFace {
@@ -6015,6 +6054,14 @@ pub struct MapPoint {
     pub location: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created: Option<String>,
+    /// Whether the photo is favourited. Used to pick the "best" photo that
+    /// represents a map cluster when no aesthetics score is available.
+    #[serde(default)]
+    pub favorite: bool,
+    /// Aesthetics score (higher is better), when the model has run. Map
+    /// clusters prefer the best-scored photo as their cover image.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aesthetics_score: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]

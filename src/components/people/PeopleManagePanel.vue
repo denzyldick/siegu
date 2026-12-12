@@ -8,6 +8,8 @@ import UnnamedFacesGrid from './UnnamedFacesGrid.vue';
 const props = defineProps<{
   faces: Person[];
   indexingCount: number;
+  total?: number;
+  loading?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -15,6 +17,7 @@ const emit = defineEmits<{
   viewCluster: [group: Person];
   promptName: [group: Person];
   suggestNames: [];
+  loadMore: [];
 }>();
 
 const { t } = useI18n();
@@ -81,8 +84,11 @@ const formattedCount = computed(() =>
     <UnnamedFacesGrid
       v-if="faces.length > 0"
       :faces="faces"
+      :total="total"
+      :loading="loading"
       @view-cluster="(group) => emit('viewCluster', group)"
       @prompt-name="(group) => emit('promptName', group)"
+      @load-more="emit('loadMore')"
     />
 
     <div v-else-if="indexingCount === 0" class="people-empty text-center">

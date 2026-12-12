@@ -20,27 +20,40 @@ function cacheGet(item: MediaItem, kind: MediaKind): string | null {
   return mediaCache.get(cacheKey(item, kind)) ?? null;
 }
 
+function revokeBlobUrl(url: string): void {
+  if (url.startsWith('blob:')) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // Revoking an already-revoked blob URL is harmless.
+    }
+  }
+}
+
 function cacheSet(item: MediaItem, kind: MediaKind, url: string): void {
   if (mediaCache.size >= MEDIA_CACHE_MAX) {
-    mediaCache.delete(mediaCache.keys().next().value as string);
+    const oldestKey = mediaCache.keys().next().value as string;
+    const oldestUrl = mediaCache.get(oldestKey);
+    if (oldestUrl) revokeBlobUrl(oldestUrl);
+    mediaCache.delete(oldestKey);
   }
   mediaCache.set(cacheKey(item, kind), url);
 }
 
-/**
- * Drop a single media item's cached URL(s) so a later resolution re-resolves
- * instead of returning a stale/revoked URL. Used by the viewer's bounded
- * preload window when the far neighbour is evicted (guest mode revokes the
- * blob, so the cached string must go with it).
- */
 export function invalidateMediaUrl(itemId: string | number, kind?: MediaKind): void {
   const id = String(itemId);
   if (kind) {
-    mediaCache.delete(`${kind}:${id}`);
+    const key = `${kind}:${id}`;
+    const url = mediaCache.get(key);
+    if (url) revokeBlobUrl(url);
+    mediaCache.delete(key);
     return;
   }
-  mediaCache.delete(`thumb:${id}`);
-  mediaCache.delete(`original:${id}`);
+  for (const k of [`thumb:${id}`, `original:${id}`]) {
+    const url = mediaCache.get(k);
+    if (url) revokeBlobUrl(url);
+    mediaCache.delete(k);
+  }
 }
 
 async function ensurePort(): Promise<number | null> {

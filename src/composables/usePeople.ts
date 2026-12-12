@@ -5,6 +5,7 @@ import type { Person, NameSuggestionReview } from '@/types/person';
 import {
   getPeople,
   getUnnamedFaces,
+  countUnnamedFaces,
   getPersonFaces,
   indexFaces,
   getIndexingStatus,
@@ -16,18 +17,47 @@ import {
 } from '@/services/tauri';
 import { getFaceImageSrc, normalizeIndexingCount } from '@/composables/useMediaUtils';
 
+/** Unnamed groups carry a base64 face crop each. Paging keeps the initial
+ *  payload small in libraries with thousands of unclustered faces. */
+const UNNAMED_PAGE_SIZE = 60;
+
 export function usePeople() {
   const people = ref<Person[]>([]);
   const unnamedFaces = ref<Person[]>([]);
+  const unnamedTotal = ref(0);
+  const unnamedLoading = ref(false);
   const indexingCount = ref(0);
   const unlistenProgress = ref<UnlistenFn | null>(null);
 
   async function fetchData(): Promise<void> {
     try {
       people.value = await getPeople();
-      unnamedFaces.value = await getUnnamedFaces();
+      unnamedTotal.value = await countUnnamedFaces().catch(() => 0);
+      unnamedFaces.value = await getUnnamedFaces(0, UNNAMED_PAGE_SIZE);
+      unnamedTotal.value = Math.max(unnamedTotal.value, unnamedFaces.value.length);
     } catch (e) {
       console.error('Failed to fetch people data:', e);
+    }
+  }
+
+  /** Append the next page of unnamed groups instead of fetching every crop at
+   *  once. Deduplicates by id because naming a group between pages shifts the
+   *  offset. */
+  async function loadMoreUnnamedFaces(): Promise<void> {
+    if (unnamedLoading.value || unnamedFaces.value.length >= unnamedTotal.value) return;
+    unnamedLoading.value = true;
+    try {
+      const page = await getUnnamedFaces(unnamedFaces.value.length, UNNAMED_PAGE_SIZE);
+      const seen = new Set(unnamedFaces.value.map((face) => face.id));
+      const fresh = page.filter((face) => !seen.has(face.id));
+      unnamedFaces.value = [...unnamedFaces.value, ...fresh];
+      if (fresh.length < UNNAMED_PAGE_SIZE) {
+        unnamedTotal.value = unnamedFaces.value.length;
+      }
+    } catch (e) {
+      console.error('Failed to load more unnamed faces:', e);
+    } finally {
+      unnamedLoading.value = false;
     }
   }
 
@@ -125,6 +155,9 @@ export function usePeople() {
   return {
     people,
     unnamedFaces,
+    unnamedTotal,
+    unnamedLoading,
+    loadMoreUnnamedFaces,
     indexingCount,
     fetchData,
     startIndexing,

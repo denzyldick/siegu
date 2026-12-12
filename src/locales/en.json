@@ -178,6 +178,7 @@
     "unnamed_count": "{count} unnamed",
     "show_all_faces": "Show all {count}",
     "show_less_faces": "Show fewer",
+    "load_more_faces": "Load more",
     "name_group": "Name this person",
     "no_faces": "No faces found yet",
     "no_faces_desc": "Faces will appear here after AI finishes indexing your photos.",

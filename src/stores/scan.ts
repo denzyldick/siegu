@@ -227,6 +227,11 @@ export const useScanStore = defineStore('scan', () => {
 
   function show(): void {
     dismissed.value = false;
+    // Jobs resumed from a previous session give us status 'indexing' on
+    // startup but leave phase 'idle' (nothing has emitted a scan/indexing
+    // event yet), and showFullScreen never opens for 'idle'. Treat the click
+    // as entering the indexing phase so "View progress" actually opens.
+    if (phase.value === 'idle' && isActive.value) phase.value = 'indexing';
   }
 
   async function pause(): Promise<void> {

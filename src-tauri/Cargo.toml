@@ -15,6 +15,14 @@ edition = "2021"
 name = "siegu_lib"
 crate-type = ["rlib", "staticlib", "cdylib"]
 
+# Enabled by `tauri build` and by release builds that should embed the
+# frontend. Without it the generated asset resolver treats the binary as a dev
+# build and loads `build.devUrl` (http://localhost:1420) instead of the assets
+# bundled from `frontendDist`. So `cargo build --release` alone produces an app
+# that sits on "localhost refused to connect" unless Vite is running.
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
 [build-dependencies]
 tauri-build = { version = "3.0.0-alpha", features = [] }
 

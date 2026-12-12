@@ -324,10 +324,15 @@ pub fn dispatch(ctx: &RpcContext, name: &str, payload: &Value) -> Result<Value, 
 
         // ── people (read) ────────────────────────────────────────────────
         "get_people" => Ok(to_json(&db.get_people(), json!([]))),
-        "get_unnamed_faces" => Ok(to_json(
-            &db.get_anonymous_people_groups_limit(Some(50)),
-            json!([]),
-        )),
+        "get_unnamed_faces" => {
+            let offset = payload.opt_usize("offset")?.unwrap_or(0);
+            let limit = payload.opt_usize("limit")?.unwrap_or(50);
+            Ok(to_json(
+                &db.get_anonymous_people_groups_page(offset, limit),
+                json!([]),
+            ))
+        }
+        "count_unnamed_faces" => Ok(json!(db.count_anonymous_people_groups())),
         "get_person_photos" => {
             let person_id = payload.must_str("person_id")?;
             let offset = payload.opt_usize("offset")?.unwrap_or(0);
@@ -1092,6 +1097,45 @@ mod tests {
             remaining_faces.as_array().unwrap().len(),
             0,
             "face deleted but person still named"
+        );
+    }
+
+    #[test]
+    fn unnamed_faces_page_and_count() {
+        let c = test_ctx(ShareMode::ReadWrite);
+        let db = Database::new(c.config_path);
+        for i in 0..5 {
+            let photo_id = format!("p{i}");
+            db.connection
+                .execute(
+                    "INSERT INTO photo (id, location, created, encoded) VALUES (?1, ?2, '2026-01-01', '')",
+                    (&photo_id, format!("/{photo_id}.jpg")),
+                )
+                .unwrap();
+            let anon_id = db.create_anonymous_person(&vec![i as f32; 512]);
+            db.store_face(crate::database::Face {
+                photo_id,
+                face_id: format!("f{i}"),
+                crop_path: format!("/f{i}.jpg"),
+                encoded: String::new(),
+                embedding: vec![i as f32; 512],
+                person_id: Some(anon_id),
+            });
+        }
+
+        assert_eq!(
+            dispatch(&c, "count_unnamed_faces", &json!({})).unwrap(),
+            json!(5)
+        );
+        let first = dispatch(&c, "get_unnamed_faces", &json!({"offset": 0, "limit": 2})).unwrap();
+        assert_eq!(first.as_array().unwrap().len(), 2);
+        let second = dispatch(&c, "get_unnamed_faces", &json!({"offset": 2, "limit": 2})).unwrap();
+        assert_eq!(second.as_array().unwrap().len(), 2);
+        let third = dispatch(&c, "get_unnamed_faces", &json!({"offset": 4, "limit": 2})).unwrap();
+        assert_eq!(third.as_array().unwrap().len(), 1);
+        assert_eq!(
+            dispatch(&c, "get_unnamed_faces", &json!({"limit": 0})).unwrap(),
+            json!([])
         );
     }
 

@@ -92,6 +92,8 @@ interface MapPoint {
   longitude: number;
   location: string;
   created?: string;
+  favorite?: boolean;
+  aesthetics_score?: number;
 }
 
 const zoom = ref(2);
@@ -104,7 +106,13 @@ const currentPhotoIndex = ref(0);
 
 const CARTO_TILE_URL = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
 const DEFAULT_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const THUMB_ZOOM = 14;
+// Individual markers swap from dots to photo thumbnails at this zoom. Clusters
+// show their best photo at every zoom, so zooming in keeps revealing more of
+// the library instead of only counts.
+const THUMB_ZOOM = 12;
+// A viewport can hold thousands of markers; only hydrate the first batch per
+// pass so panning/zooming stays smooth. Later passes pick up the rest.
+const MAX_THUMBS_PER_PASS = 160;
 
 const tileUrl = ref(DEFAULT_TILE_URL);
 
@@ -183,6 +191,87 @@ function makeThumbIcon(url: string): L.DivIcon {
   });
 }
 
+// Thumbnails are shared between cluster covers and individual markers. A
+// cluster re-renders its icon when its cover loads, so the map shows real
+// photos instead of bare counts without waiting for the user to zoom in.
+const thumbCache = new Map<number, string>();
+const pendingThumbs = new Set<number>();
+let clusterRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Pick the photo that best represents a cluster: favourites first, then the
+ *  aesthetics score (when the model has run), then the newest capture. */
+function photoScore(p: MapPoint): number {
+  const favorite = p.favorite ? 1e12 : 0;
+  const aesthetics = (p.aesthetics_score ?? 0) * 1e6;
+  const time = p.created ? Date.parse(p.created) : 0;
+  return favorite + aesthetics + (Number.isFinite(time) ? time / 1000 : 0);
+}
+
+function bestPoint(points: MapPoint[]): MapPoint | null {
+  let best: MapPoint | null = null;
+  let bestScore = -Infinity;
+  for (const point of points) {
+    const score = photoScore(point);
+    if (score > bestScore) {
+      best = point;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+function scheduleClusterRefresh(): void {
+  if (clusterRefreshTimer) return;
+  clusterRefreshTimer = setTimeout(() => {
+    clusterRefreshTimer = null;
+    clusterGroup?.refreshClusters();
+  }, 120);
+}
+
+function ensureClusterThumb(point: MapPoint): void {
+  if (thumbCache.has(point.id) || pendingThumbs.has(point.id)) return;
+  pendingThumbs.add(point.id);
+  void mediaSrc(
+    { id: point.id, location: point.location, encoded: null } as unknown as MediaItem,
+    'thumb',
+  )
+    .then((url) => {
+      if (url) {
+        thumbCache.set(point.id, url);
+        scheduleClusterRefresh();
+      }
+    })
+    .finally(() => pendingThumbs.delete(point.id));
+}
+
+function clusterIcon(cluster: L.MarkerCluster): L.DivIcon {
+  const count = cluster.getChildCount();
+  const size = count < 10 ? 'sm' : count < 100 ? 'md' : 'lg';
+  const points = (cluster.getAllChildMarkers() as Array<L.Marker & { _p?: MapPoint }>)
+    .map((marker) => marker._p)
+    .filter((point): point is MapPoint => point !== undefined);
+  const best = bestPoint(points);
+  const cover = best ? thumbCache.get(best.id) : undefined;
+
+  if (best && cover) {
+    return L.divIcon({
+      html: `<div class="cluster-thumb cluster-thumb-${size}"><img src="${cover}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'"><span class="cluster-count">${count}</span></div>`,
+      className: 'custom-cluster',
+      iconSize: L.point(64, 64),
+      iconAnchor: L.point(32, 32),
+    });
+  }
+
+  if (best) ensureClusterThumb(best);
+
+  const textColor = themeTextColor();
+  return L.divIcon({
+    html: `<div class="cluster-icon cluster-${size}" style="color: ${textColor}"><span>${count}</span></div>`,
+    className: 'custom-cluster',
+    iconSize: L.point(44, 44),
+  });
+}
+
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
 function refreshVisibleMarkers(): void {
@@ -192,6 +281,7 @@ function refreshVisibleMarkers(): void {
     if (!leafletMap || !clusterGroup) return;
     const useThumbs = leafletMap.getZoom() >= THUMB_ZOOM;
     const bounds = leafletMap.getBounds().pad(0.25);
+    let hydrated = 0;
     clusterGroup.eachLayer((layer) => {
       if (!(layer instanceof L.Marker)) return;
       const m = layer as L.Marker & { _p?: MapPoint; _thumbLoaded?: boolean };
@@ -204,15 +294,31 @@ function refreshVisibleMarkers(): void {
         return;
       }
       if (m._thumbLoaded) return;
+      // Markers inside a cluster are not on the map; only hydrate the ones
+      // that are actually visible so we don't fetch the whole library.
+      if (clusterGroup?.getVisibleParent(m) !== m) return;
       if (!bounds.contains(m.getLatLng())) return;
+      if (hydrated >= MAX_THUMBS_PER_PASS) return;
+      hydrated += 1;
       m._thumbLoaded = true;
+      const point = m._p;
+      const cached = thumbCache.get(point.id);
+      if (cached) {
+        m.setIcon(makeThumbIcon(cached));
+        return;
+      }
       m.setIcon(makeLoadingIcon());
       void mediaSrc(
-        { id: m._p.id, location: m._p.location, encoded: null } as unknown as MediaItem,
+        { id: point.id, location: point.location, encoded: null } as unknown as MediaItem,
         'thumb',
       ).then((url) => {
-        if (url && m._thumbLoaded) m.setIcon(makeThumbIcon(url));
-        else if (m._thumbLoaded) m.setIcon(makeDotIcon());
+        if (!m._thumbLoaded) return;
+        if (url) {
+          thumbCache.set(point.id, url);
+          m.setIcon(makeThumbIcon(url));
+        } else {
+          m.setIcon(makeDotIcon());
+        }
       });
     });
   }, 150);
@@ -318,16 +424,7 @@ async function loadMapData() {
       spiderfyOnMaxZoom: true,
       showCoverageOnHover: false,
       zoomToBoundsOnClick: true,
-      iconCreateFunction: (cluster: L.MarkerCluster) => {
-        const count = cluster.getChildCount();
-        const size = count < 10 ? 'sm' : count < 100 ? 'md' : 'lg';
-        const textColor = themeTextColor();
-        return L.divIcon({
-          html: `<div class="cluster-icon cluster-${size}" style="color: ${textColor}"><span>${count}</span></div>`,
-          className: 'custom-cluster',
-          iconSize: L.point(44, 44),
-        });
-      },
+      iconCreateFunction: clusterIcon,
     });
 
     const bounds: [number, number][] = [];
@@ -470,6 +567,12 @@ onUnmounted(() => {
     clearTimeout(refreshTimer);
     refreshTimer = null;
   }
+  if (clusterRefreshTimer) {
+    clearTimeout(clusterRefreshTimer);
+    clusterRefreshTimer = null;
+  }
+  thumbCache.clear();
+  pendingThumbs.clear();
   if (clusterGroup) {
     leafletMap?.removeLayer(clusterGroup);
     clusterGroup = null;
@@ -614,6 +717,61 @@ watch(currentPhotoIndex, (idx) => {
   height: 48px;
   background: color-mix(in srgb, rgb(var(--v-theme-info)) 90%, transparent);
   font-size: 15px;
+}
+
+/* Cluster covers: the best photo in the group with a small count badge. */
+:deep(.cluster-thumb) {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  overflow: visible;
+  border-radius: 12px;
+  background: rgb(var(--v-theme-surface-light));
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+}
+
+:deep(.cluster-thumb-sm) {
+  width: 48px;
+  height: 48px;
+}
+
+:deep(.cluster-thumb-md) {
+  width: 56px;
+  height: 56px;
+}
+
+:deep(.cluster-thumb-lg) {
+  width: 64px;
+  height: 64px;
+}
+
+:deep(.cluster-thumb img) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 10px;
+  display: block;
+}
+
+:deep(.cluster-thumb .cluster-count) {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: rgb(var(--v-theme-info));
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-sizing: content-box;
 }
 
 :deep(.map-thumb-popup) {

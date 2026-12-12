@@ -141,11 +141,14 @@
         <div v-if="showPeopleManageFallback" class="mb-8">
           <PeopleManagePanel
             :faces="unnamedFaces"
+            :total="unnamedTotal"
+            :loading="unnamedLoading"
             :indexing-count="indexingCount"
             @start-indexing="startPeopleIndexing"
             @view-cluster="handleViewCluster"
             @prompt-name="promptName"
             @suggest-names="fetchSuggestions"
+            @load-more="loadMoreUnnamedFaces"
           />
         </div>
       </template>
@@ -251,11 +254,14 @@
       <div v-if="openedSection!.id === 'people'" class="mb-8">
         <PeopleManagePanel
           :faces="unnamedFaces"
+          :total="unnamedTotal"
+          :loading="unnamedLoading"
           :indexing-count="indexingCount"
           @start-indexing="startPeopleIndexing"
           @view-cluster="handleViewCluster"
           @prompt-name="promptName"
           @suggest-names="fetchSuggestions"
+          @load-more="loadMoreUnnamedFaces"
         />
       </div>
     </template>
@@ -946,6 +952,9 @@ const { mediaSrc, port: mediaPort, prefetchUrls } = useMediaUrl();
 const {
   people,
   unnamedFaces,
+  unnamedTotal,
+  unnamedLoading,
+  loadMoreUnnamedFaces,
   indexingCount,
   fetchData: fetchPeopleData,
   startIndexing: startPeopleIndexing,
@@ -1079,7 +1088,9 @@ const personFilterLoading = ref(false);
 const prefetchSentinel = ref<HTMLDivElement | null>(null);
 let prefetchObserver: IntersectionObserver | null = null;
 const showPeopleManageFallback = computed(
-  () => namedPeopleCount.value === 0 && (unnamedFaces.value.length > 0 || indexingCount.value > 0),
+  () =>
+    namedPeopleCount.value === 0 &&
+    (unnamedTotal.value > 0 || unnamedFaces.value.length > 0 || indexingCount.value > 0),
 );
 
 const searching = computed(() => query.value.trim().length > 0);
@@ -1177,7 +1188,7 @@ function sectionSubtitle(section: AlbumSection): string {
       return countLabel('count_photos', section.items[0]?.count ?? count);
     case 'people': {
       const base = countLabel('count_people', count);
-      const unnamed = unnamedFaces.value.length;
+      const unnamed = unnamedTotal.value;
       return unnamed > 0 ? `${base} · ${t('people.unnamed_count', { count: unnamed })}` : base;
     }
     case 'trips':
@@ -1502,9 +1513,7 @@ function openSharePerson(): void {
 function promptName(group: Person): void {
   activeFace.value = group;
   // Look up a suggestion for this group if we have any loaded.
-  const index = suggestions.value.findIndex(
-    (s) => s.unnamed_person_id === String(group.id),
-  );
+  const index = suggestions.value.findIndex((s) => s.unnamed_person_id === String(group.id));
   suggestionIndex.value = index >= 0 ? index : 0;
   activeSuggestion.value = index >= 0 ? suggestions.value[index] : null;
   nameDialog.value = true;

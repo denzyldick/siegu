@@ -80,13 +80,23 @@ pub async fn get_people(app: tauri::AppHandle) -> String {
 }
 
 #[tauri::command]
-pub async fn get_unnamed_faces(app: tauri::AppHandle) -> String {
+pub async fn get_unnamed_faces(
+    app: tauri::AppHandle,
+    offset: Option<usize>,
+    limit: Option<usize>,
+) -> String {
     let path = get_config_path(&app);
     if path.is_empty() {
         return "[]".to_string();
     }
     let services = Services::with_config_dir(path);
-    match tauri::async_runtime::spawn_blocking(move || services.people().unnamed()).await {
+    let offset = offset.unwrap_or(0);
+    let limit = limit.unwrap_or(50);
+    match tauri::async_runtime::spawn_blocking(move || {
+        services.people().unnamed_page(offset, limit)
+    })
+    .await
+    {
         Ok(Ok(people)) => serde_json::to_string(&people).unwrap_or_else(|_| "[]".to_string()),
         Ok(Err(error)) => {
             debug_log(format!("get_unnamed_faces: {error}"));
@@ -95,6 +105,28 @@ pub async fn get_unnamed_faces(app: tauri::AppHandle) -> String {
         Err(error) => {
             debug_log(format!("get_unnamed_faces task: {error}"));
             "[]".to_string()
+        }
+    }
+}
+
+/// Total unnamed face groups, so the people page can show "Show all N"
+/// without fetching every group (each carries a base64 crop).
+#[tauri::command]
+pub async fn count_unnamed_faces(app: tauri::AppHandle) -> usize {
+    let path = get_config_path(&app);
+    if path.is_empty() {
+        return 0;
+    }
+    let services = Services::with_config_dir(path);
+    match tauri::async_runtime::spawn_blocking(move || services.people().unnamed_count()).await {
+        Ok(Ok(count)) => count,
+        Ok(Err(error)) => {
+            debug_log(format!("count_unnamed_faces: {error}"));
+            0
+        }
+        Err(error) => {
+            debug_log(format!("count_unnamed_faces task: {error}"));
+            0
         }
     }
 }

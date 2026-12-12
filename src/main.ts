@@ -86,6 +86,8 @@ if (typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAUR
 
 import { getThemePreference, initSystemTheme, resolveTheme, syncTheme } from './services/theme';
 import { videoCodecSupport } from './utils/mediaCapabilities';
+import { cleanupAllEventListeners } from './services/events';
+import { startMemorySampler } from './composables/useUiPerf';
 
 const savedLang: string = localStorage.getItem('siegu_language') || 'en';
 
@@ -246,10 +248,29 @@ console.info('[media] codec support:', JSON.stringify(videoCodecSupport()));
 
 createApp(App).use(pinia).use(vuetify).use(i18n).mount('#app');
 
+// Sample JS heap every 30s to detect memory growth over time
+// (the "snap after minutes" leak). Open chrome://inspect on desktop to
+// view the timeline, or read samples via getMemorySamples() from the console.
+startMemorySampler();
+
 window.addEventListener('error', (event) => {
   console.error('[Siegu] Unhandled error:', event.error);
 });
 
 window.addEventListener('unhandledrejection', (event) => {
   console.error('[Siegu] Unhandled rejection:', event.reason);
+});
+
+// When the tab/window is hidden (user switches apps on mobile), clean up
+// Tauri event listeners so high-frequency events like `analysis-activity`
+// during indexing don't keep firing and accumulating state while the app is
+// in the background. Listeners are re-subscribed when the tab becomes visible
+// again because Pinia stores are lazy-initialized on first access.
+let wasVisible = document.visibilityState === 'visible';
+document.addEventListener('visibilitychange', () => {
+  const nowVisible = document.visibilityState === 'visible';
+  if (wasVisible && !nowVisible) {
+    cleanupAllEventListeners();
+  }
+  wasVisible = nowVisible;
 });

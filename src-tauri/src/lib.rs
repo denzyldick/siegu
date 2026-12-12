@@ -327,6 +327,7 @@ pub fn run() {
             // People
             commands::people::get_people,
             commands::people::get_unnamed_faces,
+            commands::people::count_unnamed_faces,
             commands::people::assign_name_to_face,
             commands::people::get_person_photos,
             commands::people::get_person_faces,

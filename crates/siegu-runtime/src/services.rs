@@ -470,6 +470,19 @@ impl PeopleService {
         Ok(self.factory.open()?.get_anonymous_people_groups())
     }
 
+    /// One page of unnamed people groups. Every group carries a base64 crop,
+    /// so UIs page through them instead of loading the whole library.
+    pub fn unnamed_page(&self, offset: usize, limit: usize) -> RuntimeResult<Vec<PersonWithFace>> {
+        Ok(self
+            .factory
+            .open()?
+            .get_anonymous_people_groups_page(offset, limit))
+    }
+
+    pub fn unnamed_count(&self) -> RuntimeResult<usize> {
+        Ok(self.factory.open()?.count_anonymous_people_groups())
+    }
+
     pub fn faces_for_person(&self, id: &str) -> RuntimeResult<Vec<Face>> {
         Ok(self.factory.open()?.get_person_faces(id))
     }

@@ -262,6 +262,7 @@
     "unnamed_count": "{count} sans nom",
     "show_all_faces": "Afficher les {count}",
     "show_less_faces": "Afficher moins",
+    "load_more_faces": "Charger plus",
     "name_group": "Nommer cette personne",
     "who_is_this": "Qui est-ce ?",
     "name_placeholder": "Entrez un nom...",
