@@ -7317,19 +7317,28 @@ impl Database {
             });
         }
 
-        // Trash
+        // Trash — show a real trashed photo as the section cover instead of
+        // just an icon.
         let trash_count = self.count_trash();
         tracing::info!("[perf] trash count: {:?}", t0.elapsed());
 
         if trash_count > 0 {
+            let trash_photos = self.list_trash(1);
+            let cover = trash_photos.first();
             sections.push(AlbumSection {
                 id: "trash".to_string(),
                 items: vec![AlbumSectionItem {
                     id: "trash".to_string(),
                     name: "Trash".to_string(),
                     count: trash_count,
-                    cover_encoded: None,
-                    cover_location: None,
+                    cover_encoded: cover.and_then(|p| {
+                        if p.encoded.is_empty() {
+                            None
+                        } else {
+                            Some(p.encoded.clone())
+                        }
+                    }),
+                    cover_location: cover.map(|p| p.location.clone()),
                     cover_crop: None,
                     kind: "trash".to_string(),
                     album: None,
