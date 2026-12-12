@@ -431,7 +431,12 @@ onMounted(() => {
   </v-container>
 
   <!-- Viewer for individual photos -->
-  <MediaViewer v-model="viewerOpen" :photos="viewerPhoto ? [viewerPhoto] : []" :index="0" />
+  <MediaViewer
+    v-model="viewerOpen"
+    :key="viewerPhoto?.id"
+    :photos="viewerPhoto ? [viewerPhoto] : []"
+    :index="0"
+  />
 
   <!-- Confirmation Dialog -->
   <v-dialog :value="confirmDialogOpen" @update:model-value="closeConfirmDialog" max-width="420">
