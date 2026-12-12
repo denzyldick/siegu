@@ -1021,6 +1021,8 @@
     "kind_perceptual": "Perceptual",
     "kind_clip": "Similar",
     "trash_duplicates": "Eliminar duplicados ({count})",
+    "remove_all": "Eliminar todos ({count})",
+    "skip_group": "Omitir grupo",
     "removed": "Se eliminaron {count} duplicado(s)",
     "scanning": "Analizando tu biblioteca…",
     "scanning_count": "{done} / {total} fotos",

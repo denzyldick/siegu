@@ -1021,6 +1021,8 @@
     "kind_perceptual": "Perzeptuell",
     "kind_clip": "Ähnlich",
     "trash_duplicates": "Duplikate entfernen ({count})",
+    "remove_all": "Alle entfernen ({count})",
+    "skip_group": "Gruppe überspringen",
     "removed": "{count} Duplikat(e) entfernt",
     "scanning": "Bibliothek wird analysiert…",
     "scanning_count": "{done} / {total} Fotos",

@@ -129,17 +129,21 @@
             <v-chip size="small" label color="primary" variant="tonal">
               {{ $t('duplicates.kind_' + group.kind) }}
             </v-chip>
-            <span
-              v-if="group.unknown_best"
-              class="text-caption text-warning align-self-center ml-1"
-            >
-              {{ $t('duplicates.unknown_best') }}
-            </span>
           </div>
           <div class="d-flex align-center ga-2">
             <span class="text-caption text-medium-emphasis">
               {{ formatBytes(group.reclaimable_bytes) }}
             </span>
+            <v-btn
+              size="small"
+              variant="tonal"
+              color="outline"
+              prepend-icon="mdi-skip"
+              :loading="removingGroup === gi"
+              @click="dismissedGroupKeys.add(groupKey(group))"
+            >
+              {{ $t('duplicates.skip_group') }}
+            </v-btn>
             <v-btn
               size="small"
               variant="tonal"
@@ -149,6 +153,16 @@
               @click="trashGroup(group, gi)"
             >
               {{ $t('duplicates.trash_duplicates', { count: group.members.length - 1 }) }}
+            </v-btn>
+            <v-btn
+              size="small"
+              variant="tonal"
+              color="error"
+              prepend-icon="mdi-delete-forever"
+              :loading="removingGroup === gi"
+              @click="trashAllGroup(group, gi)"
+            >
+              {{ $t('duplicates.remove_all', { count: group.members.length }) }}
             </v-btn>
           </div>
         </div>
@@ -214,6 +228,7 @@ import type { DuplicateGroupView } from '@/types/duplicates';
 const store = useDuplicatesStore();
 
 const keepSelections = ref<Record<string, string>>({});
+const dismissedGroupKeys = ref<Set<string>>(new Set());
 const removingGroup = ref<number | null>(null);
 
 // Large libraries can produce thousands of duplicate groups. Render them a
@@ -221,7 +236,11 @@ const removingGroup = ref<number | null>(null);
 // every group (and every thumbnail watcher) up front.
 const PAGE_SIZE = 20;
 const visibleCount = ref(PAGE_SIZE);
-const visibleGroups = computed(() => store.groups.slice(0, visibleCount.value));
+const visibleGroups = computed(() =>
+  store.groups
+    .slice(0, visibleCount.value)
+    .filter((g) => !dismissedGroupKeys.value.has(groupKey(g))),
+);
 const hasMoreGroups = computed(() => visibleCount.value < store.groups.length);
 const remainingGroups = computed(() => Math.max(0, store.groups.length - visibleCount.value));
 
@@ -293,6 +312,16 @@ async function trashGroup(group: DuplicateGroupView, gi: number): Promise<void> 
   removingGroup.value = gi;
   try {
     await store.trashGroup(gi, keep);
+  } finally {
+    removingGroup.value = null;
+  }
+}
+
+async function trashAllGroup(group: DuplicateGroupView, gi: number): Promise<void> {
+  if (removingGroup.value !== null) return;
+  removingGroup.value = gi;
+  try {
+    await store.trashMembers(group.members.map((m) => m.id));
   } finally {
     removingGroup.value = null;
   }

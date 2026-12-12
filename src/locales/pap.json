@@ -1021,6 +1021,8 @@
     "kind_perceptual": "Perceptual",
     "kind_clip": "Similar",
     "trash_duplicates": "Eliminá duplikadonan ({count})",
+    "remove_all": "Tuma tur ({count})",
+    "skip_group": "Sali grupo",
     "removed": "A eliminá {count} duplikado(s)",
     "scanning": "Ta analisá bo biblioteka…",
     "scanning_count": "{done} / {total} fotó",

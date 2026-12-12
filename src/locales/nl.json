@@ -1021,6 +1021,8 @@
     "kind_perceptual": "Perceptueel",
     "kind_clip": "Gelijkaardig",
     "trash_duplicates": "Duplicaten verwijderen ({count})",
+    "remove_all": "Alles verwijderen ({count})",
+    "skip_group": "Groep overslaan",
     "removed": "{count} duplicaat/duplicaten verwijderd",
     "scanning": "Bibliotheek wordt geanalyseerd…",
     "scanning_count": "{done} / {total} foto's",
