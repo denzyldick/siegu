@@ -57,7 +57,6 @@
       >
         <!-- Top gradient bar -->
         <div class="controls-top">
-          <span v-if="title" class="video-title">{{ title }}</span>
           <span class="spacer" />
           <v-menu
             v-model="speedMenu"
@@ -639,7 +638,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   user-select: none;
-  background: #000;
+  background: rgb(var(--v-theme-background));
   outline: none;
   cursor: default;
 }

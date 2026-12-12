@@ -149,7 +149,6 @@
                           :type="videoType"
                           :auto-play="true"
                           :transcript="photoTranscript"
-                          :title="currentPhotoName"
                           @error="onVideoError($event)"
                           @ready="videoReady = true"
                         />
@@ -937,12 +936,6 @@ watch(
   { immediate: true },
 );
 
-const currentPhotoName = computed(() => {
-  const loc = currentPhoto.value?.location;
-  if (!loc) return '';
-  return loc.split('/').pop() ?? loc;
-});
-
 const isVideo = computed(() => {
   if (!currentPhoto.value?.location) return false;
   return checkIsVideo(currentPhoto.value.location);
@@ -1468,6 +1461,15 @@ const nextPhotoRef = computed(() =>
 const prevFull = mediaSrcRef(prevPhotoRef, 'original');
 const nextFull = mediaSrcRef(nextPhotoRef, 'original');
 
+// Cache neighbour URLs as soon as they resolve (not when the img loads), so
+// that currentPhotoSrc can return them instantly on navigation.
+watch(prevFull, (url) => {
+  if (url && prevItem.value) windowFullBlobs.set(String(prevItem.value.id), url);
+});
+watch(nextFull, (url) => {
+  if (url && nextItem.value) windowFullBlobs.set(String(nextItem.value.id), url);
+});
+
 // ── Bounded 3-image window ─────────────────────────────────────────────────
 // The center keeps its full image mounted; neighbours eager-load theirs in a
 // hidden node. When navigation moves one of them out of the window, the keyed
@@ -1601,8 +1603,19 @@ watch(visible, (val) => {
 // Lifecycle
 // ---------------------------------------------------------------------------
 
+let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+
+function onResize(): void {
+  if (resizeTimer) clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    carouselReset();
+    resizeTimer = null;
+  }, 100);
+}
+
 onMounted(async () => {
   window.addEventListener('keydown', handleKeydown);
+  window.addEventListener('resize', onResize);
   try {
     os.value = await invoke<string>('get_os');
   } catch {
@@ -1618,6 +1631,9 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown);
+  window.removeEventListener('resize', onResize);
+  if (resizeTimer) clearTimeout(resizeTimer);
+  resizeTimer = null;
   if (unlistenEta) unlistenEta();
   clearAnalysisListener();
   if (runTimer) clearInterval(runTimer);

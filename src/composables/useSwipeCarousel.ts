@@ -222,6 +222,7 @@ export function useSwipeCarousel(options: SwipeCarouselOptions) {
   function reset(): void {
     if (animationFrame !== null) cancelAnimationFrame(animationFrame);
     offset.value = 0;
+    viewportWidth = 0;
     phase.value = 'idle';
     axis.value = null;
     isAnimating.value = false;
