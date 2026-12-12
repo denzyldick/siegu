@@ -1023,6 +1023,7 @@
     "trash_duplicates": "Supprimer les doublons ({count})",
     "remove_all": "Tout supprimer ({count})",
     "skip_group": "Ignorer le groupe",
+    "view_photo": "Voir la photo",
     "keep_one": "Garder un",
     "remove_all_confirm": "Supprimer les {count} ?",
     "remove_dups_confirm": "Supprimer {count} doublon(s) ?",

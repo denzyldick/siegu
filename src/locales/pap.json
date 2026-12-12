@@ -1023,6 +1023,7 @@
     "trash_duplicates": "Eliminá duplikadonan ({count})",
     "remove_all": "Tuma tur ({count})",
     "skip_group": "Sali grupo",
+    "view_photo": "Baha foto",
     "keep_one": "Manten tur",
     "remove_all_confirm": "Tuma tur {count}?",
     "remove_dups_confirm": "Tuma {count} duplikado?",

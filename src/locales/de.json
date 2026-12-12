@@ -1023,6 +1023,7 @@
     "trash_duplicates": "Duplikate entfernen ({count})",
     "remove_all": "Alle entfernen ({count})",
     "skip_group": "Gruppe überspringen",
+    "view_photo": "Foto ansehen",
     "keep_one": "Eins behalten",
     "remove_all_confirm": "Alle {count} entfernen?",
     "remove_dups_confirm": "{count} Duplikat(e) entfernen?",

@@ -1,20 +1,27 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { formatBytes } from '@/utils/format';
 import { useDuplicatesStore } from '@/stores/duplicates';
 import DuplicateThumb from '@/components/duplicates/DuplicateThumb.vue';
-import type { DuplicateGroupView } from '@/types/duplicates';
+import MediaViewer from '@/components/MediaViewer.vue';
+import type { DuplicateGroupView, DuplicateMemberView } from '@/types/duplicates';
+import type { MediaItem } from '@/types/media';
 
 const store = useDuplicatesStore();
+const { t } = useI18n();
 
 const keepSelections = ref<Record<string, string>>({});
 const dismissedGroupKeys = ref<Set<string>>(new Set());
 const removingGroup = ref<number | null>(null);
-const confirmDialog = ref<{
+const confirmDialogOpen = ref(false);
+const confirmDialogData = ref<{
   group: DuplicateGroupView;
   gi: number;
   mode: 'trash' | 'remove_all';
 } | null>(null);
+const viewerOpen = ref(false);
+const viewerPhoto = ref<MediaItem | null>(null);
 
 // Large libraries can produce thousands of duplicate groups. Render them a
 // page at a time so the Space saver page scrolls smoothly instead of mounting
@@ -72,6 +79,20 @@ const scanPercent = computed(() => {
   return `${Math.min(100, Math.round((p.done / p.total) * 100))}%`;
 });
 
+const confirmDialogTitle = computed(() => {
+  if (!confirmDialogData.value) return '';
+  const { group, mode } = confirmDialogData.value;
+  const count = mode === 'remove_all' ? group.members.length : group.members.length - 1;
+  return mode === 'remove_all'
+    ? t('duplicates.remove_all_confirm', { count })
+    : t('duplicates.remove_dups_confirm', { count });
+});
+
+function closeConfirmDialog(): void {
+  confirmDialogOpen.value = false;
+  confirmDialogData.value = null;
+}
+
 function groupKey(group: DuplicateGroupView): string {
   return group.members
     .map((m) => m.id)
@@ -93,18 +114,21 @@ function selectKeep(group: DuplicateGroupView, id: string): void {
 
 async function trashGroup(group: DuplicateGroupView, gi: number): Promise<void> {
   if (removingGroup.value !== null) return;
-  confirmDialog.value = { group, gi, mode: 'trash' };
+  confirmDialogData.value = { group, gi, mode: 'trash' };
+  confirmDialogOpen.value = true;
 }
 
 async function trashAllGroup(group: DuplicateGroupView, gi: number): Promise<void> {
   if (removingGroup.value !== null) return;
-  confirmDialog.value = { group, gi, mode: 'remove_all' };
+  confirmDialogData.value = { group, gi, mode: 'remove_all' };
+  confirmDialogOpen.value = true;
 }
 
 async function confirmAction(): Promise<void> {
-  if (!confirmDialog.value) return;
-  const { group, gi, mode } = confirmDialog.value;
-  confirmDialog.value = null;
+  if (!confirmDialogData.value) return;
+  const { group, gi, mode } = confirmDialogData.value;
+  confirmDialogData.value = null;
+  confirmDialogOpen.value = false;
   removingGroup.value = gi;
   try {
     if (mode === 'trash') {
@@ -119,7 +143,26 @@ async function confirmAction(): Promise<void> {
 }
 
 function cancelAction(): void {
-  confirmDialog.value = null;
+  closeConfirmDialog();
+}
+
+function viewPhoto(member: DuplicateMemberView): void {
+  viewerPhoto.value = {
+    id: Number(member.id),
+    location: member.location,
+    encoded: null,
+    created: '',
+    indexed: 0,
+    favorite: false,
+    aesthetics_score: member.aesthetics ?? null,
+    ai_status: null,
+    latitude: null,
+    longitude: null,
+    objects: null,
+    properties: null,
+    caption: null,
+  } as unknown as MediaItem;
+  viewerOpen.value = true;
 }
 
 // Reset transient per-scan state whenever a fresh scan starts or completes.
@@ -129,7 +172,7 @@ watch(
     if (v) {
       keepSelections.value = {};
       removingGroup.value = null;
-      confirmDialog.value = null;
+      closeConfirmDialog();
     }
   },
 );
@@ -138,7 +181,7 @@ watch(
   () => {
     keepSelections.value = {};
     removingGroup.value = null;
-    confirmDialog.value = null;
+    closeConfirmDialog();
     visibleCount.value = PAGE_SIZE;
   },
 );
@@ -333,7 +376,20 @@ onMounted(() => {
             @click="selectKeep(group, member.id)"
             @keydown.enter="selectKeep(group, member.id)"
           >
-            <DuplicateThumb :id="member.id" :location="member.location" />
+            <div class="duplicate-thumb-wrapper">
+              <DuplicateThumb :id="member.id" :location="member.location" />
+              <v-btn
+                icon
+                size="small"
+                variant="flat"
+                color="primary"
+                class="view-btn"
+                :aria-label="$t('duplicates.view_photo')"
+                @click.stop="viewPhoto(member)"
+              >
+                <v-icon size="18">mdi-magnify</v-icon>
+              </v-btn>
+            </div>
             <div class="duplicate-member-badge" v-if="isKeep(group, member.id)">
               <v-icon size="14">mdi-check</v-icon>
             </div>
@@ -341,7 +397,7 @@ onMounted(() => {
               <v-icon size="16" color="#fff">mdi-delete</v-icon>
             </div>
             <div class="duplicate-member-label">
-              <span v-if="isKeep(group, member.id)" class="font-weight-bold text-primary">{{
+              <span v-if="isKeep(group, member.id)" class="font-weight-bold text-white">{{
                 $t('duplicates.keep')
               }}</span>
               <span
@@ -376,19 +432,22 @@ onMounted(() => {
     </div>
   </v-container>
 
+  <!-- Viewer for individual photos -->
+  <MediaViewer
+    v-model="viewerOpen"
+    :photos="viewerPhoto ? [viewerPhoto] : []"
+    :index="0"
+  />
+
   <!-- Confirmation Dialog -->
   <v-dialog
-    :value="confirmDialog !== null"
-    @update:model-value="(v) => { if (!v) confirmDialog.value = null }"
+    :value="confirmDialogOpen"
+    @update:model-value="closeConfirmDialog"
     max-width="420"
   >
     <v-card rounded="xl" class="pa-4">
       <v-card-title class="text-h6 font-weight-bold text-high-emphasis">
-        {{
-          confirmDialog?.mode === 'remove_all'
-            ? $t('duplicates.remove_all_confirm', { count: confirmDialog!.group.members.length })
-            : $t('duplicates.remove_dups_confirm', { count: confirmDialog!.group.members.length - 1 })
-        }}
+        {{ confirmDialogTitle }}
       </v-card-title>
       <v-card-text class="text-body-2 text-medium-emphasis">
         This action cannot be undone. Photos will be moved to trash.
@@ -428,6 +487,26 @@ onMounted(() => {
   gap: 12px;
   overflow-x: auto;
   padding-bottom: 4px;
+}
+
+.duplicate-thumb-wrapper {
+  position: relative;
+  flex: 0 0 auto;
+  width: 128px;
+  height: 128px;
+}
+
+.view-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 5;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 }
 
 .duplicate-member {
