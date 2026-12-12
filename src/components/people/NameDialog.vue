@@ -27,10 +27,7 @@ const similarityPercent = computed(() =>
 // from "Suggest names" instead of clicking a face card).
 const faceImageSrc = computed(() => {
   if (props.activeFace) {
-    return getFaceImageSrc(
-      props.activeFace.representative_crop,
-      props.activeFace.encoded,
-    );
+    return getFaceImageSrc(props.activeFace.representative_crop, props.activeFace.encoded);
   }
   if (props.suggestion) {
     return getFaceImageSrc(
@@ -95,11 +92,7 @@ function handleSkip(): void {
 
         <div class="d-flex justify-center mb-8">
           <v-avatar size="160" color="surface-light" class="border elevation-2">
-            <v-img
-              v-if="faceImageSrc"
-              :src="faceImageSrc"
-              cover
-            ></v-img>
+            <v-img v-if="faceImageSrc" :src="faceImageSrc" cover></v-img>
           </v-avatar>
         </div>
 
