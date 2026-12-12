@@ -519,30 +519,74 @@ jobs:
           cp "$LIBCXX" "$JNILIBS/"
           echo "jniLibs now contains:"; ls -la "$JNILIBS"
 
-      # app/build.gradle.kts signs releases with the debug keystore at
-      # ~/.android/debug.keystore (standard Android debug credentials). That
-      # file does not exist on fresh runners, and generating a random one per
-      # run would change the APK signature every release, so a fixed keystore
-      # is stored in ANDROID_KEYSTORE_B64.
+      - name: Set Android package version from release tag
+        env:
+          RELEASE_VERSION: ${{ needs.ci-gate.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import re
+          import os
+          from pathlib import Path
+
+          version = os.environ["RELEASE_VERSION"]
+          match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version)
+          if not match:
+              raise SystemExit(f"Invalid Android release version: {version}")
+          major, minor, patch = map(int, match.groups())
+          if minor >= 1000 or patch >= 1000:
+              raise SystemExit(f"Version cannot be encoded as Android versionCode: {version}")
+          version_code = major * 1_000_000 + minor * 1_000 + patch
+          if not 1 <= version_code <= 2_100_000_000:
+              raise SystemExit(f"Android versionCode is out of range: {version_code}")
+
+          properties = Path("src-tauri/gen/android/app/tauri.properties")
+          lines = properties.read_text().splitlines()
+          values = {
+              "tauri.android.versionName": version,
+              "tauri.android.versionCode": str(version_code),
+          }
+          for key, value in values.items():
+              pattern = re.compile(rf"^{re.escape(key)}=.*$")
+              matches = [i for i, line in enumerate(lines) if pattern.match(line)]
+              if len(matches) != 1:
+                  raise SystemExit(f"Expected exactly one {key} in {properties}")
+              lines[matches[0]] = f"{key}={value}"
+          properties.write_text("\n".join(lines) + "\n")
+          print(f"Android version: {version} ({version_code})")
+          PY
+
+      # Use the same stable debug certificate for each APK. This key is
+      # restored from ANDROID_KEYSTORE_B64; a runner-generated key would
+      # change the APK signature and prevent installing updates in place.
       - name: Restore signing keystore
         run: |
           mkdir -p ~/.android
           echo "${{ secrets.ANDROID_KEYSTORE_B64 }}" | base64 -d > ~/.android/debug.keystore
 
-      - name: Build APK
+      - name: Build installable debug APK
         working-directory: src-tauri/gen/android
-        # The .so was already built with cargo-ndk and copied into jniLibs
-        # above; skip the in-Gradle Rust rebuild (which would also need the
-        # x86_64-linux-android target this job does not install).
-        run: ./gradlew assembleUniversalRelease -PskipRustBuild=true
+        # The .so was already built with cargo-ndk and copied into jniLibs.
+        # BuildTask honors skipRustBuild, avoiding a redundant cargo tauri call.
+        run: ./gradlew assembleUniversalDebug -PskipRustBuild=true
 
-      - name: Upload APK to Release
+      - name: Name debug APK
+        env:
+          RELEASE_VERSION: ${{ needs.ci-gate.outputs.version }}
+        run: |
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk/universal/debug -maxdepth 1 -name '*.apk' -print -quit)
+          if [ -z "$APK" ]; then
+            echo "::error::Universal debug APK was not produced"
+            exit 1
+          fi
+          cp "$APK" "Siegu-Android-debug-${RELEASE_VERSION}.apk"
+
+      - name: Upload debug APK to Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         # gh resolves draft releases by tag, unlike the REST "release by tag"
         # endpoint, so this appends to the shared draft instead of creating
         # a duplicate release object.
-        run: gh release upload "${{ needs.ci-gate.outputs.tag_name }}" src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk --clobber
+        run: gh release upload "${{ needs.ci-gate.outputs.tag_name }}" "Siegu-Android-debug-${{ needs.ci-gate.outputs.version }}.apk" --clobber
 
   # NOTE (2026-12-11): the iOS simulator gate job was temporarily removed —
   # GitHub is not acquiring macOS runners. Restore it from git history

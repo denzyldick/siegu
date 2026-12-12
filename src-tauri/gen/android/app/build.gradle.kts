@@ -34,6 +34,7 @@ android {
     }
     buildTypes {
         getByName("debug") {
+            signingConfig = signingConfigs["debugKeystore"]
             manifestPlaceholders["usesCleartextTraffic"] = "true"
             isDebuggable = true
             isJniDebuggable = true

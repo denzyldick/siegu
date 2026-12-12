@@ -56,13 +56,10 @@ cp target/aarch64-linux-android/release/libsiegu_lib.so \
 
 echo "=== Building APK ==="
 cd src-tauri/gen/android
-ANDROID_HOME="$ANDROID_HOME" ./gradlew assembleUniversalRelease -PskipRustBuild=true
+ANDROID_HOME="$ANDROID_HOME" ./gradlew assembleUniversalDebug -PskipRustBuild=true
 
 echo "=== Installing on device ==="
-APK="$(find app/build/outputs/apk/universal/release -name '*.apk' 2>/dev/null | head -1)"
-if [ -z "$APK" ]; then
-  APK="$(find app/build/outputs/apk/universal/debug -name '*.apk' | head -1)"
-fi
+APK="$(find app/build/outputs/apk/universal/debug -name '*.apk' -print -quit)"
 if [ -n "$APK" ]; then
   adb install -r "$APK"
   echo "Installed $APK on device"
