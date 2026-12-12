@@ -1422,6 +1422,10 @@ function clearPersonFilters(): void {
 }
 
 function onSectionTileClick(section: AlbumSection): void {
+  if (section.id === 'trash') {
+    trashView.value = true;
+    return;
+  }
   if (OVERVIEW_SECTION_IDS.includes(section.id)) {
     openSection(section);
   } else {
