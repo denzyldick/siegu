@@ -910,10 +910,19 @@ function onFullPhotoError(): void {
   photoLoadingVisible.value = false;
 }
 
+const isVideo = computed(() => {
+  if (!currentPhoto.value?.location) return false;
+  return checkIsVideo(currentPhoto.value.location);
+});
+
+const isViewOnly = computed((): boolean => !!currentPhoto.value?.view_only);
+
 // Load per-photo details (faces, OCR, transcript, model timings) whenever the
 // viewer opens or the displayed photo changes. These used to run only from the
 // index watcher, so opening the viewer on the very first photo never fetched
-// its OCR/timing data.
+// its OCR/timing data. Declared after `isVideo` because the immediate callback
+// would otherwise hit its temporal dead zone when a photo is already selected
+// at mount.
 watch(
   () => [visible.value, currentPhoto.value?.id ?? ''] as const,
   ([isVisible]) => {
@@ -925,13 +934,6 @@ watch(
   },
   { immediate: true },
 );
-
-const isVideo = computed(() => {
-  if (!currentPhoto.value?.location) return false;
-  return checkIsVideo(currentPhoto.value.location);
-});
-
-const isViewOnly = computed((): boolean => !!currentPhoto.value?.view_only);
 
 const aestheticsDisplay = computed((): string | null => {
   const score = currentPhoto.value?.aesthetics_score;

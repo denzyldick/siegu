@@ -148,7 +148,9 @@ function cancelAction(): void {
 
 function viewPhoto(member: DuplicateMemberView): void {
   viewerPhoto.value = {
-    id: Number(member.id),
+    // Photo ids are opaque strings (e.g. "6buZLU5"), not numbers. Coercing
+    // with Number() yields NaN and media URLs become /thumb/NaN.
+    id: member.id,
     location: member.location,
     encoded: null,
     created: '',

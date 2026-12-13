@@ -41,24 +41,31 @@ class FakeIntersectionObserver {
 }
 
 describe('MediaCard — keyboard and accessibility', () => {
+  // The decode queue is module-global, so leaked mounted cards from earlier
+  // tests would hold slots and starve later ones. Unmount everything.
+  const mounted: ReturnType<typeof mount>[] = [];
+
   beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
   });
 
   afterEach(() => {
+    while (mounted.length > 0) mounted.pop()?.unmount();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
   function mountCard(item: MediaItem = makeItem()) {
-    return mount(MediaCard, {
+    const wrapper = mount(MediaCard, {
       props: { path: item, selected: false, selectionMode: false },
       global: {
         stubs: { 'v-icon': true, 'v-btn': true },
         mocks: { $t: (msg: string) => msg },
       },
     });
+    mounted.push(wrapper);
+    return wrapper;
   }
 
   it('is a labelled, focusable button with a stable photo id', () => {
@@ -101,6 +108,26 @@ describe('MediaCard — keyboard and accessibility', () => {
     await wrapper.vm.$nextTick();
 
     expect(wrapper.emitted('click')).toBeUndefined();
+  });
+
+  it('renders an inline encoded thumbnail that is already set on mount', async () => {
+    // Trash rows include their data-URL thumbnail in the RPC payload, so the
+    // card's image source exists from the very first render. The pending-source
+    // watcher must initialise immediately or no <img> is ever created.
+    const encoded = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ';
+    const wrapper = mountCard(makeItem({ encoded }));
+
+    // The decode queue is global and rate-limits slot grants. Earlier tests
+    // may have pushed `lastGrantTime` forward, so advance well past it.
+    for (let i = 0; i < 10; i++) {
+      vi.advanceTimersByTime(200);
+      await Promise.resolve();
+      await wrapper.vm.$nextTick();
+    }
+
+    const img = wrapper.find('img');
+    expect(img.exists()).toBe(true);
+    expect(img.attributes('src')).toBe(encoded);
   });
 
   it('double activation within the tap window favourites instead of opening', async () => {

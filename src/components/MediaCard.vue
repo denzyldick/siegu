@@ -445,27 +445,34 @@ const posterSrc = computed(() => {
 
 // Keep pending refs in sync with the computed sources. Effective refs are
 // only assigned from pending when the card is visible and a decode slot is
-// free.
-watch([imageSrc, posterSrc], ([newImage, newPoster]) => {
-  pendingImageSrc.value = newImage;
-  pendingPosterSrc.value = newPoster ?? undefined;
-  if (!hasEnteredViewport) return;
-  if (decodeSlot) {
-    if (newImage) {
-      effectiveImageSrc.value = newImage;
-      effectivePosterSrc.value = undefined;
-    } else if (newPoster) {
-      effectivePosterSrc.value = newPoster;
-      effectiveImageSrc.value = undefined;
+// free. `immediate` is essential: some callers (e.g. trash) include inline
+// `encoded` data URLs, so `imageSrc` is already set on mount and a non-immediate
+// watcher would never fire — leaving `pendingImageSrc` empty and the card
+// without an <img> element at all.
+watch(
+  [imageSrc, posterSrc],
+  ([newImage, newPoster]) => {
+    pendingImageSrc.value = newImage;
+    pendingPosterSrc.value = newPoster ?? undefined;
+    if (!hasEnteredViewport) return;
+    if (decodeSlot) {
+      if (newImage) {
+        effectiveImageSrc.value = newImage;
+        effectivePosterSrc.value = undefined;
+      } else if (newPoster) {
+        effectivePosterSrc.value = newPoster;
+        effectiveImageSrc.value = undefined;
+      } else {
+        effectiveImageSrc.value = undefined;
+        effectivePosterSrc.value = undefined;
+      }
     } else {
-      effectiveImageSrc.value = undefined;
-      effectivePosterSrc.value = undefined;
+      const src = newImage ?? newPoster;
+      if (src) attemptDecode(src);
     }
-  } else {
-    const src = newImage ?? newPoster;
-    if (src) attemptDecode(src);
-  }
-});
+  },
+  { immediate: true },
+);
 
 const notSynced = computed((): boolean => !!props.path?.sync_needed && !props.path?.received);
 

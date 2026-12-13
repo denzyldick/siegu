@@ -445,7 +445,10 @@ function handleWindowKeydown(e: KeyboardEvent): void {
 
   if (e.key === 'Escape' && isFullscreen.value) {
     e.stopImmediatePropagation();
-    void document.exitFullscreen();
+    // The browser may already have left fullscreen (or never entered it), in
+    // which case exitFullscreen() rejects. Never let that become an
+    // unhandled rejection during viewer teardown.
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     return;
   }
 
@@ -652,7 +655,7 @@ onUnmounted(() => {
   document.removeEventListener('enterpictureinpicture', onPiPChange);
   document.removeEventListener('leavepictureinpicture', onPiPChange);
   if (document.fullscreenElement === containerRef.value) {
-    void document.exitFullscreen();
+    void document.exitFullscreen().catch(() => {});
   }
 });
 </script>
