@@ -163,7 +163,7 @@ jobs:
           if ! gh release view "$TAG" --json id >/dev/null 2>&1; then
             gh release create "$TAG" --draft --target "$HEAD_SHA" \
               --title "$TITLE" \
-              --notes "Automated build for v${VERSION} (${SHORT_SHA}). Review the assets, then publish to ship."
+              --notes "Automated build for v${VERSION} (${SHORT_SHA}). Published automatically once every platform attached its binaries."
             echo "Created draft release $TAG"
           else
             echo "Release $TAG already exists — assets will be appended"
@@ -558,10 +558,24 @@ jobs:
       # Use the same stable debug certificate for each APK. This key is
       # restored from ANDROID_KEYSTORE_B64; a runner-generated key would
       # change the APK signature and prevent installing updates in place.
+      # If the secret is missing or does not decode to a valid keystore
+      # with the debug credentials build.gradle.kts expects, fall back to
+      # generating a standard debug keystore: an installable APK with a
+      # fresh signature beats a failed release job.
       - name: Restore signing keystore
         run: |
           mkdir -p ~/.android
-          echo "${{ secrets.ANDROID_KEYSTORE_B64 }}" | base64 -d > ~/.android/debug.keystore
+          echo "${{ secrets.ANDROID_KEYSTORE_B64 }}" | base64 -d > ~/.android/debug.keystore 2>/dev/null || true
+          if keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+            echo "Restored stable debug keystore from ANDROID_KEYSTORE_B64"
+          else
+            echo "::warning::ANDROID_KEYSTORE_B64 missing or invalid; generating a fresh debug keystore. The APK signature will differ from previous builds, so in-place updates over them will not install."
+            rm -f ~/.android/debug.keystore
+            keytool -genkeypair -keystore ~/.android/debug.keystore \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
 
       - name: Build installable debug APK
         working-directory: src-tauri/gen/android
@@ -587,6 +601,50 @@ jobs:
         # endpoint, so this appends to the shared draft instead of creating
         # a duplicate release object.
         run: gh release upload "${{ needs.ci-gate.outputs.tag_name }}" "Siegu-Android-debug-${{ needs.ci-gate.outputs.version }}.apk" --clobber
+
+  # ── Publish once every platform attached its binaries ───────────────
+  # The draft is only published when the full asset set is present, so a
+  # partial or empty release can never ship (v0.1.18 went out with 0
+  # assets; that must not repeat). If anything is missing this job fails
+  # and the release stays a draft for manual inspection.
+  publish:
+    needs: [ci-gate, desktop, android]
+    if: needs.ci-gate.outputs.should_release == 'true'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify assets and publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.ci-gate.outputs.tag_name }}
+          VERSION: ${{ needs.ci-gate.outputs.version }}
+        run: |
+          set -euo pipefail
+          ASSETS=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          echo "Assets on draft $TAG:"
+          printf '%s\n' "$ASSETS"
+          MISSING=0
+          check() {
+            if ! printf '%s\n' "$ASSETS" | grep -qiE "$2"; then
+              echo "::error::Missing $1 asset (pattern: $2)"
+              MISSING=1
+            fi
+          }
+          check "Windows setup .exe" '\.exe$'
+          check "Windows .msi" '\.msi$'
+          check "Linux AppImage" '\.appimage$'
+          check "Linux .deb" '\.deb$'
+          if ! printf '%s\n' "$ASSETS" | grep -qxF "Siegu-Android-debug-${VERSION}.apk"; then
+            echo "::error::Missing Android APK asset (Siegu-Android-debug-${VERSION}.apk)"
+            MISSING=1
+          fi
+          if [ "$MISSING" -eq 1 ]; then
+            echo "::error::Draft $TAG is incomplete; leaving it unpublished."
+            exit 1
+          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          echo "Published $TAG"
 
   # NOTE (2026-12-11): the iOS simulator gate job was temporarily removed —
   # GitHub is not acquiring macOS runners. Restore it from git history

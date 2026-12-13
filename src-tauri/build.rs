@@ -34,11 +34,18 @@ fn main() {
 // "Failed to copy cef file libEGL.so ... No such file or directory"
 // even though the application itself builds fine.
 //
-// The bundler copies from the resolved CEF distribution directory, so
-// recreate equivalent stubs there when they are missing. This runs in
-// the app's build script, i.e. during `cargo build` and therefore
-// before bundling starts. It only creates files that are absent and
-// never overwrites a real distribution file.
+// The bundler copies from the resolved CEF distribution directory
+// (confirmed on Windows: release run 94 failed copying libEGL.dll out
+// of %LOCALAPPDATA%\tauri-cef\<version>\cef_windows_x86_64\), so
+// recreate equivalent stubs there when they are missing. The Linux
+// AppImage error only names the destination (Siegu.AppDir/bin), so
+// also stage the stubs next to the binary in the profile directory,
+// where cef-dll-sys puts the other CEF runtime files and where older
+// CEF distributions shipped these stubs anyway. Either way the
+// bundler finds them. This runs in the app's build script, i.e.
+// during `cargo build` and therefore before bundling starts. It only
+// creates files that are absent and never overwrites a real
+// distribution file.
 //
 // The stubs must be real shared libraries, not empty files: the .deb
 // bundler runs `strip` on every copied .so and fails the build when
@@ -57,7 +64,15 @@ fn stage_cef_angle_stubs() {
         return;
     };
 
-    let dirs = cef_distribution_dirs(marker);
+    let mut dirs = cef_distribution_dirs(marker);
+    // Next to the binary as well (see header comment): the profile
+    // directory is where the other CEF runtime files live at bundle
+    // time.
+    if let Some(profile_dir) = profile_dir() {
+        if !dirs.contains(&profile_dir) {
+            dirs.push(profile_dir);
+        }
+    }
     if dirs.is_empty() {
         // No CEF distribution resolved on this machine (e.g. `cargo check`
         // before any CEF download). Nothing to stage; bundling will
@@ -108,6 +123,22 @@ fn stage_cef_angle_stubs() {
                 println!("cargo::warning=Could not stage CEF stub {}", dest.display());
             }
         }
+    }
+}
+
+// The Cargo profile directory the binary is written to
+// (target/<profile>, or target/<triple>/<profile> when cross-building),
+// derived from OUT_DIR (<profile>/build/<pkg>-<hash>/out). Returns None
+// when the layout does not match, so stubs are never staged into a
+// guessed directory.
+fn profile_dir() -> Option<PathBuf> {
+    let out_dir = PathBuf::from(std::env::var_os("OUT_DIR")?);
+    let profile = std::env::var("PROFILE").ok()?;
+    let dir = out_dir.ancestors().nth(3)?.to_path_buf();
+    if dir.file_name().is_some_and(|name| name == profile.as_str()) {
+        Some(dir)
+    } else {
+        None
     }
 }
 

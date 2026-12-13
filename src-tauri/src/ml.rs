@@ -216,7 +216,12 @@ mod tests {
         let config_path = config_dir.display().to_string();
         let faces_dir = config_dir.join("faces").display().to_string();
 
-        let config: HashMap<String, String> = HashMap::new();
+        // MiDaS is opt-in in production (`midas_enabled`, depth output is
+        // currently unused), so opt in here to verify the model in the
+        // downloaded suite actually loads. With an empty config the loader
+        // skips it by design and the assert below can never pass.
+        let mut config: HashMap<String, String> = HashMap::new();
+        config.insert("midas_enabled".to_string(), "true".to_string());
         let loaded =
             siegu_core::ml_engine::models::load_models(&config_path, &config, Vec::new(), &|msg| {
                 println!("[models] {msg}")
