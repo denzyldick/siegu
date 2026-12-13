@@ -12,7 +12,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean];
-  save: [faceId: number | string, name: string];
+  save: [faceId: number | string, name: string, groupId: number | string | null];
   skip: [unnamedPersonId: string];
 }>();
 
@@ -51,7 +51,8 @@ function handleSave(): void {
   const faceId =
     props.activeFace?.representative_face_id ?? props.suggestion?.representative_face_id;
   if (faceId === null || faceId === undefined) return;
-  emit('save', faceId, name);
+  const groupId = props.activeFace?.id ?? props.suggestion?.unnamed_person_id ?? null;
+  emit('save', faceId, name, groupId);
 }
 
 function useSuggestion(): void {

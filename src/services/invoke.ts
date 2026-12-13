@@ -292,7 +292,14 @@ export async function invoke<T>(command: string, args?: InvokeArgs): Promise<T> 
   if (backend?.request) {
     try {
       const result = await backend.request(command, args ?? {});
-      if (result !== undefined) return result as T;
+      if (result !== undefined) {
+        // Commands flagged `stringify: true` in the RPC catalog are serialized
+        // to a JSON string on the Rust side (Tauri) or by `requestCommand`
+        // (browserHandlers). The generic backend.request path returns the
+        // already-parsed value, so stringify it here to match the Tauri
+        // contract that callers (e.g. JSON.parse) expect.
+        return (STRINGIFY_RESULT.has(command) ? JSON.stringify(result) : result) as T;
+      }
     } catch {
       // host rejected the command; fall through to the graceful default
     }

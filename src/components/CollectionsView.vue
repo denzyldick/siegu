@@ -964,6 +964,7 @@ const {
   fetchClusterFaces,
   removeFace,
   suggestNames,
+  getNameCandidates,
 } = usePeople();
 
 const sections = computed(() => albumsStore.sections);
@@ -1516,11 +1517,21 @@ function openSharePerson(): void {
 
 function promptName(group: Person): void {
   activeFace.value = group;
-  // Look up a suggestion for this group if we have any loaded.
-  const index = suggestions.value.findIndex((s) => s.unnamed_person_id === String(group.id));
-  suggestionIndex.value = index >= 0 ? index : 0;
-  activeSuggestion.value = index >= 0 ? suggestions.value[index] : null;
+  // Prefer a suggestion we already have (e.g. the bulk review queue), then
+  // fall back to the lazily computed candidate list. The dialog opens right
+  // away so the face is visible while a first-time scan runs.
+  const loadedIndex = suggestions.value.findIndex((s) => s.unnamed_person_id === String(group.id));
+  suggestionIndex.value = loadedIndex >= 0 ? loadedIndex : 0;
+  activeSuggestion.value = loadedIndex >= 0 ? suggestions.value[loadedIndex] : null;
   nameDialog.value = true;
+  if (activeSuggestion.value === null) {
+    const groupId = String(group.id);
+    void getNameCandidates().then((candidates) => {
+      // Ignore late results if the user closed the dialog or moved on.
+      if (!nameDialog.value || String(activeFace.value?.id) !== groupId) return;
+      activeSuggestion.value = candidates.find((s) => s.unnamed_person_id === groupId) ?? null;
+    });
+  }
 }
 
 function promptNameFromCluster(): void {
@@ -1533,11 +1544,15 @@ async function handleViewCluster(group: Person): Promise<void> {
   clusterDialog.value = true;
 }
 
-async function handleSaveName(faceId: number | string, name: string): Promise<void> {
+async function handleSaveName(
+  faceId: number | string,
+  name: string,
+  groupId: number | string | null = null,
+): Promise<void> {
   // True when the dialog was opened via "Suggest names" (no specific face card
   // was clicked). In that case keep walking the suggestion queue after saving.
   const fromSuggestionQueue = activeFace.value === null && activeSuggestion.value !== null;
-  const ok = await savePeopleName(faceId, name);
+  const ok = await savePeopleName(faceId, name, groupId);
   if (!ok) return;
   clusterDialog.value = false;
   await albumsStore.loadSections();

@@ -264,8 +264,11 @@ export async function getPersonCooccurrences(
 }
 
 // Face/person ids are TEXT in the database; these handlers require strings.
-export async function assignNameToFace(faceId: number | string, name: string): Promise<void> {
-  await call<unknown>('assign_name_to_face', { faceId: String(faceId), name });
+export async function assignNameToFace(faceId: number | string, name: string): Promise<string> {
+  // The backend merges into an existing person when the name already exists
+  // and returns that person's id; otherwise it names the anonymous group and
+  // returns its id. Callers need it to update the in-memory lists in place.
+  return call<string>('assign_name_to_face', { faceId: String(faceId), name });
 }
 
 export async function renamePerson(id: number | string, newName: string): Promise<void> {

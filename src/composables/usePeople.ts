@@ -1,7 +1,7 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import { listen } from '@/services/invoke';
-import type { Person, NameSuggestionReview } from '@/types/person';
+import type { Person, NameSuggestionReview, FaceNameSuggestion } from '@/types/person';
 import {
   getPeople,
   getUnnamedFaces,
@@ -14,6 +14,7 @@ import {
   mergePeople,
   deleteFace,
   applyNameSuggestions,
+  suggestNamesForUnnamedFaces,
 } from '@/services/tauri';
 import { getFaceImageSrc, normalizeIndexingCount } from '@/composables/useMediaUtils';
 
@@ -29,12 +30,41 @@ export function usePeople() {
   const indexingCount = ref(0);
   const unlistenProgress = ref<UnlistenFn | null>(null);
 
+  // Cross-group name candidates, computed on the first face click instead of
+  // on page load: comparing every unnamed group against every named person is
+  // the expensive part of the suggestion scan. Cached until a name changes,
+  // which is when the named centroids (and therefore the matches) move.
+  let nameCandidates: FaceNameSuggestion[] | null = null;
+  let nameCandidatesPromise: Promise<FaceNameSuggestion[]> | null = null;
+
+  function getNameCandidates(): Promise<FaceNameSuggestion[]> {
+    if (nameCandidates) return Promise.resolve(nameCandidates);
+    if (!nameCandidatesPromise) {
+      nameCandidatesPromise = suggestNamesForUnnamedFaces()
+        .then((list) => {
+          nameCandidates = list;
+          return list;
+        })
+        .catch((e) => {
+          console.error('Failed to suggest names:', e);
+          return [];
+        })
+        .finally(() => {
+          nameCandidatesPromise = null;
+        });
+    }
+    return nameCandidatesPromise;
+  }
+
   async function fetchData(): Promise<void> {
     try {
       people.value = await getPeople();
       unnamedTotal.value = await countUnnamedFaces().catch(() => 0);
       unnamedFaces.value = await getUnnamedFaces(0, UNNAMED_PAGE_SIZE);
       unnamedTotal.value = Math.max(unnamedTotal.value, unnamedFaces.value.length);
+      // Fresh people/embeddings may have changed since the last suggestion
+      // scan (indexing, merges), so don't serve stale candidates.
+      nameCandidates = null;
     } catch (e) {
       console.error('Failed to fetch people data:', e);
     }
@@ -71,17 +101,42 @@ export function usePeople() {
     }
   }
 
-  async function saveName(faceId: number | string, name: string): Promise<boolean> {
+  async function saveName(
+    faceId: number | string,
+    name: string,
+    groupId?: number | string | null,
+  ): Promise<boolean> {
     try {
-      await assignNameToFace(faceId, name);
+      const targetId = await assignNameToFace(faceId, name);
+      // Naming one group moves the named centroids, so cached matches for the
+      // other groups can change. Drop them and recompute on the next click.
+      nameCandidates = null;
       // Update in place instead of full refetch: move the named group from
       // unnamedFaces to people so the grid doesn't remount/reload thumbnails.
+      // `groupId` is the unnamed group's person id (the emitted `faceId` is a
+      // face id, which never equals the group id). Fall back to the group's
+      // representative face so callers that don't pass it still work.
       const faceIdStr = String(faceId);
-      const idx = unnamedFaces.value.findIndex((f) => String(f.id) === faceIdStr);
+      const groupIdStr = groupId == null ? null : String(groupId);
+      const idx = unnamedFaces.value.findIndex(
+        (f) =>
+          (groupIdStr !== null && String(f.id) === groupIdStr) ||
+          String(f.representative_face_id) === faceIdStr,
+      );
       if (idx !== -1) {
-        const group = unnamedFaces.value[idx];
-        unnamedFaces.value.splice(idx, 1);
-        people.value.push({ ...group, name } as Person);
+        const group = unnamedFaces.value.splice(idx, 1)[0];
+        unnamedTotal.value = Math.max(0, unnamedTotal.value - 1);
+        const existing = people.value.find((p) => String(p.id) === String(targetId));
+        if (existing) {
+          // The name matched a person we already show: the backend merged the
+          // anonymous group into them, so add its faces instead of appending a
+          // duplicate row.
+          if (String(existing.id) !== String(group.id)) {
+            existing.face_count += group.face_count;
+          }
+        } else {
+          people.value.push({ ...group, id: targetId as unknown as number, name });
+        }
       }
       return true;
     } catch (e) {
@@ -178,6 +233,7 @@ export function usePeople() {
     fetchClusterFaces,
     removeFace,
     suggestNames,
+    getNameCandidates,
     formatIndexingCount,
     getFaceImageSrc,
   };
