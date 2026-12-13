@@ -233,8 +233,16 @@ jobs:
       - name: Install dependencies (Ubuntu only)
         if: matrix.platform == 'ubuntu-24.04'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y pkg-config build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libgtk-4-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev nasm
+          # apt mirrors flake occasionally (cli-build died here on
+          # 2026-12-13, failing the whole Ubuntu workflow); retry a few
+          # times before giving up.
+          ok=0
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y pkg-config build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libgtk-4-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev nasm; then ok=1; break; fi
+            echo "apt attempt $attempt failed; retrying in 15s"
+            sleep 15
+          done
+          [ "$ok" = 1 ]
 
       - name: Install dependencies (macOS only)
         if: matrix.platform == 'macos-latest'
@@ -424,7 +432,14 @@ jobs:
           cache-key-suffix: release-android
 
       - name: Install build dependencies
-        run: sudo apt-get update && sudo apt-get install -y nasm
+        run: |
+          ok=0
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y nasm; then ok=1; break; fi
+            echo "apt attempt $attempt failed; retrying in 15s"
+            sleep 15
+          done
+          [ "$ok" = 1 ]
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk

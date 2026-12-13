@@ -105,8 +105,16 @@ jobs:
 
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y pkg-config build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libgtk-4-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev ffmpeg nasm
+          # apt mirrors flake occasionally (cli-build died here on
+          # 2026-12-13, failing the whole Ubuntu workflow); retry a few
+          # times before giving up.
+          ok=0
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y pkg-config build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libgtk-4-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev ffmpeg nasm; then ok=1; break; fi
+            echo "apt attempt $attempt failed; retrying in 15s"
+            sleep 15
+          done
+          [ "$ok" = 1 ]
 
       - run: cargo test
         working-directory: src-tauri
@@ -135,8 +143,16 @@ jobs:
 
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y pkg-config build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libgtk-4-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev ffmpeg nasm
+          # apt mirrors flake occasionally (cli-build died here on
+          # 2026-12-13, failing the whole Ubuntu workflow); retry a few
+          # times before giving up.
+          ok=0
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y pkg-config build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libgtk-4-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev ffmpeg nasm; then ok=1; break; fi
+            echo "apt attempt $attempt failed; retrying in 15s"
+            sleep 15
+          done
+          [ "$ok" = 1 ]
 
       - run: bun install
 
@@ -162,8 +178,16 @@ jobs:
 
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y pkg-config build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libgtk-4-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev ffmpeg nasm
+          # apt mirrors flake occasionally (cli-build died here on
+          # 2026-12-13, failing the whole Ubuntu workflow); retry a few
+          # times before giving up.
+          ok=0
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y pkg-config build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libgtk-4-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev ffmpeg nasm; then ok=1; break; fi
+            echo "apt attempt $attempt failed; retrying in 15s"
+            sleep 15
+          done
+          [ "$ok" = 1 ]
 
       - name: Build CLI (release)
         run: cargo build --release -p siegu-cli
@@ -258,8 +282,16 @@ jobs:
 
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y pkg-config build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libgtk-4-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev ffmpeg nasm
+          # apt mirrors flake occasionally (cli-build died here on
+          # 2026-12-13, failing the whole Ubuntu workflow); retry a few
+          # times before giving up.
+          ok=0
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y pkg-config build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libgtk-4-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev ffmpeg nasm; then ok=1; break; fi
+            echo "apt attempt $attempt failed; retrying in 15s"
+            sleep 15
+          done
+          [ "$ok" = 1 ]
 
       - name: Cache AI test models
         uses: actions/cache@v4
