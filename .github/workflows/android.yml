@@ -39,10 +39,11 @@ jobs:
       - name: Install build dependencies
         run: |
           ok=0
-          for attempt in 1 2 3; do
-            if sudo apt-get update && sudo apt-get install -y nasm; then ok=1; break; fi
-            echo "apt attempt $attempt failed; retrying in 15s"
-            sleep 15
+          for attempt in 1 2 3 4 5; do
+            if sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y nasm; then ok=1; break; fi
+            echo "apt attempt $attempt failed; cleaning lists and retrying in 30s"
+            sudo rm -rf /var/lib/apt/lists/*
+            sleep 30
           done
           [ "$ok" = 1 ]
 
