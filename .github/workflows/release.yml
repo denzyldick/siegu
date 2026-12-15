@@ -196,6 +196,18 @@ jobs:
       ORT_STRATEGY: download
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       APP_COMMIT_SHA: ${{ needs.ci-gate.outputs.short_sha }}
+      # The AppImage bundler downloads quick-sharun.sh from
+      # FabianLars/Anylinux-AppImages (floating main) and runs it to
+      # assemble the AppImage. The script's default ANYLINUX_LIB_SOURCE
+      # points at pkgforge-dev/Anylinux-AppImages, where anylinux.c does
+      # not exist (404), so its download retries 5 times and the whole
+      # Ubuntu bundle fails (release run 95). The bundler already
+      # overrides HOOKSRC back to FabianLars for the same reason but
+      # missed this one. Point it at the copy that exists; quick-sharun
+      # reads it as ${ANYLINUX_LIB_SOURCE:-default} and inherits this
+      # job's environment. Inert on Windows, where quick-sharun never
+      # runs. Remove once upstream's default URL works again.
+      ANYLINUX_LIB_SOURCE: https://raw.githubusercontent.com/FabianLars/Anylinux-AppImages/refs/heads/main/useful-tools/lib/anylinux.c
 
     steps:
       - name: Force LF line endings (Windows only)
@@ -598,7 +610,18 @@ jobs:
         working-directory: src-tauri/gen/android
         # The .so was already built with cargo-ndk and copied into jniLibs.
         # BuildTask honors skipRustBuild, avoiding a redundant cargo tauri call.
-        run: ./gradlew assembleUniversalDebug -PskipRustBuild=true
+        # Retry a few times: Maven Central rate-limited the Kotlin buildSrc
+        # dependency resolution with HTTP 429 in release run 95, killing the
+        # Android job on a pure infra flake. Gradle caches what it already
+        # downloaded, so a retry resumes instead of starting over.
+        run: |
+          ok=0
+          for attempt in 1 2 3; do
+            if ./gradlew assembleUniversalDebug -PskipRustBuild=true; then ok=1; break; fi
+            echo "gradlew attempt $attempt failed; retrying in 60s"
+            sleep 60
+          done
+          [ "$ok" = 1 ]
 
       - name: Name debug APK
         env:
