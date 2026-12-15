@@ -60,7 +60,7 @@
     "scan_desc": "Dit zal al je foto's vinden en starten met AI-verwerking.",
     "greet_desc": "Je privé, AI-gestuurde fotobibliotheek. Geen cloud, geen uploads — alleen jouw herinneringen, lokaal georganiseerd.",
     "setup_local": "Lokaal instellen",
-    "setup_local_desc": "Indexeer foto's vanuit mappen op deze computer",
+    "setup_local_desc": "Indexeer foto's vanuit mappen op dit apparaat",
     "join_library": "Deelnemen aan een bibliotheek",
     "join_library_desc": "Synchroniseer met een ander apparaat op je netwerk",
     "ai_disclaimer": "AI-modellen draaien volledig op je apparaat. Geen gegevens verlaten ooit je computer.",
@@ -240,7 +240,11 @@
     "all_photos": "Alle foto's",
     "add_to_album": "Toevoegen aan album",
     "trips_title": "Reizen",
-    "trips_view_all": "Alles bekijken"
+    "trips_view_all": "Alles bekijken",
+    "scan_failed": "De scan kon niet worden uitgevoerd",
+    "scan_again": "Opnieuw scannen",
+    "no_photos_found": "Nog geen foto's gevonden",
+    "no_photos_found_hint": "Je mappen zijn toegevoegd, maar er zijn geen foto's geïndexeerd. Als de map foto's zou moeten bevatten, controleer dan de fototoestemming van Siegu in de systeeminstellingen en scan opnieuw."
   },
   "people": {
     "auto_named": "Overeenkomsten met hoge betrouwbaarheid automatisch benoemd: {count}",
@@ -608,7 +612,8 @@
     "expand_menu": "Menu uitklappen",
     "retry": "Opnieuw proberen",
     "something_went_wrong": "Er is iets misgegaan",
-    "error_retry_hint": "Probeer het opnieuw — als het blijft gebeuren, start Siegu dan opnieuw."
+    "error_retry_hint": "Probeer het opnieuw — als het blijft gebeuren, start Siegu dan opnieuw.",
+    "dismiss": "Sluiten"
   },
   "media_card": {
     "alt_photo": "Foto",

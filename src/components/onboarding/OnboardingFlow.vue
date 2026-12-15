@@ -9,6 +9,9 @@ import SettingsView from '@/components/SettingsView.vue';
 import ConnectView from '@/components/ConnectView.vue';
 import GreetView from '@/components/GreetView.vue';
 import FolderPicker from '@/components/FolderPicker.vue';
+import { useGlobalSnackbar } from '@/composables/useGlobalSnackbar';
+
+const snackbar = useGlobalSnackbar();
 
 const { t } = useI18n();
 const appStore = useAppStore();
@@ -53,6 +56,9 @@ async function handlePickOwnFolder(path: string): Promise<void> {
     await addDirectory(path);
   } catch (error) {
     console.error('[Onboarding] addDirectory failed:', error);
+    snackbar.show(error instanceof Error ? error.message : String(error), 'error');
+    choosingOwnFolder.value = false;
+    return;
   } finally {
     choosingOwnFolder.value = false;
   }
@@ -63,7 +69,10 @@ async function finishSetupAndScan(showTour = true): Promise<void> {
   try {
     await markOnboardingComplete();
   } catch (error) {
+    // Setup state could not be saved: say so instead of finishing into a
+    // library that will look like a fresh install on next launch.
     console.error('[Onboarding] markOnboardingComplete failed:', error);
+    snackbar.show(error instanceof Error ? error.message : String(error), 'error');
   }
   appStore.completeOnboarding();
   uiStore.setPage('home');

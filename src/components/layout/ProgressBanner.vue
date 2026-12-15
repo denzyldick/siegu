@@ -38,8 +38,14 @@ function handleShow(): void {
               width="2"
               color="rgba(var(--v-theme-on-surface), 0.7)"
             />
-            <div class="text-caption font-weight-bold text-high-emphasis text-truncate">
-              <template v-if="scanStore.stoppedMessage">
+            <div
+              class="text-caption font-weight-bold text-high-emphasis"
+              :class="{ 'text-truncate': scanStore.phase !== 'error' }"
+            >
+              <template v-if="scanStore.phase === 'error'">
+                <span class="text-error">{{ scanStore.errorMessage }}</span>
+              </template>
+              <template v-else-if="scanStore.stoppedMessage">
                 <span>{{ t('sync.stopped_resume') }}</span>
               </template>
               <template v-else-if="scanStore.phase === 'discovering'">
@@ -100,6 +106,15 @@ function handleShow(): void {
               @click="scanStore.stop()"
             >
               {{ t('sync.stop') }}
+            </v-btn>
+            <v-btn
+              v-if="scanStore.phase === 'error'"
+              size="x-small"
+              variant="tonal"
+              class="text-none"
+              @click="scanStore.dismiss()"
+            >
+              {{ t('common.dismiss') }}
             </v-btn>
           </div>
         </div>

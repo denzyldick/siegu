@@ -231,19 +231,42 @@ pub fn safe_to_start_heavy_work() -> bool {
     matches!(level, Pressure::Normal)
 }
 
+/// Whether an available-memory fraction should refuse to *start* a scan.
+///
+/// Desktop keeps the conservative bar (only `Normal`, >20% headroom): the
+/// walk is followed by thumbnailing and AI analysis, and starting that chain
+/// on a thrashing machine is how the app used to get OOM-killed.
+///
+/// Android is different. `MemAvailable` there routinely sits in the
+/// 10–20% band because the OS keeps cached apps resident, and the analysis
+/// governor already serializes work under pressure. Refusing discovery at
+/// `Elevated` meant a fresh install could tap "Start Scanning" and index
+/// nothing at all. On Android only `Critical` (≤10%) refuses, and the
+/// refusal is surfaced in the UI instead of failing silently.
+pub fn scan_blocked_for_fraction(available: f64) -> bool {
+    #[cfg(target_os = "android")]
+    {
+        pressure_from_available_fraction(available) == Pressure::Critical
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        pressure_from_available_fraction(available) != Pressure::Normal
+    }
+}
+
 /// Human-readable reason a heavy job was refused, for surfacing to the user.
 pub fn headroom_block_reason() -> Option<String> {
     let Some(fraction) = headroom_fraction() else {
         return None;
     };
-    if pressure_from_available_fraction(fraction) == Pressure::Normal {
+    if !scan_blocked_for_fraction(fraction) {
         return None;
     }
     let pct = (fraction * 100.0).max(0.0);
     Some(format!(
-        "Your computer is low on available memory ({pct:.0}% headroom). \
-         Siegu won't start scanning so it can't freeze or crash your system. \
-         Free up some memory and try again."
+        "This device is low on available memory ({pct:.0}% headroom). \
+         Siegu won't start scanning so it can't freeze or crash. \
+         Close some apps to free up memory, then scan again."
     ))
 }
 

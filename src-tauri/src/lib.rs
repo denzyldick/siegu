@@ -187,6 +187,36 @@ pub fn run() {
 
             let config_path = get_config_path(app.handle());
 
+            // Storage probe: open the library database once at startup and
+            // log where it lives and whether it opened. If storage is ever
+            // broken (the Android "started fresh" bug), the debug log now
+            // says so instead of the app silently behaving like a new
+            // install, and is_initialized surfaces the error in the UI.
+            if config_path.is_empty() {
+                crate::common::debug_log(
+                    "Storage unavailable: config directory could not be resolved.".to_string(),
+                );
+            } else {
+                let probe_path = config_path.clone();
+                std::thread::spawn(move || {
+                    let db_file = std::path::Path::new(&probe_path).join("siegu.db");
+                    let size = std::fs::metadata(&db_file).map(|m| m.len()).unwrap_or(0);
+                    match siegu_core::database::Database::open(&probe_path) {
+                        Ok(db) => crate::common::debug_log(format!(
+                            "Storage OK: {} ({} bytes, {} folders, onboarding {})",
+                            db_file.display(),
+                            size,
+                            db.list_directories().len(),
+                            db.is_onboarding_complete()
+                        )),
+                        Err(error) => crate::common::debug_log(format!(
+                            "Storage FAILED to open {}: {error}",
+                            db_file.display()
+                        )),
+                    }
+                });
+            }
+
             // Start the built-in TURN relay when enabled (settings). It
             // publishes SIEGU_TURN_* so the host advertises the relay to
             // guests and the served guest page picks it up.

@@ -1174,6 +1174,10 @@ fn ensure_schema_version(conn: &mut rusqlite::Connection) -> crate::Result<()> {
 
 /// Migration 1: the fully normalized schema. No data is migrated into it — it
 /// is the initial schema for clean installs and future migrations build on it.
+/// Every statement is IF NOT EXISTS: if `user_version` ever reads low on a
+/// database that already has the schema (interrupted first run, WAL
+/// inconsistency), re-running must repair the version, not brick every open
+/// with "table already exists".
 fn migration_v1(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
     let is_video_expr = scanner::VIDEO_EXTENSIONS
         .iter()
@@ -1185,35 +1189,35 @@ fn migration_v1(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
         -- ---------------------------------------------------------------------------
         -- Vocabulary / dictionary tables: every repeated value stored once.
         -- ---------------------------------------------------------------------------
-        CREATE TABLE tag (
+        CREATE TABLE IF NOT EXISTS tag (
             id INTEGER PRIMARY KEY,
             name TEXT NOT NULL UNIQUE COLLATE NOCASE
         );
-        CREATE TABLE place (
+        CREATE TABLE IF NOT EXISTS place (
             id INTEGER PRIMARY KEY,
             name TEXT NOT NULL UNIQUE COLLATE NOCASE
         );
-        CREATE TABLE camera_make (
+        CREATE TABLE IF NOT EXISTS camera_make (
             id INTEGER PRIMARY KEY,
             name TEXT NOT NULL UNIQUE COLLATE NOCASE
         );
-        CREATE TABLE camera_model (
+        CREATE TABLE IF NOT EXISTS camera_model (
             id INTEGER PRIMARY KEY,
             name TEXT NOT NULL UNIQUE COLLATE NOCASE,
             make_id INTEGER REFERENCES camera_make(id) ON DELETE CASCADE
         );
-        CREATE TABLE meta_key (
+        CREATE TABLE IF NOT EXISTS meta_key (
             id INTEGER PRIMARY KEY,
             name TEXT NOT NULL UNIQUE
         );
-        CREATE TABLE meta_value (
+        CREATE TABLE IF NOT EXISTS meta_value (
             id INTEGER PRIMARY KEY,
             text TEXT NOT NULL UNIQUE
         );
-        CREATE TABLE directory (
+        CREATE TABLE IF NOT EXISTS directory (
             name TEXT
         );
-        CREATE TABLE config (
+        CREATE TABLE IF NOT EXISTS config (
             key TEXT PRIMARY KEY,
             value TEXT
         );
@@ -1221,7 +1225,7 @@ fn migration_v1(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
         -- ---------------------------------------------------------------------------
         -- Photos: core row plus typed, normalized columns.
         -- ---------------------------------------------------------------------------
-        CREATE TABLE photo(
+        CREATE TABLE IF NOT EXISTS photo(
             id TEXT PRIMARY KEY,
             location TEXT NOT NULL,
             encoded TEXT,
@@ -1248,48 +1252,48 @@ fn migration_v1(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
             is_video INTEGER GENERATED ALWAYS AS ({is_video_expr}) VIRTUAL
         );
         CREATE UNIQUE INDEX idx_photo_location_unique ON photo(location);
-        CREATE INDEX idx_photo_deleted_at ON photo(deleted_at) WHERE deleted_at IS NOT NULL;
-        CREATE INDEX idx_photo_file_sha256 ON photo(file_sha256) WHERE file_sha256 IS NOT NULL;
-        CREATE INDEX idx_photo_dup_hash ON photo(dup_hash) WHERE dup_hash IS NOT NULL;
-        CREATE INDEX idx_photo_dup_clip ON photo(dup_clip_state, clip_embedding) WHERE dup_clip_state > 0;
-        CREATE INDEX idx_photo_is_video ON photo(is_video);
-        CREATE INDEX idx_photo_created ON photo(created);
-        CREATE INDEX idx_photo_aesthetics ON photo(aesthetics_score);
-        CREATE INDEX idx_photo_aesthetics_desc ON photo(aesthetics_score DESC);
-        CREATE INDEX idx_photo_indexed ON photo(indexed);
-        CREATE INDEX idx_photo_coords ON photo(latitude, longitude);
-        CREATE INDEX idx_photo_favorite ON photo(favorite) WHERE favorite = 1;
-        CREATE INDEX idx_photo_nsfw ON photo(nsfw_score) WHERE nsfw_score IS NOT NULL;
-        CREATE INDEX idx_photo_place ON photo(place_id);
+        CREATE INDEX IF NOT EXISTS idx_photo_deleted_at ON photo(deleted_at) WHERE deleted_at IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_photo_file_sha256 ON photo(file_sha256) WHERE file_sha256 IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_photo_dup_hash ON photo(dup_hash) WHERE dup_hash IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_photo_dup_clip ON photo(dup_clip_state, clip_embedding) WHERE dup_clip_state > 0;
+        CREATE INDEX IF NOT EXISTS idx_photo_is_video ON photo(is_video);
+        CREATE INDEX IF NOT EXISTS idx_photo_created ON photo(created);
+        CREATE INDEX IF NOT EXISTS idx_photo_aesthetics ON photo(aesthetics_score);
+        CREATE INDEX IF NOT EXISTS idx_photo_aesthetics_desc ON photo(aesthetics_score DESC);
+        CREATE INDEX IF NOT EXISTS idx_photo_indexed ON photo(indexed);
+        CREATE INDEX IF NOT EXISTS idx_photo_coords ON photo(latitude, longitude);
+        CREATE INDEX IF NOT EXISTS idx_photo_favorite ON photo(favorite) WHERE favorite = 1;
+        CREATE INDEX IF NOT EXISTS idx_photo_nsfw ON photo(nsfw_score) WHERE nsfw_score IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_photo_place ON photo(place_id);
 
         -- ---------------------------------------------------------------------------
         -- AI status / faces / people / albums / sync-side tables.
         -- ---------------------------------------------------------------------------
-        CREATE TABLE ai_status (photo_id TEXT PRIMARY KEY REFERENCES photo(id) ON DELETE CASCADE,
+        CREATE TABLE IF NOT EXISTS ai_status (photo_id TEXT PRIMARY KEY REFERENCES photo(id) ON DELETE CASCADE,
             clip INTEGER DEFAULT 0, face INTEGER DEFAULT 0, ocr INTEGER DEFAULT 0,
             nsfw INTEGER DEFAULT 0, aesthetics INTEGER DEFAULT 0, yolo INTEGER DEFAULT 0,
             blip INTEGER DEFAULT 0, arcface INTEGER DEFAULT 0, midas INTEGER DEFAULT 0,
             whisper INTEGER DEFAULT 0, sam INTEGER DEFAULT 0, superres INTEGER DEFAULT 0);
-        CREATE INDEX idx_ai_status_clip ON ai_status(clip) WHERE clip = 0;
-        CREATE INDEX idx_ai_status_face ON ai_status(face) WHERE face = 0;
-        CREATE INDEX idx_ai_status_ocr ON ai_status(ocr) WHERE ocr = 0;
-        CREATE INDEX idx_ai_status_nsfw ON ai_status(nsfw) WHERE nsfw = 0;
-        CREATE INDEX idx_ai_status_aesthetics ON ai_status(aesthetics) WHERE aesthetics = 0;
-        CREATE INDEX idx_ai_status_yolo ON ai_status(yolo) WHERE yolo = 0;
-        CREATE INDEX idx_ai_status_blip ON ai_status(blip) WHERE blip = 0;
-        CREATE INDEX idx_ai_status_arcface ON ai_status(arcface) WHERE arcface = 0;
-        CREATE INDEX idx_ai_status_midas ON ai_status(midas) WHERE midas = 0;
-        CREATE INDEX idx_ai_status_whisper ON ai_status(whisper) WHERE whisper = 0;
-        CREATE INDEX idx_ai_status_sam ON ai_status(sam) WHERE sam = 0;
-        CREATE INDEX idx_ai_status_superres ON ai_status(superres) WHERE superres = 0;
-        CREATE TABLE faces (photo_id TEXT, face_id TEXT PRIMARY KEY, crop_path TEXT, encoded TEXT, embedding BLOB, person_id TEXT);
-        CREATE INDEX idx_faces_person_id ON faces(person_id);
-        CREATE INDEX idx_faces_person_photo ON faces(person_id, photo_id);
-        CREATE INDEX idx_faces_photo_id ON faces(photo_id);
-        CREATE TABLE people (id TEXT PRIMARY KEY, name TEXT, embedding BLOB);
-        CREATE INDEX idx_people_name ON people(name);
-        CREATE TABLE model_timings (photo_id TEXT, model TEXT, ms REAL, PRIMARY KEY(photo_id, model));
-        CREATE TABLE album(
+        CREATE INDEX IF NOT EXISTS idx_ai_status_clip ON ai_status(clip) WHERE clip = 0;
+        CREATE INDEX IF NOT EXISTS idx_ai_status_face ON ai_status(face) WHERE face = 0;
+        CREATE INDEX IF NOT EXISTS idx_ai_status_ocr ON ai_status(ocr) WHERE ocr = 0;
+        CREATE INDEX IF NOT EXISTS idx_ai_status_nsfw ON ai_status(nsfw) WHERE nsfw = 0;
+        CREATE INDEX IF NOT EXISTS idx_ai_status_aesthetics ON ai_status(aesthetics) WHERE aesthetics = 0;
+        CREATE INDEX IF NOT EXISTS idx_ai_status_yolo ON ai_status(yolo) WHERE yolo = 0;
+        CREATE INDEX IF NOT EXISTS idx_ai_status_blip ON ai_status(blip) WHERE blip = 0;
+        CREATE INDEX IF NOT EXISTS idx_ai_status_arcface ON ai_status(arcface) WHERE arcface = 0;
+        CREATE INDEX IF NOT EXISTS idx_ai_status_midas ON ai_status(midas) WHERE midas = 0;
+        CREATE INDEX IF NOT EXISTS idx_ai_status_whisper ON ai_status(whisper) WHERE whisper = 0;
+        CREATE INDEX IF NOT EXISTS idx_ai_status_sam ON ai_status(sam) WHERE sam = 0;
+        CREATE INDEX IF NOT EXISTS idx_ai_status_superres ON ai_status(superres) WHERE superres = 0;
+        CREATE TABLE IF NOT EXISTS faces (photo_id TEXT, face_id TEXT PRIMARY KEY, crop_path TEXT, encoded TEXT, embedding BLOB, person_id TEXT);
+        CREATE INDEX IF NOT EXISTS idx_faces_person_id ON faces(person_id);
+        CREATE INDEX IF NOT EXISTS idx_faces_person_photo ON faces(person_id, photo_id);
+        CREATE INDEX IF NOT EXISTS idx_faces_photo_id ON faces(photo_id);
+        CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, name TEXT, embedding BLOB);
+        CREATE INDEX IF NOT EXISTS idx_people_name ON people(name);
+        CREATE TABLE IF NOT EXISTS model_timings (photo_id TEXT, model TEXT, ms REAL, PRIMARY KEY(photo_id, model));
+        CREATE TABLE IF NOT EXISTS album(
             id TEXT PRIMARY KEY, name TEXT NOT NULL,
             created_at TEXT DEFAULT (datetime('now')),
             cover_photo_id TEXT REFERENCES photo(id) ON DELETE SET NULL,
@@ -1299,17 +1303,17 @@ fn migration_v1(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
             updated_at TEXT DEFAULT (datetime('now')),
             share_count INTEGER NOT NULL DEFAULT 0
         );
-        CREATE INDEX idx_album_kind ON album(kind);
-        CREATE TABLE album_item(
+        CREATE INDEX IF NOT EXISTS idx_album_kind ON album(kind);
+        CREATE TABLE IF NOT EXISTS album_item(
             album_id TEXT NOT NULL REFERENCES album(id) ON DELETE CASCADE,
             photo_id TEXT NOT NULL REFERENCES photo(id) ON DELETE CASCADE,
             added_at TEXT DEFAULT (datetime('now')),
             position INTEGER DEFAULT 0,
             PRIMARY KEY (album_id, photo_id)
         );
-        CREATE INDEX idx_album_item_album ON album_item(album_id, position);
-        CREATE INDEX idx_album_item_photo ON album_item(photo_id);
-        CREATE TABLE peer_device(
+        CREATE INDEX IF NOT EXISTS idx_album_item_album ON album_item(album_id, position);
+        CREATE INDEX IF NOT EXISTS idx_album_item_photo ON album_item(photo_id);
+        CREATE TABLE IF NOT EXISTS peer_device(
             device_id TEXT PRIMARY KEY, name TEXT, ip TEXT, port INTEGER DEFAULT 0,
             device_type TEXT DEFAULT '', os TEXT DEFAULT '',
             models_enabled TEXT DEFAULT '[]', protocol_version INTEGER DEFAULT 1,
@@ -1318,71 +1322,71 @@ fn migration_v1(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
             photo_count INTEGER DEFAULT 0, video_count INTEGER DEFAULT 0,
             remote_photo_count INTEGER DEFAULT 0, remote_video_count INTEGER DEFAULT 0
         );
-        CREATE TABLE dismissed_trip(id TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS dismissed_trip(id TEXT PRIMARY KEY);
 
         -- ---------------------------------------------------------------------------
         -- Normalized facts / junctions (replaces object + properties).
         -- ---------------------------------------------------------------------------
-        CREATE TABLE photo_tag(
+        CREATE TABLE IF NOT EXISTS photo_tag(
             photo_id TEXT NOT NULL REFERENCES photo(id) ON DELETE CASCADE,
             tag_id INTEGER NOT NULL REFERENCES tag(id) ON DELETE CASCADE,
             probability REAL NOT NULL DEFAULT 1.0,
             PRIMARY KEY (photo_id, tag_id)
         );
-        CREATE INDEX idx_photo_tag_tag ON photo_tag(tag_id);
-        CREATE TABLE photo_meta(
+        CREATE INDEX IF NOT EXISTS idx_photo_tag_tag ON photo_tag(tag_id);
+        CREATE TABLE IF NOT EXISTS photo_meta(
             photo_id TEXT NOT NULL REFERENCES photo(id) ON DELETE CASCADE,
             meta_key_id INTEGER NOT NULL REFERENCES meta_key(id),
             meta_value_id INTEGER NOT NULL REFERENCES meta_value(id),
             PRIMARY KEY (photo_id, meta_key_id)
         );
-        CREATE INDEX idx_photo_meta_key ON photo_meta(meta_key_id);
-        CREATE TABLE transcript(
+        CREATE INDEX IF NOT EXISTS idx_photo_meta_key ON photo_meta(meta_key_id);
+        CREATE TABLE IF NOT EXISTS transcript(
             photo_id TEXT PRIMARY KEY REFERENCES photo(id) ON DELETE CASCADE,
             text TEXT NOT NULL
         );
-        CREATE TABLE ocr(
+        CREATE TABLE IF NOT EXISTS ocr(
             photo_id TEXT NOT NULL REFERENCES photo(id) ON DELETE CASCADE,
             n INTEGER NOT NULL,
             text TEXT NOT NULL,
             PRIMARY KEY (photo_id, n)
         );
-        CREATE INDEX idx_ocr_photo_id ON ocr(photo_id, n);
+        CREATE INDEX IF NOT EXISTS idx_ocr_photo_id ON ocr(photo_id, n);
 
         -- ---------------------------------------------------------------------------
         -- FTS5 external-content indexes (kept in sync by triggers below).
         -- ---------------------------------------------------------------------------
-        CREATE VIRTUAL TABLE fts_caption USING fts5(caption, content='photo', content_rowid='rowid', tokenize='porter');
-        CREATE VIRTUAL TABLE fts_ocr USING fts5(text, content='ocr', content_rowid='rowid', tokenize='porter');
-        CREATE VIRTUAL TABLE fts_transcript USING fts5(text, content='transcript', content_rowid='rowid', tokenize='porter');
+        CREATE VIRTUAL TABLE IF NOT EXISTS fts_caption USING fts5(caption, content='photo', content_rowid='rowid', tokenize='porter');
+        CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr USING fts5(text, content='ocr', content_rowid='rowid', tokenize='porter');
+        CREATE VIRTUAL TABLE IF NOT EXISTS fts_transcript USING fts5(text, content='transcript', content_rowid='rowid', tokenize='porter');
 
-        CREATE TRIGGER fts_caption_ai AFTER INSERT ON photo BEGIN
+        CREATE TRIGGER IF NOT EXISTS fts_caption_ai AFTER INSERT ON photo BEGIN
             INSERT INTO fts_caption(rowid, caption) VALUES (new.rowid, new.caption);
         END;
-        CREATE TRIGGER fts_caption_ad AFTER DELETE ON photo BEGIN
+        CREATE TRIGGER IF NOT EXISTS fts_caption_ad AFTER DELETE ON photo BEGIN
             INSERT INTO fts_caption(fts_caption, rowid, caption) VALUES ('delete', old.rowid, old.caption);
         END;
-        CREATE TRIGGER fts_caption_au AFTER UPDATE OF caption ON photo BEGIN
+        CREATE TRIGGER IF NOT EXISTS fts_caption_au AFTER UPDATE OF caption ON photo BEGIN
             INSERT INTO fts_caption(fts_caption, rowid, caption) VALUES ('delete', old.rowid, old.caption);
             INSERT INTO fts_caption(rowid, caption) VALUES (new.rowid, new.caption);
         END;
-        CREATE TRIGGER fts_ocr_ai AFTER INSERT ON ocr BEGIN
+        CREATE TRIGGER IF NOT EXISTS fts_ocr_ai AFTER INSERT ON ocr BEGIN
             INSERT INTO fts_ocr(rowid, text) VALUES (new.rowid, new.text);
         END;
-        CREATE TRIGGER fts_ocr_ad AFTER DELETE ON ocr BEGIN
+        CREATE TRIGGER IF NOT EXISTS fts_ocr_ad AFTER DELETE ON ocr BEGIN
             INSERT INTO fts_ocr(fts_ocr, rowid, text) VALUES ('delete', old.rowid, old.text);
         END;
-        CREATE TRIGGER fts_ocr_au AFTER UPDATE OF photo_id, n, text ON ocr BEGIN
+        CREATE TRIGGER IF NOT EXISTS fts_ocr_au AFTER UPDATE OF photo_id, n, text ON ocr BEGIN
             INSERT INTO fts_ocr(fts_ocr, rowid, text) VALUES ('delete', old.rowid, old.text);
             INSERT INTO fts_ocr(rowid, text) VALUES (new.rowid, new.text);
         END;
-        CREATE TRIGGER fts_transcript_ai AFTER INSERT ON transcript BEGIN
+        CREATE TRIGGER IF NOT EXISTS fts_transcript_ai AFTER INSERT ON transcript BEGIN
             INSERT INTO fts_transcript(rowid, text) VALUES (new.rowid, new.text);
         END;
-        CREATE TRIGGER fts_transcript_ad AFTER DELETE ON transcript BEGIN
+        CREATE TRIGGER IF NOT EXISTS fts_transcript_ad AFTER DELETE ON transcript BEGIN
             INSERT INTO fts_transcript(fts_transcript, rowid, text) VALUES ('delete', old.rowid, old.text);
         END;
-        CREATE TRIGGER fts_transcript_au AFTER UPDATE OF text ON transcript BEGIN
+        CREATE TRIGGER IF NOT EXISTS fts_transcript_au AFTER UPDATE OF text ON transcript BEGIN
             INSERT INTO fts_transcript(fts_transcript, rowid, text) VALUES ('delete', old.rowid, old.text);
             INSERT INTO fts_transcript(rowid, text) VALUES (new.rowid, new.text);
         END;
@@ -2008,11 +2012,21 @@ impl Database {
         if STARTUP_INTEGRITY_CHECK_DONE.load(Ordering::SeqCst) {
             return Ok(());
         }
-        let result = self.verify_integrity(db_path);
-        if result.is_ok() {
-            STARTUP_INTEGRITY_CHECK_DONE.store(true, Ordering::SeqCst);
+        // Mark done either way: retrying a failing full check on every open
+        // only makes each command slower.
+        STARTUP_INTEGRITY_CHECK_DONE.store(true, Ordering::SeqCst);
+        if let Err(error) = self.verify_integrity(db_path) {
+            // Log loudly but keep the library open. Failing every open here
+            // bricked the whole app (onboarding again, no folders, scan
+            // no-op) with no way for the user to see or fix it; a library
+            // that opens with a logged warning can still be read, backed
+            // up, and repaired. `verify_integrity` stays strict for the
+            // restore path.
+            tracing::error!(
+                "startup integrity check failed for {db_path}: {error}.                  Continuing with the existing library file; it was not deleted."
+            );
         }
-        result
+        Ok(())
     }
 
     /// True when the file already holds a schema (any non-sqlite table).
@@ -2227,10 +2241,16 @@ impl Database {
 
     /// Write a single config key-value pair, replacing any existing value.
     pub fn set_state_value(&self, key: &str, value: &str) {
-        let _ = self.connection.execute(
+        let _ = self.set_state_value_checked(key, value);
+    }
+
+    /// Fallible [`Self::set_state_value`].
+    pub fn set_state_value_checked(&self, key: &str, value: &str) -> rusqlite::Result<()> {
+        self.connection.execute(
             "INSERT OR REPLACE INTO config (key, value) VALUES(?1, ?2)",
             (key, value),
-        );
+        )?;
+        Ok(())
     }
 
     /// Save a sync session for auto-reconnect on next startup.
@@ -4719,21 +4739,47 @@ impl Database {
 
     /// Add a directory path to the monitored directories list.
     pub fn add_directory(&self, path: &str) {
-        if let Err(e) = self
-            .connection
-            .execute("INSERT INTO directory (name) VALUES(?1)", [&path])
-        {
+        if let Err(e) = self.add_directory_checked(path) {
             tracing::warn!("add_directory: failed to add '{path}': {e}");
         }
+    }
+
+    /// Fallible [`Self::add_directory`]: a folder that could not be stored
+    /// must be reported, not silently dropped (the user would see it in
+    /// Settings for the session, then lose it on restart).
+    pub fn add_directory_checked(&self, path: &str) -> rusqlite::Result<()> {
+        self.connection
+            .execute("INSERT INTO directory (name) VALUES(?1)", [&path])?;
+        self.checkpoint_wal();
+        Ok(())
+    }
+
+    /// Fold the WAL back into the main database file. Setup writes (folder
+    /// added, onboarding done) call this so the state is durable in
+    /// `siegu.db` itself, not only in a `-wal` sidecar that a killed mobile
+    /// process may never checkpoint. Best-effort.
+    pub fn checkpoint_wal(&self) {
+        let _ = self
+            .connection
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+                row.get::<_, i64>(0)
+            });
     }
 
     /// Mark onboarding as complete so the app does not show first-run setup again
     /// even when no scan directory was configured (e.g. an Android device that only
     /// receives photos over sync).
     pub fn set_onboarding_complete(&self) {
-        let mut state = std::collections::HashMap::new();
-        state.insert("onboarding_complete".to_string(), "1".to_string());
-        self.set_state(state);
+        if let Err(e) = self.set_onboarding_complete_checked() {
+            tracing::warn!("set_onboarding_complete failed: {e}");
+        }
+    }
+
+    /// Fallible [`Self::set_onboarding_complete`].
+    pub fn set_onboarding_complete_checked(&self) -> rusqlite::Result<()> {
+        self.set_state_value_checked("onboarding_complete", "1")?;
+        self.checkpoint_wal();
+        Ok(())
     }
 
     /// Whether onboarding has been completed.
@@ -8080,7 +8126,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "database schema migration v1 failed")]
+    #[should_panic(expected = "database schema migration v2 failed")]
     fn test_failed_migration_is_fatal_and_rolls_back() {
         let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!("siegu_failmig_{}_{}", std::process::id(), id));
@@ -8089,7 +8135,10 @@ mod tests {
         let path = dir.join("siegu.db");
         {
             let conn = Connection::open(&path).unwrap();
-            // user_version 0 with a table that conflicts with migration 1 (tag).
+            // user_version 0 with a `tag` table whose shape conflicts with
+            // the schema (no `name` column). Migration v1 is idempotent, so
+            // the failure surfaces when v2 builds the FTS index over it;
+            // either way a failed migration is fatal, never half-applied.
             conn.execute_batch("CREATE TABLE tag (id INTEGER PRIMARY KEY);")
                 .unwrap();
         }

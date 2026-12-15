@@ -134,7 +134,10 @@ impl SessionPool {
             .and_then(|v| v.parse::<usize>().ok())
             .filter(|&n| n >= 1)
             .map(|n| n.min(8))
-            .unwrap_or(4)
+            // One session per model on Android: four CLIP + four ArcFace
+            // sessions alone are ~3.1 GiB resident, which no phone budget
+            // allows, so Smart Search could never run there.
+            .unwrap_or(if cfg!(target_os = "android") { 1 } else { 4 })
     }
 }
 
@@ -269,15 +272,20 @@ fn should_load(config: &HashMap<String, String>, dropped: &[&str], name: &str) -
 fn dropped_over_cap_bytes(
     config: &HashMap<String, String>,
     cap: Option<u64>,
+    downloaded: &dyn Fn(&str) -> bool,
     log: &dyn Fn(&str),
 ) -> Vec<&'static str> {
     let Some(budget) = cap else {
         return Vec::new();
     };
 
+    // Only downloaded models can occupy RAM. Counting enabled-but-absent
+    // models (the default for every toggle) made a phone that had just
+    // downloaded Smart Search report "not enough memory" because of
+    // phantom aesthetics/BLIP/NSFW weights that were never on disk.
     let mut enabled: Vec<(u64, &'static str)> = MODEL_SIZES
         .iter()
-        .filter(|(name, _)| model_enabled(config, name))
+        .filter(|(name, _)| model_enabled(config, name) && downloaded(name))
         .map(|(name, size)| {
             (
                 size.saturating_mul(SessionPool::model_pool_size(name) as u64),
@@ -344,7 +352,11 @@ fn default_budget_from_physical(physical_bytes: u64) -> u64 {
 /// 3. a deterministic default derived from total physical RAM
 ///    (`default_load_budget`) so small/oversubscribed machines never load a
 ///    resident model set that can push them into OOM.
-fn dropped_over_budget(config: &HashMap<String, String>, log: &dyn Fn(&str)) -> Vec<&'static str> {
+fn dropped_over_budget(
+    config: &HashMap<String, String>,
+    models_dir: Option<&Path>,
+    log: &dyn Fn(&str),
+) -> Vec<&'static str> {
     let budget_mb = std::env::var("SIEGU_ML_MEMORY_BUDGET_MB")
         .ok()
         .and_then(|s| s.parse::<u64>().ok())
@@ -357,7 +369,15 @@ fn dropped_over_budget(config: &HashMap<String, String>, log: &dyn Fn(&str)) -> 
         Some(mb) if mb > 0 => Some(mb.saturating_mul(1024 * 1024)),
         _ => default_load_budget(),
     };
-    dropped_over_cap_bytes(config, cap, log)
+    match models_dir {
+        Some(dir) => dropped_over_cap_bytes(
+            config,
+            cap,
+            &|name| model_files_ok(dir, if name == "arcface" { "face" } else { name }),
+            log,
+        ),
+        None => dropped_over_cap_bytes(config, cap, &|_| true, log),
+    }
 }
 
 /// Machine-readable reasons a model can't run on this device. These codes are
@@ -463,7 +483,12 @@ pub fn model_feasibility_with_ram(
             (None, Some(r)) => Some(r),
             (None, None) => None,
         };
-        let dropped = dropped_over_cap_bytes(config, cap, log);
+        let dropped = dropped_over_cap_bytes(
+            config,
+            cap,
+            &|name| model_files_ok(models_dir, if name == "arcface" { "face" } else { name }),
+            log,
+        );
         // `face` also depends on the separately-sized `arcface` engine.
         let is_dropped =
             dropped.contains(&name) || (name == "face" && dropped.contains(&"arcface"));
@@ -528,7 +553,7 @@ pub fn load_models(
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&n| (1..=32).contains(&n));
 
-    let dropped = dropped_over_budget(config, log);
+    let dropped = dropped_over_budget(config, Some(&models_dir), log);
 
     let clip_visual = if should_load(config, &dropped, "clip") {
         log("Loading CLIP visual model...");
@@ -971,7 +996,7 @@ mod tests {
     fn budget_unset_no_cap_returns_nothing() {
         // A resolved `None` cap (no budget could be derived) never drops.
         let config = HashMap::new();
-        assert!(dropped_over_cap_bytes(&config, None, &noop_log).is_empty());
+        assert!(dropped_over_cap_bytes(&config, None, &|_| true, &noop_log).is_empty());
     }
 
     #[test]
@@ -980,7 +1005,7 @@ mod tests {
         // a cap from physical RAM. On a small host the heavy pooled model ships.
         let config = config_with("0", &["clip", "yolo"]);
         let cap = default_budget_from_physical(8 * 1024 * 1024 * 1024);
-        let dropped = dropped_over_cap_bytes(&config, Some(cap), &noop_log);
+        let dropped = dropped_over_cap_bytes(&config, Some(cap), &|_| true, &noop_log);
         assert!(dropped.contains(&"clip"));
         assert!(!dropped.contains(&"yolo"));
     }
@@ -988,13 +1013,13 @@ mod tests {
     #[test]
     fn budget_large_drops_nothing() {
         let config = config_with("32768", &["aesthetics", "blip", "clip"]);
-        assert!(dropped_over_budget(&config, &noop_log).is_empty());
+        assert!(dropped_over_budget(&config, None, &noop_log).is_empty());
     }
 
     #[test]
     fn budget_drops_heaviest_model() {
         let config = config_with("2048", &["aesthetics", "blip", "yolo"]);
-        let dropped = dropped_over_budget(&config, &noop_log);
+        let dropped = dropped_over_budget(&config, None, &noop_log);
         assert!(dropped.contains(&"aesthetics"));
         assert!(!dropped.contains(&"yolo"));
     }
@@ -1004,7 +1029,7 @@ mod tests {
         // CLIP loads 4 sessions by default (~2.3 GiB resident), so a 2 GiB
         // budget must drop it even though a single copy (~580 MiB) would fit.
         let config = config_with("2048", &["clip", "yolo"]);
-        let dropped = dropped_over_budget(&config, &noop_log);
+        let dropped = dropped_over_budget(&config, None, &noop_log);
         assert!(dropped.contains(&"clip"));
         assert!(!dropped.contains(&"yolo"));
     }
@@ -1012,7 +1037,7 @@ mod tests {
     #[test]
     fn budget_ignores_disabled_models() {
         let config = config_with("1024", &["aesthetics"]);
-        let dropped = dropped_over_budget(&config, &noop_log);
+        let dropped = dropped_over_budget(&config, None, &noop_log);
         assert!(dropped.contains(&"aesthetics"));
         assert!(!dropped.contains(&"blip"));
     }
@@ -1020,7 +1045,7 @@ mod tests {
     #[test]
     fn should_load_respects_budget_drop() {
         let config = config_with("1024", &["aesthetics", "yolo"]);
-        let dropped = dropped_over_budget(&config, &noop_log);
+        let dropped = dropped_over_budget(&config, None, &noop_log);
         assert!(!should_load(&config, &dropped, "aesthetics"));
         assert!(should_load(&config, &dropped, "yolo"));
     }
@@ -1052,7 +1077,7 @@ mod tests {
         // the resident set survives on an oversubscribed machine.
         let cap = default_budget_from_physical(16 * 1024 * 1024 * 1024);
         let config = config_with("0", &["clip", "yolo"]);
-        let dropped = dropped_over_cap_bytes(&config, Some(cap), &noop_log);
+        let dropped = dropped_over_cap_bytes(&config, Some(cap), &|_| true, &noop_log);
         assert!(dropped.contains(&"clip"));
         assert!(!dropped.contains(&"yolo"));
     }
@@ -1064,7 +1089,7 @@ mod tests {
         const KEY: &str = "SIEGU_ML_MEMORY_BUDGET_MB";
         unsafe { std::env::set_var(KEY, "32768") };
         let config = config_with("0", &["aesthetics", "yolo"]);
-        let dropped = dropped_over_budget(&config, &noop_log);
+        let dropped = dropped_over_budget(&config, None, &noop_log);
         assert!(dropped.is_empty(), "env override must keep models loaded");
         unsafe { std::env::remove_var(KEY) };
     }
@@ -1122,6 +1147,32 @@ mod tests {
         for v in &out {
             assert!(v.runnable, "{} should run: {:?}", v.model, v.reason);
         }
+    }
+
+    #[test]
+    fn feasibility_ignores_enabled_models_that_are_not_downloaded() {
+        // Regression (Android v0.1.22): only Smart Search + Face Grouping
+        // downloaded, every other toggle still default-enabled. The phantom
+        // aesthetics/BLIP/NSFW weights must not push clip over the RAM cap
+        // and report "not enough memory" after a 350 MB download.
+        let dir = tempfile::tempdir().unwrap();
+        for f in [
+            "clip-vit-base-patch32-visual.onnx",
+            "clip-vit-base-patch32-text.onnx",
+            "tokenizer.json",
+            "face_detection_yunet_2023mar.onnx",
+            "arcface.onnx",
+        ] {
+            std::fs::write(dir.path().join(f), b"x").unwrap();
+        }
+        let config = HashMap::new(); // all enabled by default
+        let out = feasibility_for(dir.path(), &config, Some(8 * 1024 * 1024 * 1024));
+        let clip = out.iter().find(|v| v.model == "clip").unwrap();
+        assert!(clip.runnable, "clip should run: {:?}", clip.reason);
+        let face = out.iter().find(|v| v.model == "face").unwrap();
+        assert!(face.runnable, "face should run: {:?}", face.reason);
+        let aesthetics = out.iter().find(|v| v.model == "aesthetics").unwrap();
+        assert_eq!(aesthetics.reason.as_deref(), Some(REASON_NOT_DOWNLOADED));
     }
 
     #[test]

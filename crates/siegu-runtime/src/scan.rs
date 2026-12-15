@@ -67,6 +67,10 @@ pub enum ScanEvent {
     Complete { message: String },
     /// Committed rows changed; the grid should reload page one.
     PhotosRefreshed,
+    /// The scan could not run (no folders, unreadable folders, storage
+    /// failure). Must be visible in the UI: a scan that fails silently looks
+    /// exactly like an empty library.
+    Failed { message: String },
     /// Desktop notification. `critical` maps to `notify_critical` in Tauri.
     Notification { critical: bool, message: String },
     /// Human-readable log line for the host application.
@@ -82,7 +86,7 @@ impl ScanEvent {
             Self::MemoryBlocked { message } => vec![
                 (
                     "scan-progress",
-                    serde_json::json!({ "status": "paused", "message": message }),
+                    serde_json::json!({ "status": "blocked", "message": message }),
                 ),
                 (
                     "scan-memory-blocked",
@@ -142,6 +146,10 @@ impl ScanEvent {
                 }),
             )],
             Self::PhotosRefreshed => vec![("photos-refreshed", serde_json::Value::Null)],
+            Self::Failed { message } => vec![(
+                "scan-progress",
+                serde_json::json!({ "status": "error", "message": message }),
+            )],
             // Notifications and logs are handled natively by each adapter.
             Self::Notification { .. } | Self::Log { .. } => Vec::new(),
         }
@@ -241,6 +249,9 @@ impl ScanRequest {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ScanSummary {
     pub folders_scanned: usize,
+    /// Configured folders that could not be read at all (missing, or the OS
+    /// denied access, e.g. Android scoped storage without permission).
+    pub folders_failed: usize,
     pub discovered: usize,
     pub stored: usize,
     pub pruned: usize,
@@ -390,9 +401,11 @@ pub fn scan_library(request: ScanRequest, sink: &dyn ScanEventSink) -> RuntimeRe
     let _session = session;
 
     if request.folders.is_empty() {
+        let message = "No folders to scan yet. Add a folder in Settings first.".to_string();
         sink.emit(ScanEvent::Log {
-            message: "No folders to scan yet.".to_string(),
+            message: message.clone(),
         });
+        sink.emit(ScanEvent::Failed { message });
         return Ok(ScanSummary::default());
     }
 
@@ -444,16 +457,41 @@ pub fn scan_library(request: ScanRequest, sink: &dyn ScanEventSink) -> RuntimeRe
             message: format!("Scanning folder {} of {}…", index + 1, total),
         });
 
+        // Preflight: a folder the OS will not let us read (Android scoped
+        // storage without the media/all-files permission is the classic
+        // case) must fail loudly. Walking it anyway yields zero entries and
+        // used to look exactly like an empty folder.
+        if let Err(error) = std::fs::read_dir(folder) {
+            summary.folders_failed += 1;
+            sink.emit(ScanEvent::Log {
+                message: format!("Couldn't read folder {folder}: {error}"),
+            });
+            continue;
+        }
+
         // jwalk gets its own rayon pool so directory traversal is never
         // starved by metadata extraction saturating the global pool.
+        let walk_errors = AtomicUsize::new(0);
         let paths: Vec<PathBuf> = jwalk::WalkDir::new(folder)
             .follow_links(false)
             .parallelism(jwalk::Parallelism::RayonNewPool(4))
             .into_iter()
-            .filter_map(|entry| entry.ok())
-            .map(|entry| entry.path())
+            .filter_map(|entry| match entry {
+                Ok(entry) => Some(entry.path()),
+                Err(error) => {
+                    walk_errors.fetch_add(1, Ordering::SeqCst);
+                    sink.emit(ScanEvent::Log {
+                        message: format!("Couldn't read part of {folder}: {error}"),
+                    });
+                    None
+                }
+            })
             .filter(|path| is_media_file(path))
             .collect();
+        if paths.is_empty() && walk_errors.load(Ordering::SeqCst) > 0 {
+            summary.folders_failed += 1;
+            continue;
+        }
 
         let last_emit_ms = AtomicU64::new(0);
         let found_counter = AtomicUsize::new(0);
@@ -572,6 +610,18 @@ pub fn scan_library(request: ScanRequest, sink: &dyn ScanEventSink) -> RuntimeRe
     };
     summary.pending_analysis = db.count_unindexed_after(cutoff_rowid) as usize;
 
+    if summary.folders_failed > 0 && summary.folders_scanned == 0 {
+        // Every configured folder was unreadable: this is a permission or
+        // storage problem, not an empty library. Say so, with the fix.
+        let message = "Siegu couldn't read your photo folders. On Android,                        allow Siegu access to photos and videos (or All files                        access) in system Settings, then scan again."
+            .to_string();
+        sink.emit(ScanEvent::Log {
+            message: message.clone(),
+        });
+        sink.emit(ScanEvent::Failed { message });
+        return Ok(summary);
+    }
+
     if summary.should_analyze() {
         sink.emit(ScanEvent::Indexing {
             message: "Analyzing photos with AI...".to_string(),
@@ -581,9 +631,18 @@ pub fn scan_library(request: ScanRequest, sink: &dyn ScanEventSink) -> RuntimeRe
             message: "Files discovered, analyzing with AI...".to_string(),
         });
     } else {
-        sink.emit(ScanEvent::Complete {
-            message: "Scan complete".to_string(),
-        });
+        let message = if summary.discovered == 0 {
+            "Scan complete. No photos or videos were found in your folders.              If the folder should contain photos, check Siegu's photo              permission in system Settings."
+                .to_string()
+        } else if summary.folders_failed > 0 {
+            format!(
+                "Scan complete. Added {} photos, but {} folder(s) could not be read.",
+                summary.stored, summary.folders_failed
+            )
+        } else {
+            "Scan complete".to_string()
+        };
+        sink.emit(ScanEvent::Complete { message });
     }
 
     sink.emit(ScanEvent::Log {
@@ -609,7 +668,7 @@ mod tests {
             payload(&ScanEvent::MemoryBlocked {
                 message: "low memory".to_string()
             }),
-            serde_json::json!({ "status": "paused", "message": "low memory" })
+            serde_json::json!({ "status": "blocked", "message": "low memory" })
         );
         assert_eq!(
             payload(&ScanEvent::Paused {
@@ -706,7 +765,7 @@ mod tests {
         assert_eq!(summary, ScanSummary::default());
         assert!(sink.events().iter().any(|event| matches!(
             event,
-            ScanEvent::Log { message } if message == "No folders to scan yet."
+            ScanEvent::Failed { message } if message.contains("No folders to scan yet")
         )));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -765,6 +824,29 @@ mod tests {
         assert!(events.iter().any(|event| matches!(
             event,
             ScanEvent::Complete { .. } | ScanEvent::Indexing { .. }
+        )));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unreadable_folder_fails_loudly_instead_of_looking_empty() {
+        let dir = temp_library("unreadable");
+        let missing = dir.join("does-not-exist");
+        let sink = CollectingScanSink::default();
+        let request = ScanRequest::new(
+            &dir,
+            vec![missing.to_string_lossy().to_string()],
+            Arc::new(ScanGuard::new()),
+        )
+        .with_skip_headroom_guard();
+
+        let summary = scan_library(request, &sink).expect("scan returns summary");
+
+        assert_eq!(summary.folders_scanned, 0);
+        assert_eq!(summary.folders_failed, 1);
+        assert!(sink.events().iter().any(|event| matches!(
+            event,
+            ScanEvent::Failed { message } if message.contains("couldn't read your photo folders")
         )));
         let _ = std::fs::remove_dir_all(&dir);
     }

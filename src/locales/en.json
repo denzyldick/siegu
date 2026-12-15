@@ -47,7 +47,8 @@
     "expand_menu": "Expand menu",
     "retry": "Try again",
     "something_went_wrong": "Something went wrong",
-    "error_retry_hint": "Try again — if it keeps happening, restart Siegu."
+    "error_retry_hint": "Try again — if it keeps happening, restart Siegu.",
+    "dismiss": "Dismiss"
   },
   "media_card": {
     "alt_photo": "Photo",
@@ -256,7 +257,11 @@
     "label_videos": "Videos:",
     "all_photos": "All photos",
     "trips_title": "Trips",
-    "trips_view_all": "View all"
+    "trips_view_all": "View all",
+    "scan_failed": "The scan could not run",
+    "scan_again": "Scan again",
+    "no_photos_found": "No photos found yet",
+    "no_photos_found_hint": "Your folders are added, but no photos were indexed. If the folder should contain photos, check Siegu's photo permission in system Settings, then scan again."
   },
   "map": {
     "title": "Map View",
@@ -837,7 +842,7 @@
   "onboarding": {
     "greet_desc": "Your private, AI-powered photo library. No cloud, no uploads — just your memories, organized locally.",
     "setup_local": "Set Up Locally",
-    "setup_local_desc": "Index photos from folders on this computer",
+    "setup_local_desc": "Index photos from folders on this device",
     "join_library": "Join a Library",
     "join_library_desc": "Sync with another device on your network",
     "ai_disclaimer": "AI models run entirely on your device. No data ever leaves your computer.",

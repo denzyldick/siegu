@@ -815,7 +815,10 @@ impl DirectoryService {
     }
 
     pub fn add(&self, path: &str) -> RuntimeResult<()> {
-        self.factory.open()?.add_directory(path);
+        self.factory
+            .open()?
+            .add_directory_checked(path)
+            .map_err(|e| RuntimeError::other(format!("could not store folder {path}: {e}")))?;
         Ok(())
     }
 
@@ -840,7 +843,10 @@ impl DirectoryService {
     }
 
     pub fn mark_onboarding_complete(&self) -> RuntimeResult<()> {
-        self.factory.open()?.set_onboarding_complete();
+        self.factory
+            .open()?
+            .set_onboarding_complete_checked()
+            .map_err(|e| RuntimeError::other(format!("could not store onboarding state: {e}")))?;
         Ok(())
     }
 }

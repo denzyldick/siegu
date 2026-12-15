@@ -60,7 +60,7 @@
     "scan_desc": "Questo troverà tutte le tue foto e avvierà l'elaborazione AI.",
     "greet_desc": "La tua libreria fotografica privata, basata sull'AI. Nessun cloud, nessun upload — solo i tuoi ricordi, organizzati localmente.",
     "setup_local": "Configura Localmente",
-    "setup_local_desc": "Indicizza foto da cartelle su questo computer",
+    "setup_local_desc": "Indicizza foto da cartelle su questo dispositivo",
     "join_library": "Unisciti a una Libreria",
     "join_library_desc": "Sincronizza con un altro dispositivo sulla tua rete",
     "ai_disclaimer": "I modelli AI vengono eseguiti interamente sul tuo dispositivo. Nessun dato lascia mai il tuo computer.",
@@ -240,7 +240,11 @@
     "all_photos": "Tutte le foto",
     "add_to_album": "Aggiungi all'album",
     "trips_title": "Viaggi",
-    "trips_view_all": "Mostra tutto"
+    "trips_view_all": "Mostra tutto",
+    "scan_failed": "La scansione non è riuscita",
+    "scan_again": "Scansiona di nuovo",
+    "no_photos_found": "Nessuna foto trovata finora",
+    "no_photos_found_hint": "Le tue cartelle sono state aggiunte, ma nessuna foto è stata indicizzata. Se la cartella dovrebbe contenere foto, controlla l'autorizzazione foto di Siegu nelle impostazioni di sistema e scansiona di nuovo."
   },
   "people": {
     "auto_named": "Corrispondenze ad alta affidabilità nominate automaticamente: {count}",
@@ -608,7 +612,8 @@
     "expand_menu": "Espandi menu",
     "retry": "Riprova",
     "something_went_wrong": "Qualcosa è andato storto",
-    "error_retry_hint": "Riprova: se continua a succedere, riavvia Siegu."
+    "error_retry_hint": "Riprova: se continua a succedere, riavvia Siegu.",
+    "dismiss": "Chiudi"
   },
   "media_card": {
     "alt_photo": "Foto",

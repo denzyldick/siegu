@@ -169,10 +169,16 @@ pub async fn download_models(
                 }
             };
 
+        // Totals are per model (progress accumulates across a model's
+        // files), and a HEAD response with no/zero Content-Length must fall
+        // back to the registry size: otherwise the UI shows "199 MB / 0 B".
         let mut model_totals: HashMap<String, u64> = HashMap::new();
-        for (_, url, _, expected_size, _) in &files_to_download {
-            let est = remote_size(&client, url).await.unwrap_or(*expected_size);
-            *model_totals.entry(url.clone()).or_insert(0) += est;
+        for (model_name, url, _, expected_size, _) in &files_to_download {
+            let est = remote_size(&client, url)
+                .await
+                .filter(|size| *size > 0)
+                .unwrap_or(*expected_size);
+            *model_totals.entry(model_name.clone()).or_insert(0) += est;
         }
 
         let mut model_done: HashMap<String, u64> = HashMap::new();
@@ -181,7 +187,7 @@ pub async fn download_models(
             emit_log(&app, format!("Initiating download: {filename}"));
 
             let base = *model_done.get(&model_name).unwrap_or(&0);
-            let total = model_totals.get(&url).copied().or(Some(expected_size));
+            let total = model_totals.get(&model_name).copied().filter(|t| *t > 0);
             let mut last_reported: u64 = 0;
 
             let emit_progress = |app: &tauri::AppHandle, model: &str, downloaded: u64| {

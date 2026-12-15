@@ -161,6 +161,26 @@ describe('scan store', () => {
     expect(store.indexingEta).toBe(5000);
   });
 
+  it('surfaces a blocked scan as a visible error, not an invisible pause', () => {
+    const store = useScanStore();
+    emit('scan-progress', { status: 'blocked', message: 'This device is low on memory.' });
+    expect(store.phase).toBe('error');
+    expect(store.errorMessage).toContain('low on memory');
+    expect(store.showCollapsedBanner).toBe(true);
+    expect(store.isActive).toBe(false);
+  });
+
+  it('surfaces a scan error payload with its message', () => {
+    const store = useScanStore();
+    store.beginScan();
+    expect(store.isActive).toBe(true);
+    emit('scan-progress', { status: 'error', message: "Siegu couldn't read your photo folders." });
+    expect(store.phase).toBe('error');
+    expect(store.errorMessage).toContain("couldn't read");
+    store.dismiss();
+    expect(store.phase).toBe('idle');
+  });
+
   it('stop sets state to completed and clears counters', async () => {
     const store = useScanStore();
     emit('indexing-job', { status: 'running', completed: 3, total: 10 });

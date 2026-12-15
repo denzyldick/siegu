@@ -60,7 +60,7 @@
     "scan_desc": "Isso encontrará todas as suas fotos e iniciará o processamento de IA.",
     "greet_desc": "Sua biblioteca de fotos privada, com tecnologia de IA. Sem nuvem, sem uploads — apenas suas memórias, organizadas localmente.",
     "setup_local": "Configurar Localmente",
-    "setup_local_desc": "Indexar fotos de pastas neste computador",
+    "setup_local_desc": "Indexar fotos de pastas neste dispositivo",
     "join_library": "Entrar em uma Biblioteca",
     "join_library_desc": "Sincronizar com outro dispositivo em sua rede",
     "ai_disclaimer": "Os modelos de IA são executados inteiramente no seu dispositivo. Nenhum dado sai jamais do seu computador.",
@@ -240,7 +240,11 @@
     "all_photos": "Todas as fotos",
     "add_to_album": "Adicionar ao álbum",
     "trips_title": "Viagens",
-    "trips_view_all": "Ver tudo"
+    "trips_view_all": "Ver tudo",
+    "scan_failed": "A digitalização não pôde ser executada",
+    "scan_again": "Digitalizar novamente",
+    "no_photos_found": "Ainda não foram encontradas fotos",
+    "no_photos_found_hint": "As tuas pastas foram adicionadas, mas nenhuma foto foi indexada. Se a pasta deveria conter fotos, verifica a permissão de fotos do Siegu nas definições do sistema e digitaliza novamente."
   },
   "people": {
     "auto_named": "Correspondências de alta confiança nomeadas automaticamente: {count}",
@@ -608,7 +612,8 @@
     "expand_menu": "Expandir menu",
     "retry": "Tentar novamente",
     "something_went_wrong": "Algo correu mal",
-    "error_retry_hint": "Tenta novamente; se continuar a acontecer, reinicia o Siegu."
+    "error_retry_hint": "Tenta novamente; se continuar a acontecer, reinicia o Siegu.",
+    "dismiss": "Fechar"
   },
   "media_card": {
     "alt_photo": "Foto",

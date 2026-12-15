@@ -60,7 +60,7 @@
     "scan_desc": "Cela trouvera toutes vos photos et démarrera le traitement IA.",
     "greet_desc": "Votre bibliothèque photo privée, propulsée par l'IA. Pas de cloud, pas d'importations — juste vos souvenirs, organisés localement.",
     "setup_local": "Configurer localement",
-    "setup_local_desc": "Indexer les photos depuis des dossiers sur cet ordinateur",
+    "setup_local_desc": "Indexer les photos depuis des dossiers sur cet appareil",
     "join_library": "Rejoindre une bibliothèque",
     "join_library_desc": "Synchroniser avec un autre appareil sur votre réseau",
     "ai_disclaimer": "Les modèles IA fonctionnent entièrement sur votre appareil. Aucune donnée ne quitte jamais votre ordinateur.",
@@ -240,7 +240,11 @@
     "all_photos": "Toutes les photos",
     "add_to_album": "Ajouter à l'album",
     "trips_title": "Voyages",
-    "trips_view_all": "Tout voir"
+    "trips_view_all": "Tout voir",
+    "scan_failed": "L'analyse n'a pas pu être exécutée",
+    "scan_again": "Analyser à nouveau",
+    "no_photos_found": "Aucune photo trouvée pour le moment",
+    "no_photos_found_hint": "Vos dossiers sont ajoutés, mais aucune photo n'a été indexée. Si le dossier devrait contenir des photos, vérifiez l'autorisation photo de Siegu dans les réglages du système, puis analysez à nouveau."
   },
   "people": {
     "auto_named": "Correspondances à haute confiance nommées automatiquement : {count}",
@@ -608,7 +612,8 @@
     "expand_menu": "Développer le menu",
     "retry": "Réessayer",
     "something_went_wrong": "Quelque chose s'est mal passé",
-    "error_retry_hint": "Réessayez — si le problème persiste, redémarrez Siegu."
+    "error_retry_hint": "Réessayez — si le problème persiste, redémarrez Siegu.",
+    "dismiss": "Fermer"
   },
   "media_card": {
     "alt_photo": "Photo",

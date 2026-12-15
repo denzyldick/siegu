@@ -45,6 +45,16 @@ impl ScanEventSink for TauriScanSink {
     }
 }
 
+/// Surface a scan failure in the UI (scan store error state + banner), not
+/// just the log feed. A silent failure looks exactly like an empty library.
+fn emit_scan_error(app: &tauri::AppHandle, message: &str) {
+    emit_log(app, message.to_string());
+    let _ = app.emit(
+        "scan-progress",
+        serde_json::json!({ "status": "error", "message": message }),
+    );
+}
+
 #[tauri::command]
 pub fn scan_files(app: tauri::AppHandle) {
     // Preflight lives in the runtime; the adapter still needs the config path
@@ -52,9 +62,9 @@ pub fn scan_files(app: tauri::AppHandle) {
     let path = get_config_path(&app);
     if path.is_empty() {
         crate::common::debug_log("Error: Config path is empty, cannot scan.".to_string());
-        emit_log(
+        emit_scan_error(
             &app,
-            "Couldn't start the scan: storage location not found.".to_string(),
+            "Couldn't start the scan: Siegu's storage location could not be found.",
         );
         return;
     }
@@ -63,7 +73,11 @@ pub fn scan_files(app: tauri::AppHandle) {
         Ok(folders) => folders,
         Err(error) => {
             debug_log(format!("scan folders: {error}"));
-            Vec::new()
+            emit_scan_error(
+                &app,
+                &format!("Couldn't start the scan: your library could not be opened ({error})."),
+            );
+            return;
         }
     };
     debug_log(format!(
@@ -85,7 +99,7 @@ pub fn scan_files(app: tauri::AppHandle) {
         let summary = match scan_library(request, &sink) {
             Ok(summary) => summary,
             Err(error) => {
-                emit_log(&app, format!("Scan failed: {error}"));
+                emit_scan_error(&app, &format!("Scan failed: {error}"));
                 return;
             }
         };

@@ -159,6 +159,24 @@
     </div>
 
     <div
+      v-else-if="!loading && scanStore.phase === 'error' && !searchQuery && !filters.favoritesOnly"
+      class="empty-state-container d-flex flex-column align-center justify-center text-center"
+    >
+      <div class="empty-state-icon mb-6">
+        <v-icon size="80" color="rgba(var(--v-theme-error), 0.45)">mdi-alert-circle-outline</v-icon>
+      </div>
+      <h3 class="text-h5 font-weight-bold text-high-emphasis mb-2">
+        {{ $t('media.scan_failed') }}
+      </h3>
+      <p class="text-body-1 text-medium-emphasis max-w-400 mx-auto mb-8">
+        {{ scanStore.errorMessage }}
+      </p>
+      <v-btn variant="flat" class="px-8 py-6" color="primary" @click="appStore.startScan()">
+        {{ $t('media.scan_again') }}
+      </v-btn>
+    </div>
+
+    <div
       v-else-if="!loading"
       class="empty-state-container d-flex flex-column align-center justify-center text-center"
     >
@@ -184,7 +202,9 @@
             ? $t('media.no_results')
             : filters.favoritesOnly
               ? $t('media.no_favorites')
-              : $t('media.your_library_empty')
+              : hasFolders
+                ? $t('media.no_photos_found')
+                : $t('media.your_library_empty')
         }}
       </h3>
       <p class="text-body-1 text-medium-emphasis max-w-400 mx-auto mb-8">
@@ -193,7 +213,9 @@
             ? $t('media.no_results_for', { query: searchQuery })
             : filters.favoritesOnly
               ? $t('media.tap_heart_hint')
-              : $t('media.add_folder_hint')
+              : hasFolders
+                ? $t('media.no_photos_found_hint')
+                : $t('media.add_folder_hint')
         }}
       </p>
 
@@ -205,6 +227,15 @@
         @click="$emit('clear-search')"
       >
         {{ $t('media.clear_search') }}
+      </v-btn>
+      <v-btn
+        v-else-if="hasFolders && !filters.favoritesOnly"
+        variant="flat"
+        class="px-8 py-6"
+        color="primary"
+        @click="appStore.startScan()"
+      >
+        {{ $t('media.scan_again') }}
       </v-btn>
     </div>
 
@@ -264,6 +295,7 @@ import AddToAlbumSheet from '@/components/albums/AddToAlbumSheet.vue';
 import { useAlbumsStore } from '@/stores/albums';
 import { useSyncStore } from '@/stores/sync';
 import { useScanStore } from '@/stores/scan';
+import { useAppStore } from '@/stores/app';
 import { getPhotosByIds, setFavorites, isTauri } from '@/services/tauri';
 import { useI18n } from 'vue-i18n';
 
@@ -273,6 +305,8 @@ import type { FacetType, StoryCardData } from '@/types/search';
 const { t } = useI18n();
 const syncStore = useSyncStore();
 const scanStore = useScanStore();
+const appStore = useAppStore();
+const hasFolders = computed(() => appStore.directories.length > 0);
 const albumsStore = useAlbumsStore();
 
 const props = withDefaults(

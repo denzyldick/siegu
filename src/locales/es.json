@@ -60,7 +60,7 @@
     "scan_desc": "Esto encontrará todas tus fotos e iniciará el procesamiento de IA.",
     "greet_desc": "Tu biblioteca de fotos privada, impulsada por IA. Sin nube, sin cargas — solo tus recuerdos, organizados localmente.",
     "setup_local": "Configurar localmente",
-    "setup_local_desc": "Indexar fotos desde carpetas en este ordenador",
+    "setup_local_desc": "Indexar fotos desde carpetas en este dispositivo",
     "join_library": "Unirse a una biblioteca",
     "join_library_desc": "Sincronizar con otro dispositivo en tu red",
     "ai_disclaimer": "Los modelos de IA se ejecutan completamente en tu dispositivo. Ningún dato sale nunca de tu ordenador.",
@@ -240,7 +240,11 @@
     "all_photos": "Todas las fotos",
     "add_to_album": "Añadir al álbum",
     "trips_title": "Viajes",
-    "trips_view_all": "Ver todo"
+    "trips_view_all": "Ver todo",
+    "scan_failed": "El escaneo no se pudo ejecutar",
+    "scan_again": "Escanear de nuevo",
+    "no_photos_found": "Aún no se encontraron fotos",
+    "no_photos_found_hint": "Tus carpetas están añadidas, pero no se indexó ninguna foto. Si la carpeta debería contener fotos, comprueba el permiso de fotos de Siegu en los ajustes del sistema y escanea de nuevo."
   },
   "people": {
     "auto_named": "Coincidencias de alta confianza nombradas automáticamente: {count}",
@@ -608,7 +612,8 @@
     "expand_menu": "Expandir menú",
     "retry": "Intentar de nuevo",
     "something_went_wrong": "Algo salió mal",
-    "error_retry_hint": "Inténtalo de nuevo; si sigue ocurriendo, reinicia Siegu."
+    "error_retry_hint": "Inténtalo de nuevo; si sigue ocurriendo, reinicia Siegu.",
+    "dismiss": "Descartar"
   },
   "media_card": {
     "alt_photo": "Foto",

@@ -832,7 +832,8 @@ export const useSettingsStore = defineStore('settings', () => {
       return { bytesText: '', rightText: '', hasTotal: false };
     }
     const downloaded = formatDownloadBytes(progress.downloaded);
-    const total = progress.total != null ? formatDownloadBytes(progress.total) : '';
+    const total =
+      progress.total != null && progress.total > 0 ? formatDownloadBytes(progress.total) : '';
     const rightParts: string[] = [];
     if (progress.speedBytesPerSec > 0) {
       rightParts.push(`${formatDownloadBytes(progress.speedBytesPerSec)}/s`);
@@ -843,7 +844,7 @@ export const useSettingsStore = defineStore('settings', () => {
     return {
       bytesText: total ? `${downloaded} / ${total}` : downloaded,
       rightText: rightParts.join(' · '),
-      hasTotal: progress.total != null,
+      hasTotal: progress.total != null && progress.total > 0,
     };
   }
 

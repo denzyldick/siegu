@@ -60,7 +60,7 @@
     "scan_desc": "Dies findet alle deine Fotos und startet die KI-Verarbeitung.",
     "greet_desc": "Deine private, KI-gestützte Fotobibliothek. Keine Cloud, keine Uploads — nur deine Erinnerungen, lokal organisiert.",
     "setup_local": "Lokal einrichten",
-    "setup_local_desc": "Fotos aus Ordnern auf diesem Computer indizieren",
+    "setup_local_desc": "Fotos aus Ordnern auf diesem Gerät indizieren",
     "join_library": "Einer Bibliothek beitreten",
     "join_library_desc": "Mit einem anderen Gerät in deinem Netzwerk synchronisieren",
     "ai_disclaimer": "KI-Modelle laufen vollständig auf deinem Gerät. Keine Daten verlassen jemals deinen Computer.",
@@ -240,7 +240,11 @@
     "all_photos": "Alle Fotos",
     "add_to_album": "Zum Album hinzufügen",
     "trips_title": "Reisen",
-    "trips_view_all": "Alle anzeigen"
+    "trips_view_all": "Alle anzeigen",
+    "scan_failed": "Der Scan konnte nicht ausgeführt werden",
+    "scan_again": "Erneut scannen",
+    "no_photos_found": "Noch keine Fotos gefunden",
+    "no_photos_found_hint": "Deine Ordner sind hinzugefügt, aber es wurden keine Fotos indexiert. Wenn der Ordner Fotos enthalten sollte, prüfe Siegu's Fotoberechtigung in den Systemeinstellungen und scanne erneut."
   },
   "people": {
     "auto_named": "Übereinstimmungen mit hoher Sicherheit automatisch benannt: {count}",
@@ -608,7 +612,8 @@
     "expand_menu": "Menü ausklappen",
     "retry": "Erneut versuchen",
     "something_went_wrong": "Etwas ist schiefgelaufen",
-    "error_retry_hint": "Versuche es erneut — falls es weiterhin auftritt, starte Siegu neu."
+    "error_retry_hint": "Versuche es erneut — falls es weiterhin auftritt, starte Siegu neu.",
+    "dismiss": "Schließen"
   },
   "media_card": {
     "alt_photo": "Foto",

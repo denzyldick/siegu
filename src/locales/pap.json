@@ -60,7 +60,7 @@
     "scan_desc": "Esaki lo haña tur bo fotonan i inisiá prosesamentu di AI.",
     "greet_desc": "Bo biblioteka di foto privá, impulsá pa AI. Sin cloud, sin upload — solamente bo memorianan, organisá lokalmente.",
     "setup_local": "Konfigurá Lokalmente",
-    "setup_local_desc": "Indeksá fotonan for di karpetanan riba e komputadó aki",
+    "setup_local_desc": "Indeksá fotonan for di karpetanan riba e aparato aki",
     "join_library": "Há pa un Biblioteca",
     "join_library_desc": "Sinkronisá ku otro aparato riba bo red",
     "ai_disclaimer": "Modelonan di AI ta kore kompletu riba bo aparato. Ningun dato nunca ta sali for di bo komputadó.",
@@ -240,7 +240,11 @@
     "all_photos": "Tur e potret",
     "add_to_album": "Agregá na album",
     "trips_title": "Biahen",
-    "trips_view_all": "Mira tur"
+    "trips_view_all": "Mira tur",
+    "scan_failed": "E scan no por a kore",
+    "scan_again": "Scan di nobo",
+    "no_photos_found": "Ainda no a haña foto",
+    "no_photos_found_hint": "Bo karpetanan ta agregá, pero ningun foto no a wòrdu indeksá. Si e karpeta mester tin foto, kontrolá e pèrmit di foto di Siegu den e ahustenan di sistema i scan di nobo."
   },
   "people": {
     "auto_named": "Taponan ku konfiansa haltu yamá nòmbrá outomátikamente: {count}",
@@ -608,7 +612,8 @@
     "expand_menu": "Abre menu",
     "retry": "Purba atrobe",
     "something_went_wrong": "Algo a bai robes",
-    "error_retry_hint": "Purba atrobe — si e ta sigui pasa, restart Siegu."
+    "error_retry_hint": "Purba atrobe — si e ta sigui pasa, restart Siegu.",
+    "dismiss": "Cerrá"
   },
   "media_card": {
     "alt_photo": "Foto",

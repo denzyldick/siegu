@@ -874,7 +874,7 @@ pub async fn initialize_sync_folder(app: tauri::AppHandle, path: String) -> Resu
             Err(error) => debug_log(format!("initialize_sync_folder config task: {error}")),
         }
     }
-    crate::commands::directories::add_directory(app, path).await;
+    let _ = crate::commands::directories::add_directory(app, path).await;
     Ok(())
 }
 

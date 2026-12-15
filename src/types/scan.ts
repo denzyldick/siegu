@@ -1,8 +1,9 @@
 export type ScanStatus = 'idle' | 'scanning' | 'indexing' | 'completed' | 'error';
-export type ScanPhase = 'idle' | 'discovering' | 'processing' | 'indexing' | 'paused' | 'complete';
+export type ScanPhase =
+  'idle' | 'discovering' | 'processing' | 'indexing' | 'paused' | 'complete' | 'error';
 
 export interface ScanProgress {
-  status: 'discovering' | 'indexing' | 'complete' | 'paused';
+  status: 'discovering' | 'indexing' | 'complete' | 'paused' | 'blocked' | 'error';
   progress?: number;
   current?: number;
   total?: number;

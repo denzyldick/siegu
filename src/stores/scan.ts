@@ -30,6 +30,11 @@ export const useScanStore = defineStore('scan', () => {
   const folderCount = ref(0);
   const currentFolderIndex = ref(0);
   const isPaused = ref(false);
+  // Why the last scan could not run (permission, storage, low memory).
+  // Shown in the banner and the empty-library state: a failed scan must
+  // never look like an empty library.
+  const errorMessage = ref<string | null>(null);
+  const lastMessage = ref<string | null>(null);
 
   // Live analysis feed (the "one level deeper" view)
   const currentAnalysis = ref<AnalysisActivity | null>(null);
@@ -50,7 +55,9 @@ export const useScanStore = defineStore('scan', () => {
     // Keep overlay visible during active scan OR while showing completion screen
     return isActive.value || phase.value === 'complete';
   });
-  const showCollapsedBanner = computed(() => isActive.value && dismissed.value);
+  const showCollapsedBanner = computed(
+    () => (isActive.value && dismissed.value) || phase.value === 'error',
+  );
   const progress = computed(() => {
     if (filesFound.value === 0) return 0;
     return Math.round((filesProcessed.value / filesFound.value) * 100);
@@ -116,7 +123,25 @@ export const useScanStore = defineStore('scan', () => {
     if (typeof payload.files_processed === 'number') filesProcessed.value = payload.files_processed;
     currentFile.value = payload.current_file ?? null;
 
+    if (payload.status === 'error' || payload.status === 'blocked') {
+      status.value = 'error';
+      scanning.value = false;
+      phase.value = 'error';
+      isPaused.value = false;
+      errorMessage.value = payload.message ?? 'The scan could not run.';
+      return;
+    }
+
     if (payload.status === 'paused') {
+      // A paused payload carrying a message is the old memory-blocked
+      // signal: surface it as an error, not an invisible pause.
+      if (payload.message) {
+        status.value = 'error';
+        scanning.value = false;
+        phase.value = 'error';
+        errorMessage.value = payload.message;
+        return;
+      }
       isPaused.value = true;
       phase.value = 'paused';
       return;
@@ -139,6 +164,8 @@ export const useScanStore = defineStore('scan', () => {
       scanning.value = false;
       phase.value = 'complete';
       isPaused.value = false;
+      errorMessage.value = null;
+      lastMessage.value = payload.message ?? null;
       void loadIndexingStatus();
       void loadUnindexedCount();
       return;
@@ -221,8 +248,33 @@ export const useScanStore = defineStore('scan', () => {
     void loadUnindexedCount();
   });
 
+  /// Optimistic state the moment the user taps Scan / Start Scanning, so
+  /// there is always visible feedback even before the first backend event
+  /// (and an error replaces it if the backend never gets going).
+  function beginScan(): void {
+    status.value = 'scanning';
+    scanning.value = true;
+    phase.value = 'discovering';
+    dismissed.value = false;
+    errorMessage.value = null;
+    lastMessage.value = null;
+    filesFound.value = 0;
+    filesProcessed.value = 0;
+  }
+
+  function failScan(message: string): void {
+    status.value = 'error';
+    scanning.value = false;
+    phase.value = 'error';
+    errorMessage.value = message;
+  }
+
   function dismiss(): void {
     dismissed.value = true;
+    if (phase.value === 'error') {
+      phase.value = 'idle';
+      status.value = 'idle';
+    }
   }
 
   function show(): void {
@@ -282,6 +334,8 @@ export const useScanStore = defineStore('scan', () => {
     filesProcessed.value = 0;
     currentFile.value = null;
     isPaused.value = false;
+    errorMessage.value = null;
+    lastMessage.value = null;
     logLines.value = [];
     currentAnalysis.value = null;
     recentAnalyses.value = [];
@@ -307,6 +361,8 @@ export const useScanStore = defineStore('scan', () => {
     folderCount,
     currentFolderIndex,
     isPaused,
+    errorMessage,
+    lastMessage,
     isActive,
     showFullScreen,
     showCollapsedBanner,
@@ -319,6 +375,8 @@ export const useScanStore = defineStore('scan', () => {
     jobTotal,
     analyzeProgress,
     throughputPerMin,
+    beginScan,
+    failScan,
     loadIndexingStatus,
     loadUnindexedCount,
     dismiss,

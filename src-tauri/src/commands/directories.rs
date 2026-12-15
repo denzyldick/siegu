@@ -36,35 +36,46 @@ pub fn do_is_initialized(db: &Database) -> bool {
 }
 
 #[tauri::command]
-pub async fn add_directory(app: tauri::AppHandle, path: String) {
+pub async fn add_directory(app: tauri::AppHandle, path: String) -> Result<(), String> {
     let config_path = get_config_path(&app);
     if config_path.is_empty() {
-        return;
+        return Err(
+            "Siegu's storage location could not be found, so the folder was not saved.".to_string(),
+        );
     }
     let dirs = Services::with_config_dir(config_path).directories();
     match tauri::async_runtime::spawn_blocking(move || dirs.add(&path)).await {
-        Ok(Ok(())) => crate::file::refresh_watcher(&app),
-        Ok(Err(error)) => log_failure("add_directory", error),
-        Err(error) => log_failure("add_directory task", error),
+        Ok(Ok(())) => {
+            crate::file::refresh_watcher(&app);
+            Ok(())
+        }
+        Ok(Err(error)) => {
+            log_failure("add_directory", &error);
+            Err(format!("The folder could not be saved: {error}"))
+        }
+        Err(error) => {
+            log_failure("add_directory task", &error);
+            Err(format!("The folder could not be saved: {error}"))
+        }
     }
 }
 
 #[tauri::command]
-pub async fn list_directories(app: tauri::AppHandle) -> String {
+pub async fn list_directories(app: tauri::AppHandle) -> Result<String, String> {
     let config_path = get_config_path(&app);
     if config_path.is_empty() {
-        return "[]".to_string();
+        return Err("Siegu's storage location could not be found.".to_string());
     }
     let dirs = Services::with_config_dir(config_path).directories();
     match tauri::async_runtime::spawn_blocking(move || dirs.list()).await {
-        Ok(Ok(dirs)) => serde_json::to_string(&dirs).unwrap_or_else(|_| "[]".to_string()),
+        Ok(Ok(dirs)) => Ok(serde_json::to_string(&dirs).unwrap_or_else(|_| "[]".to_string())),
         Ok(Err(error)) => {
-            log_failure("list_directories", error);
-            "[]".to_string()
+            log_failure("list_directories", &error);
+            Err(format!("Your library could not be opened: {error}"))
         }
         Err(error) => {
-            log_failure("list_directories task", error);
-            "[]".to_string()
+            log_failure("list_directories task", &error);
+            Err(format!("Your library could not be opened: {error}"))
         }
     }
 }
@@ -97,37 +108,46 @@ pub async fn remove_directory_full(app: tauri::AppHandle, path: String) {
     }
 }
 
+/// Whether setup already happened. Errors are returned, never collapsed to
+/// `false`: a storage failure must not look like a fresh install (that is
+/// exactly how a broken library presented as "started fresh" on Android).
 #[tauri::command]
-pub async fn is_initialized(app: tauri::AppHandle) -> bool {
+pub async fn is_initialized(app: tauri::AppHandle) -> Result<bool, String> {
     let config_path = get_config_path(&app);
     if config_path.is_empty() {
-        return false;
+        return Err("Siegu's storage location could not be found.".to_string());
     }
     let dirs = Services::with_config_dir(config_path).directories();
     match tauri::async_runtime::spawn_blocking(move || dirs.is_initialized()).await {
-        Ok(Ok(initialized)) => initialized,
+        Ok(Ok(initialized)) => Ok(initialized),
         Ok(Err(error)) => {
-            log_failure("is_initialized", error);
-            false
+            log_failure("is_initialized", &error);
+            Err(format!("Your library could not be opened: {error}"))
         }
         Err(error) => {
-            log_failure("is_initialized task", error);
-            false
+            log_failure("is_initialized task", &error);
+            Err(format!("Your library could not be opened: {error}"))
         }
     }
 }
 
 #[tauri::command]
-pub async fn mark_onboarding_complete(app: tauri::AppHandle) {
+pub async fn mark_onboarding_complete(app: tauri::AppHandle) -> Result<(), String> {
     let config_path = get_config_path(&app);
     if config_path.is_empty() {
-        return;
+        return Err("Siegu's storage location could not be found.".to_string());
     }
     let dirs = Services::with_config_dir(config_path).directories();
     match tauri::async_runtime::spawn_blocking(move || dirs.mark_onboarding_complete()).await {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) => log_failure("mark_onboarding_complete", error),
-        Err(error) => log_failure("mark_onboarding_complete task", error),
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => {
+            log_failure("mark_onboarding_complete", &error);
+            Err(format!("Setup state could not be saved: {error}"))
+        }
+        Err(error) => {
+            log_failure("mark_onboarding_complete task", &error);
+            Err(format!("Setup state could not be saved: {error}"))
+        }
     }
 }
 

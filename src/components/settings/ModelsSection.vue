@@ -531,9 +531,10 @@ onMounted(() => {
 .model-status-text {
   flex: 1;
   min-width: 96px;
-  overflow: hidden;
+  /* Wrap instead of truncating: "This device doesn't have enough memory"
+     must be readable on a phone, not cut off with an ellipsis. */
+  overflow-wrap: break-word;
   text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 </style>

@@ -8,6 +8,7 @@ import {
   scanFiles,
 } from '@/services/tauri';
 import { listenEvent } from '@/services/events';
+import { useScanStore } from '@/stores/scan';
 
 export const useAppStore = defineStore('app', () => {
   const initialized = ref(false);
@@ -26,9 +27,11 @@ export const useAppStore = defineStore('app', () => {
       initialized.value = true;
       isNewInstall.value = !result;
     } catch (error) {
+      // A storage failure is NOT a fresh install. Rethrow so App.vue shows
+      // its boot-error screen with retry instead of silently restarting
+      // onboarding over an existing library.
       console.error('[AppStore] Failed to check initialization:', error);
-      initialized.value = true;
-      isNewInstall.value = true;
+      throw error;
     }
   }
 
@@ -62,10 +65,15 @@ export const useAppStore = defineStore('app', () => {
   }
 
   async function startScan(): Promise<void> {
+    const scanStore = useScanStore();
+    scanStore.beginScan();
+    // Folders may have been added during onboarding after the boot load.
+    await loadDirectories();
     try {
       await scanFiles();
     } catch (error) {
       console.error('[AppStore] Failed to start scan:', error);
+      scanStore.failScan(error instanceof Error ? error.message : 'The scan could not be started.');
     }
   }
 

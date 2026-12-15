@@ -10,6 +10,13 @@ import { reactive, ref, type Ref } from 'vue';
 import { open } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@/services/invoke';
 import type { DirectoryEntry, RemoveFolderDialogState } from '@/types/settings';
+import { useGlobalSnackbar } from '@/composables/useGlobalSnackbar';
+
+const snackbar = useGlobalSnackbar();
+
+function showError(e: unknown): void {
+  snackbar.show(e instanceof Error ? e.message : String(e), 'error');
+}
 
 export function createDirectoriesSection(isAndroid: Ref<boolean>) {
   const directories = ref<DirectoryEntry[]>([]);
@@ -24,6 +31,7 @@ export function createDirectoriesSection(isAndroid: Ref<boolean>) {
     } catch (e) {
       console.error('[Settings] listDirectories failed:', e);
       directories.value = [];
+      showError(e);
     }
   }
 
@@ -44,6 +52,7 @@ export function createDirectoriesSection(isAndroid: Ref<boolean>) {
       await listDirectories();
     } catch (e) {
       console.error('[Settings] selectDirectory failed:', e);
+      showError(e);
     }
   }
 
@@ -75,9 +84,12 @@ export function createDirectoriesSection(isAndroid: Ref<boolean>) {
   }
 
   function onFolderSelected(path: string): void {
-    invoke('add_directory', { path }).then(() => {
-      listDirectories();
-    });
+    invoke('add_directory', { path })
+      .then(() => listDirectories())
+      .catch((e) => {
+        console.error('[Settings] add_directory failed:', e);
+        showError(e);
+      });
   }
 
   return {
