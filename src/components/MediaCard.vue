@@ -103,20 +103,12 @@
           <span>{{ aestheticsDisplay }}</span>
         </div>
 
-        <div
-          v-if="depthScore != null"
-          class="depth-badge"
-          :title="$t('media_card.depth')"
-        >
+        <div v-if="depthScore != null" class="depth-badge" :title="$t('media_card.depth')">
           <v-icon size="14" color="white">mdi-layer-multiple</v-icon>
           <span>{{ depthScore }}</span>
         </div>
 
-        <div
-          v-if="audioTag != null"
-          class="audio-badge"
-          :title="$t('media_card.audio_tag')"
-        >
+        <div v-if="audioTag != null" class="audio-badge" :title="$t('media_card.audio_tag')">
           <v-icon size="14" color="white">mdi-wave</v-icon>
           <span>{{ audioTag }}</span>
         </div>
@@ -512,13 +504,13 @@ const aestheticsDisplay = computed((): string | null => {
 const depthScore = computed((): string | null => {
   if (!props.path?.properties) return null;
   const v = props.path.properties['depth'];
-  return v || null;
+  return v ? String(v) : null;
 });
 
 const audioTag = computed((): string | null => {
   if (!props.path?.properties) return null;
   const v = props.path.properties['audio_tag'];
-  return v || null;
+  return v ? String(v) : null;
 });
 
 const isAnalyzed = computed((): boolean => {
