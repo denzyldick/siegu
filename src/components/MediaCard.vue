@@ -103,6 +103,24 @@
           <span>{{ aestheticsDisplay }}</span>
         </div>
 
+        <div
+          v-if="depthScore != null"
+          class="depth-badge"
+          :title="$t('media_card.depth')"
+        >
+          <v-icon size="14" color="white">mdi-layer-multiple</v-icon>
+          <span>{{ depthScore }}</span>
+        </div>
+
+        <div
+          v-if="audioTag != null"
+          class="audio-badge"
+          :title="$t('media_card.audio_tag')"
+        >
+          <v-icon size="14" color="white">mdi-wave</v-icon>
+          <span>{{ audioTag }}</span>
+        </div>
+
         <div v-if="selectionMode" class="selection-indicator">
           <div class="check-circle" :class="{ checked: selected }">
             <v-icon v-if="selected" color="white" size="16">mdi-check</v-icon>
@@ -491,6 +509,18 @@ const aestheticsDisplay = computed((): string | null => {
   return score.toFixed(1);
 });
 
+const depthScore = computed((): string | null => {
+  if (!props.path?.properties) return null;
+  const v = props.path.properties['depth'];
+  return v || null;
+});
+
+const audioTag = computed((): string | null => {
+  if (!props.path?.properties) return null;
+  const v = props.path.properties['audio_tag'];
+  return v || null;
+});
+
 const isAnalyzed = computed((): boolean => {
   if (!props.path) return false;
   return (
@@ -736,6 +766,28 @@ onUnmounted(() => {
   border-radius: 9999px;
   padding: 3px 8px;
   z-index: 5;
+}
+
+.depth-badge,
+.audio-badge {
+  position: absolute;
+  bottom: 12px;
+  right: 52px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 700;
+  color: white;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 9999px;
+  padding: 3px 8px;
+  z-index: 5;
+}
+
+.audio-badge {
+  right: 92px;
 }
 
 .action-btn {

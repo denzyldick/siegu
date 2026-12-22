@@ -78,6 +78,8 @@ pub fn job_status_model(model_id: &str) -> Option<&'static str> {
         "blip" => Some("blip"),
         "midas" => Some("midas"),
         "whisper" => Some("whisper"),
+        "depth" => Some("depth"),
+        "audio_tagging" => Some("audio_tagging"),
         _ => None,
     }
 }

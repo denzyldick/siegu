@@ -253,4 +253,58 @@ mod tests {
         assert!(!is_storage_over_quota(512, 2048));
         assert!(!is_storage_over_quota(512, 0));
     }
+
+    #[test]
+    fn connected_peer_with_empty_address_is_listed() {
+        // Mirrors SyncEvent::on_peer_connected: transport knows identity but
+        // not the peer's LAN address, so ip/port arrive empty.
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().to_string_lossy().to_string();
+        let db = Database::new(&config);
+        db.upsert_peer_device(&PeerDevice {
+            device_id: "remote-1".to_string(),
+            name: "Pixel".to_string(),
+            ip: String::new(),
+            port: 0,
+            device_type: String::new(),
+            os: "android".to_string(),
+            models_enabled: vec!["clip".to_string()],
+            protocol_version: 2,
+            storage_used: 0,
+            storage_capacity: 0,
+            last_seen: String::new(),
+            photo_count: 0,
+            video_count: 0,
+            remote_photo_count: 0,
+            remote_video_count: 0,
+        });
+
+        let devices = list_devices(&db, &config);
+        let remote = devices
+            .iter()
+            .find(|d| d.id == "remote-1")
+            .expect("connected peer listed");
+        assert_eq!(remote.title, "Pixel");
+        assert_eq!(remote.os, "android");
+        assert_eq!(remote.icon, "mdi-android");
+        assert!(!remote.host);
+    }
+
+    #[test]
+    fn reconnect_updates_existing_peer_without_duplicating() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().to_string_lossy().to_string();
+        let db = Database::new(&config);
+        db.upsert_peer_device(&peer("peer-1", "Phone", "android"));
+        db.upsert_peer_device(&PeerDevice {
+            name: "Phone renamed".to_string(),
+            ..peer("peer-1", "ignored", "android")
+        });
+
+        let devices = list_devices(&db, &config);
+        let peers: Vec<_> = devices.iter().filter(|d| !d.host).collect();
+        assert_eq!(peers.len(), 1);
+        assert_eq!(peers[0].id, "peer-1");
+        assert_eq!(peers[0].title, "Phone renamed");
+    }
 }

@@ -624,7 +624,9 @@
     "nsfw": "NSFW détecté",
     "view_only": "Stocké sur votre autre appareil — ouvrez pour le voir",
     "aesthetics": "Score de qualité IA",
-    "ai_analyzed": "Analysé par l'IA"
+    "ai_analyzed": "Analysé par l'IA",
+    "depth": "Estimation de profondeur",
+    "audio_tag": "Étiquette audio"
   },
   "media_thumbnail": {
     "alt_thumb": "Vignette photo"

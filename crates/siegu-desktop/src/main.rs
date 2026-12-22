@@ -479,6 +479,7 @@ impl SearchStorageFilter {
 #[derive(Clone, Debug, Default)]
 struct SearchFilterState {
     person_ids: Vec<String>,
+    person_exclude_ids: Vec<String>,
     person_match: PersonMatch,
     person_alone: bool,
     location: Option<String>,
@@ -501,6 +502,7 @@ impl SearchFilterState {
     fn from_filter(filter: &PhotoFilter) -> Self {
         Self {
             person_ids: filter.person_ids.clone(),
+            person_exclude_ids: filter.person_exclude_ids.clone(),
             person_match: filter.person_match,
             person_alone: filter.person_alone,
             location: filter.location.clone(),
@@ -534,6 +536,7 @@ impl SearchFilterState {
         };
         PhotoFilter {
             person_ids: self.person_ids.clone(),
+            person_exclude_ids: self.person_exclude_ids.clone(),
             person_match: self.person_match,
             person_alone: self.person_alone,
             location: self.location.clone(),
@@ -558,6 +561,7 @@ impl SearchFilterState {
 
     fn is_active(&self) -> bool {
         !self.person_ids.is_empty()
+            || !self.person_exclude_ids.is_empty()
             || self.person_alone
             || self.location.is_some()
             || self.tag.is_some()

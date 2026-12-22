@@ -624,7 +624,9 @@
     "nsfw": "NSFW detektá",
     "view_only": "Stashá ribo bo otro device — habri pa mira",
     "aesthetics": "Puntashon di kalidat IA",
-    "ai_analyzed": "Analisa pa AI"
+    "ai_analyzed": "Analisa pa AI",
+    "depth": "Estimacion di profundidad",
+    "audio_tag": "Etiqueta di audio"
   },
   "media_thumbnail": {
     "alt_thumb": "Miniatura di foto"

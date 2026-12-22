@@ -185,9 +185,11 @@ pub struct LoadedModels {
     pub blip_decoder: Option<ModelEngine>,
     pub blip_tokenizer: Option<tokenizers::Tokenizer>,
     pub midas: Option<ModelEngine>,
+    pub depth: Option<ModelEngine>,
     pub whisper_encoder: Option<ModelEngine>,
     pub whisper_decoder: Option<ModelEngine>,
     pub whisper_tokenizer: Option<tokenizers::Tokenizer>,
+    pub audio_tagging: Option<ModelEngine>,
     pub known_people: Vec<(String, Vec<f32>)>,
     /// How many entries at the front of `known_people` were loaded from the DB
     /// (named people). Session-created anonymous people are appended after this
@@ -228,7 +230,9 @@ impl LoadedModels {
             "yolo" => self.yolo.is_some(),
             "blip" => self.blip.is_some() && self.blip_decoder.is_some(),
             "midas" => self.midas.is_some(),
+            "depth" => self.depth.is_some(),
             "whisper" => self.whisper_encoder.is_some() && self.whisper_decoder.is_some(),
+            "audio_tagging" => self.audio_tagging.is_some(),
             _ => false,
         }
     }
@@ -258,6 +262,8 @@ const MODEL_SIZES: &[(&str, u64)] = &[
     ("blip", 345_122_738 + 647_427_238 + 711_396),
     ("midas", 533_061_339),
     ("whisper", 32_883_618 + 118_505_132),
+    ("depth", 99_060_839),
+    ("audio_tagging", 16_124_200),
 ];
 
 /// Whether a model should be loaded: enabled in config and not dropped by the
@@ -414,6 +420,8 @@ pub const FEASIBILITY_MODELS: &[&str] = &[
     "blip",
     "midas",
     "whisper",
+    "depth",
+    "audio_tagging",
 ];
 
 /// Required files per model, used to decide whether a model is downloaded.
@@ -438,6 +446,8 @@ fn model_files_ok(models_dir: &Path, name: &str) -> bool {
             "whisper-decoder.onnx",
             "whisper-tokenizer.json",
         ],
+        "depth" => &["depth_anything_v2_small.onnx"],
+        "audio_tagging" => &["yamnet.onnx"],
         _ => return false,
     };
     required.iter().all(|f| {
@@ -657,12 +667,21 @@ pub fn load_models(
     } else {
         None
     };
-    let midas = if config.get("midas_enabled").is_some_and(|v| v == "true")
+    let midas = if (config.get("midas_enabled").is_some_and(|v| v == "true")
+        || model_enabled(config, "midas"))
         && should_load(config, &dropped, "midas")
     {
         log("Loading MiDaS depth model...");
         let m = load_model(&models_dir, "midas.onnx", ml_threads);
         log("MiDaS ready.");
+        m
+    } else {
+        None
+    };
+    let depth = if model_enabled(config, "depth") && should_load(config, &dropped, "depth") {
+        log("Loading Depth Anything V2 model...");
+        let m = load_model(&models_dir, "depth_anything_v2_small.onnx", ml_threads);
+        log("Depth Anything V2 ready.");
         m
     } else {
         None
@@ -685,6 +704,16 @@ pub fn load_models(
         } else {
             (None, None, None)
         };
+    let audio_tagging = if model_enabled(config, "audio_tagging")
+        && should_load(config, &dropped, "audio_tagging")
+    {
+        log("Loading YAMNet audio tagging model...");
+        let m = load_model(&models_dir, "yamnet.onnx", ml_threads);
+        log("YAMNet ready.");
+        m
+    } else {
+        None
+    };
 
     let clip_text_path = models_dir.join("clip-vit-base-patch32-text.onnx");
     let tokenizer_path = models_dir.join("tokenizer.json");
@@ -743,9 +772,11 @@ pub fn load_models(
         blip_decoder,
         blip_tokenizer,
         midas,
+        depth,
         whisper_encoder,
         whisper_decoder,
         whisper_tokenizer,
+        audio_tagging,
         known_people,
         known_people_named,
         selected_ep,
@@ -1124,6 +1155,8 @@ mod tests {
             "whisper.onnx",
             "whisper-decoder.onnx",
             "whisper-tokenizer.json",
+            "depth_anything_v2_small.onnx",
+            "yamnet.onnx",
         ] {
             std::fs::write(dir.path().join(f), b"x").unwrap();
         }

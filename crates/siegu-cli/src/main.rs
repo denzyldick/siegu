@@ -4,6 +4,7 @@ use std::sync::Arc;
 use clap::{Parser, Subcommand};
 use indicatif::{ProgressBar, ProgressStyle};
 use siegu_core::database::{Database, PhotoSyncInfo};
+use siegu_core::library::{backfill_takeout_hints, do_resolve_photo_locations};
 use siegu_core::mesh_transport::MeshTransport;
 use siegu_core::scanner::ScanGuard;
 use siegu_core::{PeerDevice, SavedSession, SyncEvent, SyncMessage, SyncProgress};
@@ -276,6 +277,11 @@ enum Commands {
         #[arg(short, long)]
         config: Option<String>,
     },
+    /// Backfill free metadata from Google Takeout sidecars (people names,
+    /// POI place hints, image views) into person/place hint tables.
+    Backfill,
+    /// Backfill place_id for geotagged photos using offline reverse geocoding.
+    ResolveLocations,
     /// Share this library as a view-only gallery in a browser
     Web {
         /// Port for the static web client (signalling picks its own port)
@@ -620,6 +626,14 @@ async fn main() {
                 cmd_mesh_quota(&config_dir);
             }
         },
+        Commands::Backfill => {
+            let config_dir = resolve_config_dir(&cli.config_dir, &None);
+            cmd_backfill(&config_dir);
+        }
+        Commands::ResolveLocations => {
+            let config_dir = resolve_config_dir(&cli.config_dir, &None);
+            cmd_resolve_locations(&config_dir);
+        }
         Commands::Web {
             port,
             config,
@@ -987,6 +1001,46 @@ fn cmd_status(config_dir: &Path) {
         "\nMemory: {:.1} MB available",
         siegu_core::model_manager::available_memory_bytes() as f64 / 1_048_576.0
     );
+}
+
+fn cmd_backfill(config_dir: &Path) {
+    let db = match Database::open(&config_dir.display().to_string()) {
+        Ok(db) => db,
+        Err(e) => {
+            eprintln!("Error: failed to open database: {e}");
+            std::process::exit(1);
+        }
+    };
+
+    let (person_hints, place_hints) = backfill_takeout_hints(&db);
+    println!("Takeout backfill complete:");
+    println!("  person hints inserted: {person_hints}");
+    println!("  place hints inserted: {place_hints}");
+}
+
+fn cmd_resolve_locations(config_dir: &Path) {
+    let db = match Database::open(&config_dir.display().to_string()) {
+        Ok(db) => db,
+        Err(e) => {
+            eprintln!("Error: failed to open database: {e}");
+            std::process::exit(1);
+        }
+    };
+
+    let before = db
+        .connection
+        .query_row(
+            "SELECT COUNT(*) FROM photo WHERE (latitude != 0.0 OR longitude != 0.0) AND place_id IS NULL",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .unwrap_or(0);
+
+    let resolved = do_resolve_photo_locations(&db);
+
+    println!("Geo backfill complete:");
+    println!("  geotagged photos without place_id before: {before}");
+    println!("  photos resolved to a place: {resolved}");
 }
 
 async fn cmd_serve(port: u16) {

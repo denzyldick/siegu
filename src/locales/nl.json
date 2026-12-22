@@ -624,7 +624,9 @@
     "nsfw": "NSFW gedetecteerd",
     "view_only": "Opgeslagen op je andere apparaat — open om te bekijken",
     "aesthetics": "AI-kwaliteitsscore",
-    "ai_analyzed": "Geanalyseerd door AI"
+    "ai_analyzed": "Geanalyseerd door AI",
+    "depth": "Diepte-inschatting",
+    "audio_tag": "Audio-label"
   },
   "media_thumbnail": {
     "alt_thumb": "Fotominiatuur"

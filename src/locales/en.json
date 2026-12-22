@@ -59,7 +59,9 @@
     "nsfw": "NSFW detected",
     "view_only": "Stored on your other device — open to stream",
     "aesthetics": "AI quality score",
-    "ai_analyzed": "Analyzed by AI"
+    "ai_analyzed": "Analyzed by AI",
+    "depth": "Depth estimation",
+    "audio_tag": "Audio tag"
   },
   "media_thumbnail": {
     "alt_thumb": "Photo thumbnail"

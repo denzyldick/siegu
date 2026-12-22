@@ -53,6 +53,8 @@ pub const ALLOWED_CONFIG_KEYS: &[&str] = &[
     "model_enabled_whisper",
     "model_enabled_sam",
     "model_enabled_superres",
+    "model_enabled_depth",
+    "model_enabled_audio_tagging",
     "last_scan_completed",
     "auto_scan",
     "sync_enabled",

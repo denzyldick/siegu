@@ -141,6 +141,24 @@ pub const MODEL_REGISTRY: &[ModelFile] = &[
         expected_size: 3_930_494,
         sha256: "7b469ff15eb7816315aa45eec391f5943d639b9d73d110f5c003df5192fd54e3",
     },
+    // Depth Anything V2 Small — higher-quality depth than MiDaS at ~95 MB.
+    // Gated behind `model_enabled_depth`.
+    ModelFile {
+        model_name: "depth",
+        filename: "depth_anything_v2_small.onnx",
+        url: "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model.onnx",
+        expected_size: 99_060_839,
+        sha256: "afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c",
+    },
+    // YAMNet — audio event classification for videos (music, speech, laughter,
+    // barking, car, water, …). Gated behind `model_enabled_audio_tagging`.
+    ModelFile {
+        model_name: "audio_tagging",
+        filename: "yamnet.onnx",
+        url: "https://huggingface.co/jafet21/yamnetonnx/resolve/main/yamnet.onnx",
+        expected_size: 16_124_200,
+        sha256: "04e27fca08e7a3aea2630d1a63a51e6b437c803e0ff6e26399f80870ac251dda",
+    },
 ];
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -244,6 +262,14 @@ pub fn check_models_downloaded(models_dir: &Path) -> Vec<String> {
     let whisper_ok = whisper_files.iter().all(|f| models_dir.join(f).exists());
     if whisper_ok {
         downloaded.push("whisper".to_string());
+    }
+
+    if models_dir.join("depth_anything_v2_small.onnx").exists() {
+        downloaded.push("depth".to_string());
+    }
+
+    if models_dir.join("yamnet.onnx").exists() {
+        downloaded.push("audio_tagging".to_string());
     }
 
     downloaded
@@ -555,6 +581,8 @@ pub fn all_model_status(models_dir: &Path) -> Vec<ModelStatus> {
         "blip",
         "midas",
         "whisper",
+        "depth",
+        "audio_tagging",
     ];
     all_models
         .iter()
@@ -590,7 +618,7 @@ mod tests {
 
     #[test]
     fn test_model_registry_has_entries() {
-        assert!(MODEL_REGISTRY.len() >= 14);
+        assert!(MODEL_REGISTRY.len() >= 17);
     }
 
     #[test]
@@ -683,7 +711,7 @@ mod tests {
     fn test_all_model_status() {
         let dir = tempfile::tempdir().unwrap();
         let statuses = all_model_status(dir.path());
-        assert_eq!(statuses.len(), 9);
+        assert_eq!(statuses.len(), 11);
         assert!(statuses.iter().all(|s| !s.downloaded));
         assert!(statuses.iter().any(|s| s.name == "face"));
         assert!(statuses

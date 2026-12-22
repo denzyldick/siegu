@@ -624,7 +624,9 @@
     "nsfw": "NSFW erkannt",
     "view_only": "Auf deinem anderen Gerät gespeichert — zum Streamen öffnen",
     "aesthetics": "KI-Qualitätswert",
-    "ai_analyzed": "Von der KI analysiert"
+    "ai_analyzed": "Von der KI analysiert",
+    "depth": "Tiefenschätzung",
+    "audio_tag": "Audio-Tag"
   },
   "media_thumbnail": {
     "alt_thumb": "Fotominiatur"

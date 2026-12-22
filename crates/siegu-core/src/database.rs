@@ -1073,11 +1073,13 @@ impl TripAcc {
 /// sharing (`shared_scope` + `person_share_pending`, issue #17). Version 5
 /// adds a `(place_id, created)` index so the Collections "Places" tile can
 /// pick each place's newest photo without sorting every row (and therefore
-/// without reading every stored thumbnail blob).
+/// without reading every stored thumbnail blob). Version 6 adds sidecar-derived
+/// person and place hint tables and clears the false video AI completion flags
+/// written by the old `aggregate_frame_results`.
 /// Existing pre-normalization databases are
 /// not migrated — `Database::new` replaces them with a clean install — but
 /// every schema change from here on is an append-only numbered migration.
-const DB_SCHEMA_VERSION: i32 = 5;
+const DB_SCHEMA_VERSION: i32 = 7;
 
 /// A single schema migration: version number plus an `up` closure.
 type Migration = (i32, fn(&rusqlite::Connection) -> rusqlite::Result<()>);
@@ -1093,6 +1095,8 @@ fn schema_migrations() -> Vec<Migration> {
         (3, migration_v3),
         (4, migration_v4),
         (5, migration_v5),
+        (6, migration_v6),
+        (7, migration_v7),
     ]
 }
 
@@ -1574,6 +1578,83 @@ fn migration_v5(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
     conn.execute_batch(
         "CREATE INDEX IF NOT EXISTS idx_photo_place_created ON photo(place_id, created);",
     )
+}
+
+/// Migration 7: adds `depth` and `audio_tagging` columns to `ai_status` for
+/// the new depth-estimation and audio-tagging models.
+///
+/// Uses `PRAGMA table_info` to check whether each column already exists
+/// (idempotent: the test rewinds `user_version` to 1 on a v7-created DB, so
+/// `ALTER TABLE ADD COLUMN` would otherwise fail on the second application).
+fn migration_v7(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
+    let existing: Vec<String> = conn
+        .prepare("PRAGMA table_info(ai_status)")?
+        .query_map([], |row| row.get::<_, String>(1))?
+        .filter_map(Result::ok)
+        .collect();
+    if !existing.iter().any(|c| c == "depth") {
+        conn.execute(
+            "ALTER TABLE ai_status ADD COLUMN depth INTEGER DEFAULT 0",
+            [],
+        )?;
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_ai_status_depth ON ai_status(depth) WHERE depth = 0",
+            [],
+        )?;
+    }
+    if !existing.iter().any(|c| c == "audio_tagging") {
+        conn.execute(
+            "ALTER TABLE ai_status ADD COLUMN audio_tagging INTEGER DEFAULT 0",
+            [],
+        )?;
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_ai_status_audio_tagging ON ai_status(audio_tagging) WHERE audio_tagging = 0",
+            [],
+        )?;
+    }
+    Ok(())
+}
+
+/// Migration 6: sidecar-derived identity/place hints plus a one-time repair of
+/// video `ai_status` rows that the old frame aggregator marked complete for
+/// `clip`/`nsfw`/`aesthetics` even though those models had been skipped by the
+/// memory budget (and therefore produced no scores or embeddings).
+fn migration_v6(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS photo_person_hint (
+            photo_id TEXT NOT NULL REFERENCES photo(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            PRIMARY KEY (photo_id, name)
+        );
+        CREATE INDEX IF NOT EXISTS idx_photo_person_hint_name ON photo_person_hint(name);
+        CREATE TABLE IF NOT EXISTS photo_place_hint (
+            photo_id TEXT NOT NULL REFERENCES photo(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            admin TEXT NOT NULL DEFAULT '',
+            country TEXT NOT NULL DEFAULT '',
+            latitude REAL NOT NULL DEFAULT 0,
+            longitude REAL NOT NULL DEFAULT 0,
+            source TEXT NOT NULL DEFAULT 'takeout',
+            PRIMARY KEY (photo_id, name, source)
+        );
+        CREATE INDEX IF NOT EXISTS idx_photo_place_hint_name ON photo_place_hint(name);",
+    )?;
+    let videos = video_sql_like();
+    conn.execute(
+        &format!(
+            "UPDATE ai_status SET clip = 0, nsfw = 0, aesthetics = 0
+             WHERE clip = 1 AND nsfw = 1 AND aesthetics = 1
+               AND photo_id IN (
+                   SELECT p.id FROM photo p
+                   WHERE {videos}
+                     AND p.nsfw_score IS NULL
+                     AND p.aesthetics_score IS NULL
+                     AND p.clip_embedding IS NULL
+               )"
+        ),
+        [],
+    )?;
+    Ok(())
 }
 
 /// Decode a stored data-URL thumbnail into JPEG bytes. The stored value is
@@ -2985,6 +3066,7 @@ impl Database {
                         whisper: row.get(19).unwrap_or(0),
                         sam: row.get(20).unwrap_or(0),
                         superres: row.get(21).unwrap_or(0),
+                        ..Default::default()
                     },
                     sync_needed: row.get(22).unwrap_or(false),
                     received: row.get(23).unwrap_or(false),
@@ -3941,6 +4023,7 @@ impl Database {
                         whisper: row.get(19).unwrap_or(0),
                         sam: row.get(20).unwrap_or(0),
                         superres: row.get(21).unwrap_or(0),
+                        ..Default::default()
                     },
                     sync_needed: row.get(22).unwrap_or(false),
                     received: row.get(23).unwrap_or(false),
@@ -4037,6 +4120,7 @@ impl Database {
                         whisper: row.get(19).unwrap_or(0),
                         sam: row.get(20).unwrap_or(0),
                         superres: row.get(21).unwrap_or(0),
+                        ..Default::default()
                     },
                     sync_needed: row.get(22).unwrap_or(false),
                     received: row.get(23).unwrap_or(false),
@@ -4089,6 +4173,7 @@ impl Database {
                         whisper: row.get(12).unwrap_or(0),
                         sam: row.get(13).unwrap_or(0),
                         superres: row.get(14).unwrap_or(0),
+                        ..Default::default()
                     },
                     sync_needed: false,
                     received: false,
@@ -4686,6 +4771,7 @@ impl Database {
                         whisper: row.get(19).unwrap_or(0),
                         sam: row.get(20).unwrap_or(0),
                         superres: row.get(21).unwrap_or(0),
+                        ..Default::default()
                     },
                     sync_needed: false,
                     received: false,
@@ -5775,7 +5861,7 @@ impl Database {
     pub fn update_ai_status(&self, photo_id: &str, model: &str, status: i32) {
         match model {
             "clip" | "face" | "ocr" | "nsfw" | "aesthetics" | "yolo" | "blip" | "arcface"
-            | "midas" | "whisper" | "sam" | "superres" => {}
+            | "midas" | "whisper" | "sam" | "superres" | "depth" | "audio_tagging" => {}
             _ => {
                 tracing::warn!("Invalid model name: {model}");
                 return;
@@ -5868,6 +5954,7 @@ impl Database {
                         whisper: row.get(18).unwrap_or(0),
                         sam: row.get(19).unwrap_or(0),
                         superres: row.get(20).unwrap_or(0),
+                        ..Default::default()
                     },
                     sync_needed: false,
                     received: false,
@@ -5918,6 +6005,7 @@ impl Database {
                             whisper: row.get(15).unwrap_or(0),
                             sam: row.get(16).unwrap_or(0),
                             superres: row.get(17).unwrap_or(0),
+                            ..Default::default()
                         },
                         sync_needed: false,
                         received: false,
@@ -6019,7 +6107,7 @@ impl Database {
         let mut ids = Vec::new();
         match model {
             "clip" | "face" | "ocr" | "nsfw" | "aesthetics" | "yolo" | "blip" | "arcface"
-            | "midas" | "whisper" | "sam" | "superres" => {}
+            | "midas" | "whisper" | "sam" | "superres" | "depth" | "audio_tagging" => {}
             _ => {
                 tracing::warn!("Invalid model name: {model}");
                 return ids;
@@ -6061,6 +6149,8 @@ pub struct AiStatus {
     pub whisper: i32,
     pub sam: i32,
     pub superres: i32,
+    pub depth: i32,
+    pub audio_tagging: i32,
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
@@ -7743,6 +7833,7 @@ impl Database {
                             whisper: row.get(19).unwrap_or(0),
                             sam: row.get(20).unwrap_or(0),
                             superres: row.get(21).unwrap_or(0),
+                            ..Default::default()
                         },
                         sync_needed: row.get(22).unwrap_or(false),
                         received: row.get(23).unwrap_or(false),

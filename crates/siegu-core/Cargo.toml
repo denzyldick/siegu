@@ -41,6 +41,7 @@ anyhow = "1.0.102"
 lazy_static = "1.5.0"
 heic = { workspace = true }
 num_cpus = "1.16.0"
+reverse_geocoder = "4.1.1"
 warp = { workspace = true }
 socket2 = "0.5"
 webrtc = { rev = "1da3fe8ee84db8d266322cbcfcb357c745959a8e", git = "https://github.com/webrtc-rs/webrtc" }

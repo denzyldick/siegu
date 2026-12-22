@@ -104,6 +104,10 @@ pub struct PhotoResult {
     pub ocr_texts: Vec<String>,
     pub transcript: Option<String>,
     pub caption: Option<String>,
+    /// Depth Anything V2 mean depth value (stored as string for photo_meta).
+    pub depth: Option<String>,
+    /// YAMNet top audio class index (stored as string for photo_meta).
+    pub audio_tag: Option<String>,
     pub face_count: usize,
     pub faces: Vec<FaceInfo>,
     /// L2-normalized CLIP visual embedding (512-dim) for the Space Saver CLIP
@@ -487,8 +491,12 @@ pub fn analyze_image(
         }
     }
 
-    // MiDaS (opt-in: depth output is currently unused, so it is gated off by default)
-    if config.get("midas_enabled").is_some_and(|v| v == "true")
+    // MiDaS (depth estimation; gated by model_enabled_midas / midas_enabled)
+    let midas_requested = config.get("midas_enabled").is_some_and(|v| v == "true")
+        || config
+            .get("model_enabled_midas")
+            .is_some_and(|v| v == "true");
+    if midas_requested
         && should_run_model(target_model, "midas", Some(config))
         && ai_status.midas == 0
     {
@@ -500,6 +508,24 @@ pub fn analyze_image(
                 result
                     .model_timings
                     .insert("midas".to_string(), start.elapsed().as_secs_f64());
+            }
+        }
+    }
+
+    // Depth Anything V2 (depth estimation)
+    if should_run_model(target_model, "depth", Some(config)) && ai_status.depth == 0 {
+        if let Some(ref model) = models.depth {
+            let start = Instant::now();
+            let input = preprocessing::depth_preprocess(img);
+            if let Ok(data) = run_model(model, input, "pixel_values") {
+                // Depth Anything V2 outputs a single-channel depth map; store the
+                // mean depth as a string so the UI can show a depth indicator.
+                let mean_depth: f32 = data.iter().sum::<f32>() / data.len() as f32;
+                result.depth = Some(format!("{mean_depth:.3}"));
+                result.completed_models.push("depth");
+                result
+                    .model_timings
+                    .insert("depth".to_string(), start.elapsed().as_secs_f64());
             }
         }
     }
@@ -700,20 +726,75 @@ pub fn analyze_video(
         }
     }
 
+    // YAMNet audio tagging for videos
+    if should_run_model(target_model, "audio_tagging", Some(config)) && ai_status.audio_tagging == 0
+    {
+        if let Some(ref model) = models.audio_tagging {
+            let start = Instant::now();
+            if let Some(audio) = whisper::extract_audio(location) {
+                if !audio.is_empty() {
+                    // YAMNet expects 16 kHz mono PCM; whisper::extract_audio already
+                    // resamples to 16 kHz. Run on the first 0.975 s frame (15600
+                    // samples) and keep the top class as the audio tag.
+                    const FRAME_SAMPLES: usize = 15600;
+                    let frame: Vec<f32> = audio.iter().take(FRAME_SAMPLES).cloned().collect();
+                    if !frame.is_empty() {
+                        let input = ndarray::Array1::from(frame);
+                        if let Ok(data) = run_model_1d(model, input, "input") {
+                            // YAMNet outputs a 521-class probability vector; store
+                            // the top class index as the audio tag.
+                            let top_idx = data
+                                .iter()
+                                .enumerate()
+                                .max_by(|(_, a), (_, b)| {
+                                    a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+                                })
+                                .map(|(i, _)| i)
+                                .unwrap_or(0);
+                            result.audio_tag = Some(top_idx.to_string());
+                            result.completed_models.push("audio_tagging");
+                            result
+                                .model_timings
+                                .insert("audio_tagging".to_string(), start.elapsed().as_secs_f64());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     let any_visual_disabled = ai_status.clip == 0
         || ai_status.yolo == 0
         || ai_status.nsfw == 0
         || ai_status.aesthetics == 0
+        || ai_status.blip == 0
+        || ai_status.midas == 0
+        || ai_status.depth == 0
         || ai_status.face == 0;
     let any_visual_requested = target_model.is_none()
         || should_run_model(target_model, "clip", Some(config))
         || should_run_model(target_model, "yolo", Some(config))
         || should_run_model(target_model, "nsfw", Some(config))
         || should_run_model(target_model, "aesthetics", Some(config))
+        || should_run_model(target_model, "blip", Some(config))
+        || should_run_model(target_model, "midas", Some(config))
         || should_run_model(target_model, "face", Some(config));
 
     if any_visual_disabled && any_visual_requested {
-        let frames = whisper::extract_frames(location);
+        let mut frames = whisper::extract_frames(location);
+        // Captioning and depth passes on video only need a few representative
+        // frames; sampling 30 frames per video for BLIP's autoregressive decoder
+        // would multiply an already expensive pass by an order of magnitude.
+        let sparse_frames =
+            target_model.is_some_and(|m| m == "blip" || m == "midas" || m == "depth");
+        if sparse_frames && frames.len() > 3 {
+            let step = frames.len() / 3;
+            frames = vec![
+                frames[0].clone(),
+                frames[step].clone(),
+                frames[frames.len() - 1].clone(),
+            ];
+        }
         if !frames.is_empty() {
             let frame_count = frames.len();
             let mut frame_results: Vec<PhotoResult> = Vec::with_capacity(frame_count);
@@ -732,7 +813,23 @@ pub fn analyze_video(
                 ));
             }
 
-            result = aggregate_frame_results(&frame_results, frame_count);
+            let mut merged = aggregate_frame_results(&frame_results, frame_count);
+            // Preserve the audio transcript, its completion marker and timing
+            // instead of discarding them when merging visual frame results.
+            merged.transcript = result.transcript.clone();
+            for model in &result.completed_models {
+                if !merged.completed_models.contains(model) {
+                    merged.completed_models.push(model.clone());
+                }
+            }
+            for (model, ms) in &result.model_timings {
+                merged
+                    .model_timings
+                    .entry(model.clone())
+                    .and_modify(|e| *e = (*e).max(*ms))
+                    .or_insert(*ms);
+            }
+            result = merged;
         }
     }
 
@@ -822,34 +919,44 @@ fn aggregate_frame_results(frame_results: &[PhotoResult], _frame_count: usize) -
     merged.faces = unique_faces;
     merged.face_count = merged.faces.len();
 
-    if !frame_results.is_empty() {
-        merged.completed_models.push("clip");
-        merged.completed_models.push("yolo");
-        merged.completed_models.push("nsfw");
-        merged.completed_models.push("aesthetics");
-        if merged.face_count > 0 {
-            merged.completed_models.push("face");
-            merged.completed_models.push("arcface");
+    // Only mark models that actually ran on at least one frame. Previously all
+    // visual models were unconditionally marked complete whenever any frames
+    // were decoded, even when their ONNX sessions had been skipped by the
+    // memory budget — leaving videos permanently stuck with ai_status=1 and no
+    // results.
+    let ran = |m: &str| {
+        frame_results
+            .iter()
+            .any(|fr| fr.completed_models.iter().any(|name| *name == m))
+    };
+    for model in [
+        "clip",
+        "yolo",
+        "nsfw",
+        "aesthetics",
+        "ocr",
+        "blip",
+        "midas",
+        "face",
+        "arcface",
+    ] {
+        if ran(model) {
+            merged.completed_models.push(model);
         }
-        // Per-frame models whose outputs are carried into the merge but whose
-        // completion markers were previously dropped here.
-        let ran = |m: &'static str| {
-            frame_results
-                .iter()
-                .any(|fr| fr.completed_models.contains(&m))
-        };
-        if ran("blip") {
-            merged.caption = frame_results
-                .iter()
-                .find_map(|fr| fr.caption.as_ref().filter(|c| !c.trim().is_empty()))
-                .cloned();
-            merged.completed_models.push("blip");
-        }
-        if ran("ocr") {
-            merged.completed_models.push("ocr");
-        }
-        if ran("midas") {
-            merged.completed_models.push("midas");
+    }
+    if ran("blip") {
+        merged.caption = frame_results
+            .iter()
+            .find_map(|fr| fr.caption.as_ref().filter(|c| !c.trim().is_empty()))
+            .cloned();
+    }
+    for fr in frame_results {
+        for (model, ms) in &fr.model_timings {
+            merged
+                .model_timings
+                .entry(model.clone())
+                .and_modify(|e| *e = (*e).max(*ms))
+                .or_insert(*ms);
         }
     }
 
@@ -885,6 +992,32 @@ fn run_model(
         // Surface inference failures through the app's debug log (the Tauri
         // `LogLayer` forwards every tracing event to `persist_log`), instead
         // of silently skipping the model with no trace for the user.
+        tracing::warn!("AI inference failed (model output slot: {input_name}): {e}");
+        e.to_string()
+    })?;
+    let mut results = Vec::new();
+    for i in 0..outputs.len() {
+        if let Ok((_shape, data)) = outputs[i].try_extract_tensor::<f32>() {
+            results.extend_from_slice(data);
+        }
+    }
+    Ok(results)
+}
+
+/// Runs a model with a 1-D `f32` input (e.g. audio samples for YAMNet).
+/// The input is reshaped to `(1, n)` which matches typical audio model inputs.
+fn run_model_1d(
+    model: &ModelEngine,
+    input: ndarray::Array1<f32>,
+    input_name: &str,
+) -> Result<Vec<f32>, String> {
+    let n = input.len();
+    let mut flat = Vec::with_capacity(n);
+    flat.extend_from_slice(input.as_slice().unwrap());
+    let shape = vec![1, n];
+    let tensor = ort::value::Value::from_array((shape, flat)).map_err(|e| e.to_string())?;
+    let mut lock = model.lock().map_err(|e| e.to_string())?;
+    let outputs = lock.run(ort::inputs![input_name => tensor]).map_err(|e| {
         tracing::warn!("AI inference failed (model output slot: {input_name}): {e}");
         e.to_string()
     })?;
@@ -1038,6 +1171,41 @@ fn flush_results_statements(
         (photo_id, &result.face_count.to_string()),
     );
 
+    // Persist depth and audio-tagging results as photo_meta so they appear in
+    // the photo's properties map (read by the frontend badges).
+    if let Some(ref depth) = result.depth {
+        let _ = db.connection.execute(
+            "INSERT INTO meta_key (name) VALUES ('depth') ON CONFLICT(name) DO NOTHING",
+            (),
+        );
+        let _ = db.connection.execute(
+            "INSERT INTO meta_value (text) VALUES (?1) ON CONFLICT(text) DO NOTHING",
+            (depth,),
+        );
+        let _ = db.connection.execute(
+            "INSERT OR REPLACE INTO photo_meta (photo_id, meta_key_id, meta_value_id) \
+             SELECT ?1, (SELECT id FROM meta_key WHERE name = 'depth'), \
+             (SELECT id FROM meta_value WHERE text = ?2)",
+            (photo_id, depth),
+        );
+    }
+    if let Some(ref audio_tag) = result.audio_tag {
+        let _ = db.connection.execute(
+            "INSERT INTO meta_key (name) VALUES ('audio_tag') ON CONFLICT(name) DO NOTHING",
+            (),
+        );
+        let _ = db.connection.execute(
+            "INSERT INTO meta_value (text) VALUES (?1) ON CONFLICT(text) DO NOTHING",
+            (audio_tag,),
+        );
+        let _ = db.connection.execute(
+            "INSERT OR REPLACE INTO photo_meta (photo_id, meta_key_id, meta_value_id) \
+             SELECT ?1, (SELECT id FROM meta_key WHERE name = 'audio_tag'), \
+             (SELECT id FROM meta_value WHERE text = ?2)",
+            (photo_id, audio_tag),
+        );
+    }
+
     // Reverse-geocode GPS → a human-readable place name ("City, Country") so the
     // Locations facet populates. Offline nearest-city lookup (geocode.rs); only
     // writes when the photo carries valid coordinates near a known city. The
@@ -1151,9 +1319,11 @@ mod tests {
             blip_decoder: None,
             blip_tokenizer: None,
             midas: None,
+            depth: None,
             whisper_encoder: None,
             whisper_decoder: None,
             whisper_tokenizer: None,
+            audio_tagging: None,
             known_people: Vec::new(),
             known_people_named: 0,
             selected_ep: "cpu".to_string(),
@@ -1462,13 +1632,20 @@ mod tests {
     fn test_aggregate_completed_models() {
         let f1 = PhotoResult {
             objects: vec![("cat".into(), "0.9".into())],
+            completed_models: vec!["clip", "yolo"],
             ..Default::default()
         };
         let merged = aggregate_frame_results(&[f1], 1);
         assert!(merged.completed_models.contains(&"clip"));
         assert!(merged.completed_models.contains(&"yolo"));
-        assert!(merged.completed_models.contains(&"nsfw"));
-        assert!(merged.completed_models.contains(&"aesthetics"));
+        assert!(
+            !merged.completed_models.contains(&"nsfw"),
+            "skipped models must not be marked complete"
+        );
+        assert!(
+            !merged.completed_models.contains(&"aesthetics"),
+            "skipped models must not be marked complete"
+        );
     }
 
     #[test]

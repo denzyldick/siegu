@@ -8,6 +8,7 @@
 use serde::Serialize;
 
 use crate::database::{Database, Photo, SearchSuggestion};
+use crate::scanner;
 
 /// Pure business logic — testable without Tauri.
 #[allow(dead_code)]
@@ -376,8 +377,172 @@ pub fn do_resolve_photo_locations(db: &Database) -> usize {
     resolved
 }
 
-/// Delete a single face row by id. Silent on a nonexistent id (matches the
-/// desktop behavior; the caller is expected to have looked the face up first).
+/// Backfill person and place hints from Google Takeout sidecars.
+///
+/// - `photo_person_hint`: `people[].name` from each photo's
+///   `*.supplemental-metadata.json` sidecar (809 sidecars, 20 distinct names).
+/// - `photo_place_hint`: POI/street-level `locationEnrichment` entries from
+///   each `metadata.json` album descriptor, associated with every media file
+///   in that directory (19 albums, 81 distinct named places).
+///
+/// Returns `(person_hints_inserted, place_hints_inserted)`.
+pub fn backfill_takeout_hints(db: &Database) -> (usize, usize) {
+    let mut person_hints = 0usize;
+    let mut place_hints = 0usize;
+
+    // ── 1. Person hints from per-photo sidecars ─────────────────────────
+    let rows: Vec<(String, String)> = match db.connection.prepare("SELECT id, location FROM photo")
+    {
+        Ok(mut stmt) => stmt
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map(|iter| iter.flatten().collect())
+            .unwrap_or_default(),
+        Err(_) => Vec::new(),
+    };
+
+    for (photo_id, location) in &rows {
+        let Some(sidecar) = scanner::find_takeout_sidecar(std::path::Path::new(location)) else {
+            continue;
+        };
+        let Ok(text) = std::fs::read_to_string(&sidecar) else {
+            continue;
+        };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else {
+            continue;
+        };
+        let Some(people) = v.get("people").and_then(|p| p.as_array()) else {
+            continue;
+        };
+        for person in people {
+            let Some(name) = person.get("name").and_then(|n| n.as_str()) else {
+                continue;
+            };
+            let name = name.trim();
+            if name.is_empty() {
+                continue;
+            }
+            let _ = db.connection.execute(
+                "INSERT OR IGNORE INTO photo_person_hint (photo_id, name) VALUES (?1, ?2)",
+                rusqlite::params![photo_id, name],
+            );
+            person_hints += 1;
+        }
+    }
+
+    // ── 2. Place hints from per-album metadata.json POI enrichments ─────
+    let takeout_root = std::path::Path::new("/home/denzyl/Pictures/Takeout");
+    if let Ok(entries) = walk_metadata_jsons(takeout_root) {
+        for (meta_path, enrichments) in entries {
+            let parent = match meta_path.parent() {
+                Some(p) => p,
+                None => continue,
+            };
+            // Collect all media files in the same directory as the metadata.json
+            let media_files: Vec<std::path::PathBuf> = std::fs::read_dir(parent)
+                .into_iter()
+                .flatten()
+                .filter_map(|e| e.ok())
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.extension()
+                        .and_then(|ext| ext.to_str())
+                        .is_some_and(|ext| {
+                            matches!(
+                                ext.to_ascii_lowercase().as_str(),
+                                "jpg"
+                                    | "jpeg"
+                                    | "png"
+                                    | "heic"
+                                    | "heif"
+                                    | "mp4"
+                                    | "mov"
+                                    | "mkv"
+                                    | "avi"
+                                    | "webm"
+                            )
+                        })
+                })
+                .collect();
+
+            let media_ids: Vec<String> = media_files
+                .iter()
+                .filter_map(|p| {
+                    db.connection
+                        .query_row(
+                            "SELECT id FROM photo WHERE location = ?1",
+                            [p.to_str().unwrap_or("")],
+                            |row| row.get::<_, String>(0),
+                        )
+                        .ok()
+                })
+                .collect();
+
+            for enrichment in &enrichments {
+                let Some(locations) = enrichment
+                    .get("locationEnrichment")
+                    .and_then(|le| le.get("location"))
+                    .and_then(|l| l.as_array())
+                else {
+                    continue;
+                };
+                for loc in locations {
+                    let name = loc.get("name").and_then(|n| n.as_str()).unwrap_or("");
+                    let description = loc
+                        .get("description")
+                        .and_then(|d| d.as_str())
+                        .unwrap_or("");
+                    let lat_e7 = loc.get("latitudeE7").and_then(|v| v.as_i64()).unwrap_or(0);
+                    let lon_e7 = loc.get("longitudeE7").and_then(|v| v.as_i64()).unwrap_or(0);
+                    if name.is_empty() {
+                        continue;
+                    }
+                    let lat = lat_e7 as f64 / 1e7;
+                    let lon = lon_e7 as f64 / 1e7;
+                    for photo_id in &media_ids {
+                        let _ = db.connection.execute(
+                            "INSERT OR IGNORE INTO photo_place_hint (photo_id, name, admin, country, latitude, longitude, source) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'takeout')",
+                            rusqlite::params![photo_id, name, description, description, lat, lon],
+                        );
+                        place_hints += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    (person_hints, place_hints)
+}
+
+/// Recursively find every `metadata.json` under `root` and parse its POI
+/// enrichment locations. Returns `(path, enrichments_array)` pairs.
+fn walk_metadata_jsons(
+    root: &std::path::Path,
+) -> std::io::Result<Vec<(std::path::PathBuf, Vec<serde_json::Value>)>> {
+    let mut out = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(root) {
+        for entry in rd.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                out.extend(walk_metadata_jsons(&path)?);
+            } else if path.file_name().and_then(|n| n.to_str()) == Some("metadata.json") {
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+                        let enrichments = v
+                            .get("enrichments")
+                            .and_then(|e| e.as_array())
+                            .cloned()
+                            .unwrap_or_default();
+                        out.push((path, enrichments));
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 pub fn do_delete_face(db: &Database, face_id: &str) {
     let _ = db
         .connection

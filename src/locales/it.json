@@ -624,7 +624,9 @@
     "nsfw": "NSFW rilevato",
     "view_only": "Salvato sul tuo altro dispositivo — apri per vederlo",
     "aesthetics": "Punteggio di qualità AI",
-    "ai_analyzed": "Analizzato dall'IA"
+    "ai_analyzed": "Analizzato dall'IA",
+    "depth": "Stima della profondità",
+    "audio_tag": "Etichetta audio"
   },
   "media_thumbnail": {
     "alt_thumb": "Miniatura foto"
