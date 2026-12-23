@@ -69,3 +69,17 @@ Registers a Tauri plugin for the `set_wallpaper` command. Uses Android's `Wallpa
 ### MainActivity.kt
 
 Standard Tauri Android entry point with WebView configuration.
+
+## Onboarding permissions
+
+Android runtime permissions are never requested on launch. Fresh installs
+see a Permissions step in onboarding (after the greeting) explaining each
+group before any native prompt: photos/videos and all-files access are
+required (without them Siegu cannot see or scan the library, and Continue
+stays disabled with that explanation), while notifications, photo
+locations, camera (QR pairing) and nearby Wi-Fi (sync discovery) are
+optional and degrade gracefully. Denied groups show what will not work and
+an Open Settings path; all-files access opens its Settings toggle and the
+step re-checks on return. Implementation: `PermissionsStep.vue`,
+`src/services/permissions.ts`, and the `PermissionPlugin` Kotlin bridge
+(`check_permissions` / `request_permission` / `open_settings`).

@@ -9,6 +9,8 @@ import SettingsView from '@/components/SettingsView.vue';
 import ConnectView from '@/components/ConnectView.vue';
 import GreetView from '@/components/GreetView.vue';
 import FolderPicker from '@/components/FolderPicker.vue';
+import PermissionsStep from '@/components/onboarding/PermissionsStep.vue';
+import { isAndroid } from '@/services/permissions';
 import { useGlobalSnackbar } from '@/composables/useGlobalSnackbar';
 
 const snackbar = useGlobalSnackbar();
@@ -18,7 +20,8 @@ const appStore = useAppStore();
 const modelsStore = useModelsStore();
 const uiStore = useUiStore();
 
-const step = ref<'greet' | 'folders' | 'models' | 'sync' | 'finalize'>('greet');
+const step = ref<'greet' | 'permissions' | 'folders' | 'models' | 'sync' | 'finalize'>('greet');
+const afterPermissions = ref<'folders' | 'sync'>('folders');
 const syncPath = ref('');
 const showSyncPicker = ref(false);
 const showOwnFolderPicker = ref(false);
@@ -36,13 +39,29 @@ async function goToStep(next: typeof step.value): Promise<void> {
 }
 
 function handleGreetLocal(): void {
-  goToStep('folders');
+  // Android runtime permissions are explained and requested in onboarding,
+  // never on launch. Desktop folder choice is the consent, so skip there.
+  if (isAndroid()) {
+    afterPermissions.value = 'folders';
+    step.value = 'permissions';
+  } else {
+    goToStep('folders');
+  }
 }
 
 function handleGreetSync(): void {
   connectionMode.value = 'join';
   showConnectUI.value = true;
-  goToStep('sync');
+  if (isAndroid()) {
+    afterPermissions.value = 'sync';
+    step.value = 'permissions';
+  } else {
+    goToStep('sync');
+  }
+}
+
+function handlePermissionsDone(): void {
+  goToStep(afterPermissions.value);
 }
 
 async function handleSetSyncPath(path: string): Promise<void> {
@@ -89,6 +108,8 @@ async function finishSetupAndScan(showTour = true): Promise<void> {
     @setup-local="handleGreetLocal"
     @setup-sync="handleGreetSync"
   />
+
+  <PermissionsStep v-else-if="step === 'permissions'" @done="handlePermissionsDone" />
 
   <v-container v-else-if="step === 'folders'" class="fill-height" fluid>
     <v-row justify="center">
