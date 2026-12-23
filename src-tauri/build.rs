@@ -11,7 +11,12 @@ fn main() {
         .plugin(
             "permission",
             tauri_build::InlinedPlugin::new()
-                .commands(&["requestCamera"])
+                .commands(&[
+                    "requestCamera",
+                    "checkPermissions",
+                    "requestPermission",
+                    "openSettings",
+                ])
                 .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
         );
     if let Err(e) = tauri_build::try_build(attrs) {

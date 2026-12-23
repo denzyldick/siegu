@@ -51,17 +51,17 @@ export function isAndroid(): boolean {
  */
 export async function checkPermissions(): Promise<PermissionStatus> {
   if (!isAndroid()) return { ...ALL_GRANTED };
-  return invoke<PermissionStatus>('plugin:permission|check_permissions');
+  return invoke<PermissionStatus>('plugin:permission|checkPermissions');
 }
 
 /** Fire the native prompt for one group. Only call from an explicit tap. */
 export async function requestPermission(group: PermissionGroup): Promise<PermissionStatus> {
   if (!isAndroid()) return { ...ALL_GRANTED };
-  return invoke<PermissionStatus>('plugin:permission|request_permission', { group });
+  return invoke<PermissionStatus>('plugin:permission|requestPermission', { group });
 }
 
 /** Open system Settings (app details, or the all-files toggle). */
 export async function openPermissionSettings(group: PermissionGroup): Promise<PermissionStatus> {
   if (!isAndroid()) return { ...ALL_GRANTED };
-  return invoke<PermissionStatus>('plugin:permission|open_settings', { group });
+  return invoke<PermissionStatus>('plugin:permission|openSettings', { group });
 }

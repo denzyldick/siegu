@@ -84,7 +84,7 @@ class PermissionPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
-    fun checkPermissions(invoke: Invoke) {
+    override fun checkPermissions(invoke: Invoke) {
         invoke.resolve(statusObject())
     }
 
